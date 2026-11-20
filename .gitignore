@@ -44,3 +44,9 @@ desktop.ini
 
 test_output.txt
 __pycache__/
+
+# Local experiment notes, corpora and personal test files
+/docs/cg/
+/docs/review/
+/docs/tools/
+/test_files/
