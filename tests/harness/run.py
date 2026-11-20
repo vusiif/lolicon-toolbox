@@ -127,7 +127,7 @@ def e3_jobs(prepared, args):
     return jobs
 
 
-def score_picks(prepared, picks, jobs, run):
+def score_picks(prepared, picks, jobs, run, allow_unlisted=False):
     """e3: picks (text index -> character) replace the local choice; lost characters stay □.
     Raw accuracy over the asked partial characters, then the spliced result as for every experiment."""
     truth = common.read(prepared["truth_path"])
@@ -139,10 +139,10 @@ def score_picks(prepared, picks, jobs, run):
          "picked_listed": sum(i in picks and picks[i] in listed[i] for i in asked),
          "truth_listed": sum(truth[i] in listed[i] for i in asked),
          "local_right": sum(local[i] == truth[i] for i in asked),
-         "pick_right": sum((picks[i] if picks.get(i, "") and picks[i] in listed[i] else local[i]) == truth[i] for i in asked)}
+         "pick_right": sum((picks[i] if picks.get(i, "") and (allow_unlisted or picks[i] in listed[i]) else local[i]) == truth[i] for i in asked)}
     text = list(local)
     for i, c in picks.items():
-        if c in listed.get(i, ""):
+        if i in listed and (allow_unlisted or c in listed[i]):
             text[i] = c
     fills = {u["id"]: "".join(text[u["begin"]:u["end"]]) for u in prepared["units"]}
     return fills, s
@@ -195,10 +195,11 @@ def e4_jobs(prepared, args):
     return jobs
 
 
-def choose_lost(prepared, picks, args, run):
+def choose_lost(prepared, picks, args, run, accept=None):
     """e4: picks (text index -> characters, likeliest first). Each target span tries the
     combinations of its slots' characters in rank order; the first that fits the bytes,
-    checked jointly with the round's other spans, is kept. Spans that never fit stay □."""
+    checked jointly with the round's other spans, is kept. Spans that never fit stay □.
+    An optional accept(span_id, trial_fills) hook can reject a fit before it is kept."""
     truth = common.read(prepared["truth_path"])
     base = base_text(prepared, args)
     units = {u["id"]: u for u in prepared["units"]}
@@ -230,7 +231,7 @@ def choose_lost(prepared, picks, args, run):
             g = line.get("id")
             if g in batch:
                 tried[g] += 1
-                if line.get("fits"):
+                if line.get("fits") and (accept is None or accept(g, trial)):
                     accepted[g] = batch[g]
     s = dict.fromkeys(["target_spans", "answered_spans", "accepted_spans", "asked_lost", "lost_first_right", "lost_any_right",
                        "lost_accepted_right", "spans_right_before", "spans_right_after"], 0)
