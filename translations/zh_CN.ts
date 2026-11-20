@@ -71,7 +71,13 @@
             <source>Follow system</source>
             <translation>跟随系统</translation>
         </message>
-    </context>
+        <message><source>Reasoning effort</source><translation>思考强度</translation></message>
+    <message><source>Low</source><translation>低</translation></message>
+    <message><source>High</source><translation>高</translation></message>
+    <message><source>Maximum</source><translation>最高</translation></message>
+    <message><source>More reasoning may improve accuracy and increase token use and waiting time. It does not guarantee a better answer.</source><translation>增加思考强度可能提高准确率，也会增加 token 消耗和等待时间，不保证答案更准确。</translation></message>
+    <message><source>Reasoning effort is not verified for this interface and model; no effort parameter will be sent.</source><translation>尚未核实此接口和模型的思考强度支持，不会发送强度参数。</translation></message>
+</context>
     <context>
         <name>Base64Page</name>
         <message>
@@ -229,9 +235,11 @@ Unavailable</source><translation>候选 %1
         <message><source>AI suggestion</source><translation>AI 建议</translation></message>
         <message><source>Checked against the surviving bytes</source><translation>已对照残留字节校验</translation></message>
         <message><source>Semantic guess, not byte-verified</source><translation>语义推测，未经字节校验</translation></message>
-    </context>
+        <message><source>Received AI output</source><translation>已收到的 AI 输出</translation></message>
+</context>
     <context>
         <name>ai::OpenAICompatibleProvider</name>
+        <message><source>The model reached its output limit before finishing the answer. The local result has been kept.</source><translation>模型在完成回答前已达到输出上限，本地结果已保留。</translation></message>
         <message><source>The AI stream contained an invalid response.</source><translation>AI 流式回复格式无效。</translation></message>
         <message><source>This service does not support model listing (HTTP %1). Enter the model ID manually.</source><translation>服务不支持模型列表（HTTP %1），请手动填写模型 ID。</translation></message>
         <message><source>The service returned no valid model IDs. Enter the model ID manually.</source><translation>服务未返回有效模型 ID，请手动填写。</translation></message>
@@ -248,7 +256,10 @@ Unavailable</source><translation>候选 %1
         <message><source>Could not connect to the AI service. Check the address and network.</source><translation>无法连接 AI 服务，请检查地址和网络。</translation></message>
         <message><source>AI connection failed or the response was incomplete.</source><translation>AI 连接失败或回复不完整。</translation></message>
         <message><source>The AI response was empty or did not match the required JSON format. Try another model.</source><translation>AI 回复为空或不符合要求的 JSON 格式，请重试或更换模型。</translation></message>
-    </context>
+        <message><source>AI reasoning repeatedly echoed long passages without answering. The request and pending queue were stopped. Received text and local results were kept.</source><translation>AI 思考反复重复长段文字，却未给出答案。已停止当前请求和待发队列，保留已收到的文本及本地结果。</translation></message>
+    <message><source>Received reasoning (recent portion; not a final answer):</source><translation>已收到的思考（最近片段，并非最终答案）：</translation></message>
+    <message><source>Received answer (may be incomplete):</source><translation>已收到的答案（可能不完整）：</translation></message>
+</context>
     <context>
         <name>ai::AiService</name>
         <message><source>AI analysis requires nonempty input of at most 16 KiB. Analyze a smaller section.</source><translation>AI 分析需要非空文本，最多 16 KiB，请分析较小的片段。</translation></message>
@@ -687,6 +698,12 @@ Uses the voice API address, key and model saved in Settings.</source><translatio
 <context><name>CharacterArtErrors</name><message><source>Invalid Unicode in custom characters.</source><translation>自定义字符包含无效 Unicode。</translation></message></context>
     <context>
         <name>MojibakeAi</name>
+        <message><source>Finishing %1 active tasks; queued requests are paused. Cancel AI stops all remaining work.</source><translation>正在等待 %1 个已发出的任务完成；待发请求已暂停。取消 AI 可停止全部剩余任务。</translation></message>
+        <message><source>An AI suggestion did not preserve the original byte pattern and was not used.</source><translation>AI 的一项建议未能保持原有字节模式，因此未采用。</translation></message>
+        <message><source>Waiting for the service to start responding… %1 s elapsed.</source><translation>正在等待服务开始回复…已等待 %1 秒。</translation></message>
+        <message><source>A damaged region exceeds the safe request size. Its local result has been kept without sending it to the API.</source><translation>某个受损区域超过安全请求规模，未发送给 API，已保留本地结果。</translation></message>
+        <message><source>AI refinement finished: %1 of %2 chunks verified, %3 could not be completed within the request limits. Their local results were kept.</source><translation>AI 精修完成：%2 段中已校验 %1 段，%3 段未能在请求限制内完成，已保留其本地结果。</translation></message>
+        <message><source>Some replies were truncated. Smaller sections were used, with at most %1 additional requests this run.</source><translation>部分回复被截断，已改用更小的片段，本次最多额外发起 %1 个请求。</translation></message>
         <message><source>AI refinement stopped: %1 of %2 chunks verified. Run it again to continue with the rest.</source><translation>AI 精修已停止：%2 段中已校验 %1 段。再次运行可继续处理剩余部分。</translation></message>
         <message><source>AI request cancelled. Local results are unchanged.</source><translation>AI 请求已取消，本地结果保留。</translation></message>
         <message><source>Nothing to refine: every character is backed by surviving bytes.</source><translation>无需精修：每个字都有残留字节作证。</translation></message>
@@ -711,7 +728,11 @@ Uses the voice API address, key and model saved in Settings.</source><translatio
         <message><source>AI preferred local candidate %1.</source><translation>AI 倾向本地候选 %1。</translation></message>
         <message><source>Contextual guesses reported by the model:</source><translation>模型报告的语境推测：</translation></message>
         <message><source>All AI output is a suggestion. Inferred characters are not verified byte recovery.</source><translation>AI 输出仅供参考，推测的字符未经字节恢复验证。</translation></message>
-    </context>
+        <message><source>%1 replies reached the output cap but contained complete JSON. Verified fills were kept; unanswered spans retain their local results.</source><translation>%1 个回复触及输出上限，但包含完整 JSON。已保留通过校验的填空，未回答部分保留本地结果。</translation></message>
+    <message><source>Estimated input: roughly %1–%2 tokens before caching (approximate; tokenizer-dependent).</source><translation>预计输入：缓存前约 %1–%2 token（粗略估算，取决于分词器）。</translation></message>
+    <message><source>Output including reasoning: unknown until usage is reported by this model and effort setting.</source><translation>含思考的输出消耗：未知，等待此模型和强度的实际用量记录。</translation></message>
+    <message><source>Estimated output including reasoning: %1–%2 tokens, extrapolated from %3 local calls at this model and effort. Actual use can exceed this range; retries are extra. Estimates never stop generation.</source><translation>预计含思考的输出：%1–%2 token，按本机同模型、同强度的 %3 次调用推算。实际可能超出范围，重试另计。预估不会中止生成。</translation></message>
+</context>
     <context>
         <name>RecoveryWorkspace</name>
         <message><source>guessed from one surviving byte</source><translation>按残留的一个字节推测</translation></message>

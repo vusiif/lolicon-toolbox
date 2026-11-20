@@ -7,7 +7,13 @@
 #include <algorithm>
 #include <limits>
 namespace ai {
-namespace { constexpr qsizetype MaxResponseBytes = 1024 * 1024; }
+namespace {
+constexpr qsizetype MaxResponseBytes = 1024 * 1024;
+bool glmFlash(const Configuration& c) {
+    return QUrl(c.baseUrl).host().compare("open.bigmodel.cn", Qt::CaseInsensitive) == 0 &&
+           c.model.trimmed().compare("glm-5.3-flash", Qt::CaseInsensitive) == 0;
+}
+}
 OpenAICompatibleProvider::OpenAICompatibleProvider(QObject* parent, const int timeoutMs) : AiProvider(parent), m_timeoutMs(timeoutMs) {
     m_timeout.setSingleShot(true);
     connect(&m_timeout, &QTimer::timeout, this, [this] {
@@ -46,6 +52,8 @@ QUrl OpenAICompatibleProvider::modelsEndpoint(const QString& base) {
 }
 void OpenAICompatibleProvider::listModels(const Configuration& config) {
     if (isBusy()) return;
+    m_outputLimited = false;
+    m_reasoningRepeated = false; m_reasoningGuard.reset(); m_streamText.clear();
     auto c = config; c.model = "model-list"; // No model ID is needed for discovery.
     if (const auto error = validate(c); !error.isEmpty()) { emit failed(error); return; }
     send(c, {}, true);
@@ -100,35 +108,68 @@ void OpenAICompatibleProvider::readEvents(const QByteArray& bytes) {
         if (error.error != QJsonParseError::NoError || !document.isObject() || document.object().contains("error")) {
             m_abortReason = tr("The AI stream contained an invalid response."); m_reply->abort(); return;
         }
+        const auto used = document.object().value("usage").toObject().value("completion_tokens");
+        if (used.isDouble() && used.toDouble() >= 0 && used.toDouble() <= std::numeric_limits<int>::max()) m_completionTokens = used.toInt(-1);
         const auto choices = document.object().value("choices").toArray();
         if (choices.isEmpty()) continue;
         const auto choice = choices.first().toObject(), delta = choice.value("delta").toObject();
         const auto reasoning = delta.value("reasoning_content").toString();
+        const auto content = delta.value("content").toString();
         m_reasoningCharacters += reasoning.size();
-        m_streamText += delta.value("content").toString();
+        m_streamText += content;
+        // Progress refreshes an inactivity timeout, not an absolute thinking
+        // budget. Heartbeats alone do not keep a silent request alive.
+        if (!reasoning.isEmpty() || !content.isEmpty()) m_timeout.start();
+        const bool repeated = m_reasoningGuard.append(reasoning);
+        if (repeated && m_streamText.trimmed().isEmpty()) {
+            m_reasoningRepeated = true;
+            m_abortReason = tr("AI reasoning repeatedly echoed long passages without answering. The request and pending queue were stopped. Received text and local results were kept.");
+            m_reply->abort(); return;
+        }
         if (choice.value("finish_reason").isString()) m_finishReason = choice.value("finish_reason").toString();
         if (!m_streamText.isEmpty()) emit progress(false, m_streamText.size());
         else if (!reasoning.isEmpty()) emit progress(true, m_reasoningCharacters);
     }
+}
+QStringList OpenAICompatibleProvider::reasoningEfforts(const Configuration& c) {
+    return glmFlash(c) ? QStringList{"low", "high", "max"} : QStringList{};
 }
 QByteArray OpenAICompatibleProvider::requestBody(const Configuration& c, const QJsonArray& messages) {
     QJsonObject body{{"model", c.model.trimmed()}, {"messages", messages}, {"stream", true}};
     if (const auto host = QUrl(c.baseUrl).host().toLower();
         !c.thinking && (host == "xiaomimimo.com" || host.endsWith(".xiaomimimo.com") || host == "api.deepseek.com"))
         body.insert("thinking", QJsonObject{{"type", "disabled"}});
+    // Only a verified endpoint/model gets provider-specific controls. GLM 5.3
+    // Flash cannot disable thinking; use its documented low effort for the
+    // normal repair path instead of silently inheriting the max default.
+    // Unknown compatible endpoints retain their own parameter contract.
+    if (glmFlash(c)) {
+        body.insert("thinking", QJsonObject{{"type", "enabled"}});
+        if (!c.thinking) body.insert("reasoning_effort", reasoningEfforts(c).contains(c.reasoningEffort) ? c.reasoningEffort : "low");
+        // Let the model finish naturally, up to its documented service ceiling.
+        // A usage estimate must never be reused as a generation cutoff.
+        body.insert("max_tokens", GlmMaxOutput);
+        body.insert("response_format", QJsonObject{{"type", "json_object"}});
+    }
     return QJsonDocument(body).toJson(QJsonDocument::Compact);
 }
 void OpenAICompatibleProvider::request(const Configuration& c, const QJsonObject& context, const QString& language) {
     if (isBusy()) return;
+    m_outputLimited = false;
+    m_reasoningRepeated = false; m_reasoningGuard.reset(); m_streamText.clear();
     if (const auto error = validate(c); !error.isEmpty()) { emit failed(error); return; }
+    const auto task = context.value("task").toString();
     const auto body = requestBody(c, messages(context, language));
     if (body.size() > 128 * 1024) { emit failed(tr("AI request is too large. Analyze a smaller section.")); return; }
-    const auto task = context.value("task").toString();
     m_candidateCount = context.value("candidates").toArray().size();
     // Chunk refinement offers no candidates; ignore a stray selected_candidate instead of rejecting the text.
     if (task == "lossy_gbk_refine" || task == "lossy_gbk_units") m_candidateCount = std::numeric_limits<int>::max();
     m_units = task == "lossy_gbk_units";
-    send(c, body, false);
+    auto transport = c;
+    // This model reasons even in low mode; use the reasoning timeout rather
+    // than the ordinary 90-second timeout without changing its wire options.
+    if (glmFlash(c)) transport.thinking = true;
+    send(transport, body, false);
 }
 QJsonArray OpenAICompatibleProvider::messages(const QJsonObject& context, const QString& language) {
     QString prompt = QStringLiteral(
@@ -220,6 +261,7 @@ void OpenAICompatibleProvider::send(const Configuration& c, const QByteArray& bo
     m_body.clear(); m_abortReason.clear(); m_cancelled = false;
     m_eventBuffer.clear(); m_streamText.clear(); m_finishReason.clear();
     m_streaming = false; m_streamDone = false; m_reasoningCharacters = 0;
+    m_completionTokens = -1;
     m_reply = models ? m_network.get(request) : m_network.post(request, body);
     m_reply->setReadBufferSize(64 * 1024);
     connect(m_reply, &QNetworkReply::readyRead, this, &OpenAICompatibleProvider::read);
@@ -250,6 +292,31 @@ void OpenAICompatibleProvider::send(const Configuration& c, const QByteArray& bo
         if (m_streaming && !m_streamDone && m_finishReason.isEmpty()) { emit failed(tr("AI connection failed or the response was incomplete.")); return; }
         const auto response = m_streaming ? QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{
             {"message", QJsonObject{{"content", m_streamText}}}, {"finish_reason", m_finishReason}}}}}).toJson() : m_body;
+        if (!m_streaming) {
+            const auto used = QJsonDocument::fromJson(response).object().value("usage").toObject().value("completion_tokens");
+            if (used.isDouble() && used.toDouble() >= 0 && used.toDouble() <= std::numeric_limits<int>::max()) m_completionTokens = used.toInt(-1);
+            const auto choices = QJsonDocument::fromJson(response).object().value("choices").toArray();
+            if (!choices.isEmpty()) {
+                const auto message = choices.first().toObject().value("message").toObject();
+                m_streamText = message.value("content").toString();
+                m_reasoningGuard.append(message.value("reasoning_content").toString());
+            }
+        }
+        if (m_completionTokens >= 0) emit usageReported(m_completionTokens);
+        const auto choices = QJsonDocument::fromJson(response).object().value("choices").toArray();
+        if (!choices.isEmpty() && choices.first().toObject().value("finish_reason").toString() == "length") {
+            m_outputLimited = true;
+            m_body.clear();
+            // A cap can arrive after a complete fills object. Keep that work;
+            // never patch truncated JSON or interpret reasoning as an answer.
+            if (m_units) {
+                if (const auto partial = parse(response, m_candidateCount, true); partial && !partial->fills.isEmpty()) {
+                    emit completed(*partial); return;
+                }
+            }
+            emit failed(tr("The model reached its output limit before finishing the answer. The local result has been kept."));
+            return;
+        }
         const auto parsed = parse(response, m_candidateCount, m_units);
         m_body.clear();
         if (!parsed) { emit failed(tr("The AI response was empty or did not match the required JSON format. Try another model.")); return; }
@@ -259,6 +326,12 @@ void OpenAICompatibleProvider::send(const Configuration& c, const QByteArray& bo
 }
 void OpenAICompatibleProvider::cancel() {
     if (m_reply) { m_cancelled = true; m_reply->abort(); }
+}
+QString OpenAICompatibleProvider::receivedText() const {
+    const auto tail = m_reasoningGuard.tail();
+    if (tail.isEmpty() && m_streamText.isEmpty()) return {};
+    return tr("Received reasoning (recent portion; not a final answer):") + '\n' + tail + "\n\n" +
+           tr("Received answer (may be incomplete):") + '\n' + m_streamText;
 }
 std::optional<QStringList> OpenAICompatibleProvider::parseModels(const QByteArray& body) {
     QJsonParseError error;
@@ -281,7 +354,8 @@ std::optional<Reply> OpenAICompatibleProvider::parse(const QByteArray& body, con
     const auto choices = outer.object().value("choices").toArray();
     if (choices.isEmpty()) return {};
     const auto choice = choices.first().toObject();
-    if (choice.value("finish_reason").toString() == "length" || choice.value("finish_reason").toString() == "content_filter") return {};
+    const bool limited = choice.value("finish_reason").toString() == "length";
+    if ((limited && !units) || choice.value("finish_reason").toString() == "content_filter") return {};
     const auto content = choice.value("message").toObject().value("content");
     if (!content.isString()) return {};
     auto json = content.toString().trimmed();
@@ -291,6 +365,7 @@ std::optional<Reply> OpenAICompatibleProvider::parse(const QByteArray& body, con
     if (error.error != QJsonParseError::NoError || !document.isObject()) return {};
     const auto o = document.object();
     Reply result;
+    result.outputLimited = limited;
     result.status = o.value("status").toString();
     result.confidence = o.value("confidence").toString();
     result.reason = o.value("reason").toString();
@@ -307,6 +382,7 @@ std::optional<Reply> OpenAICompatibleProvider::parse(const QByteArray& body, con
         }
         return result;
     }
+    if (limited) return {}; // only independently verified fills can survive a cap
     const auto text = o.value("recovered_text"), selected = o.value("selected_candidate");
     if ((result.status != "recovered" && result.status != "uncertain") ||
         !QStringList{"high", "medium", "low", "unknown"}.contains(result.confidence) || result.reason.trimmed().isEmpty() ||

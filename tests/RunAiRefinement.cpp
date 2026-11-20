@@ -17,6 +17,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTimer>
+#include <algorithm>
 #include "MojibakeAi.h"
 #include "ai/AiService.h"
 #include "services/AppSettings.h"
@@ -65,10 +66,15 @@ int main(int argc, char* argv[]) {
             auto local = std::make_shared<const LossyRecovery>(LossyGbkRecovery::recover(QString::fromUtf8(caseFile.readAll())));
             if (args.contains("--dump-first")) {
                 // One raw exchange for the first chunk, to read what the model makes of the draft.
-                const auto end = std::min<qsizetype>(local->text.size(), MojibakeAi::ChunkCharacters);
+                const auto chunks = MojibakeAi::refinementChunks(*local);
+                const auto first = std::find_if(chunks.begin(), chunks.end(), [&](const auto& c) {
+                    return !LossyGbkRecovery::repairUnits(*local, c.textBegin, c.textEnd, MojibakeAi::UnitCharacters).isEmpty();
+                });
+                if (first == chunks.end()) { note("No uncertain units to send."); return 0; }
+                const auto begin = first->textBegin, end = first->textEnd;
                 const auto glossary = LossyGbkRecovery::glossary(*local, MojibakeAi::GlossaryCharacters);
-                const auto request = units ? MojibakeAi::unitsRequest(*local, 0, end, LossyGbkRecovery::repairUnits(*local, 0, end, MojibakeAi::UnitCharacters), 1, 1, glossary)
-                                           : MojibakeAi::refineRequest(*local, 0, end, 1, 1, glossary);
+                const auto request = units ? MojibakeAi::unitsRequest(*local, begin, end, LossyGbkRecovery::repairUnits(*local, begin, end, MojibakeAi::UnitCharacters), 1, 1, glossary)
+                                           : MojibakeAi::refineRequest(*local, begin, end, 1, 1, glossary);
                 ai::AiService service;
                 QEventLoop wait;
                 QObject::connect(&service, &ai::AiService::completed, &wait, [&](const ai::Reply& reply) {

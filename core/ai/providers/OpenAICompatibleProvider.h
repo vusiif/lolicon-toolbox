@@ -1,5 +1,6 @@
 #pragma once
 #include "ai/AiProvider.h"
+#include "ai/ReasoningGuard.h"
 #include <QNetworkAccessManager>
 #include <QPointer>
 #include <QTimer>
@@ -11,9 +12,14 @@ namespace ai {
 class OpenAICompatibleProvider : public AiProvider {
     Q_OBJECT
 public:
+    static constexpr int GlmMaxOutput = 131072; // documented model ceiling, not a cost budget
+    static QStringList reasoningEfforts(const Configuration&);
     explicit OpenAICompatibleProvider(QObject* parent = nullptr, int timeoutMs = 90000);
     ~OpenAICompatibleProvider() override;
     bool isBusy() const override { return !m_reply.isNull(); }
+    bool wasOutputLimited() const override { return m_outputLimited; }
+    bool wasReasoningRepeated() const override { return m_reasoningRepeated; }
+    QString receivedText() const override;
     void request(const Configuration&, const QJsonObject&, const QString& language) override;
     void cancel() override;
     void listModels(const Configuration&) override;
@@ -43,5 +49,9 @@ private:
     QString m_streamText, m_finishReason;
     int m_reasoningCharacters = 0;
     bool m_streaming = false, m_streamDone = false;
+    bool m_outputLimited = false;
+    int m_completionTokens = -1;
+    ReasoningGuard m_reasoningGuard;
+    bool m_reasoningRepeated = false;
 };
 }

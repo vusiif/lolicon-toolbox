@@ -20,7 +20,10 @@ bool looksLikeVoiceDesign(const QString& id) {
     return folded.contains("voicedesign");
 }
 }
-ai::Configuration SettingsPage::ApiForm::input() const { return {.baseUrl = url->text(), .model = model->currentText(), .apiKey = key->text()}; }
+ai::Configuration SettingsPage::ApiForm::input() const {
+    return {.baseUrl = url->text(), .model = model->currentText(), .apiKey = key->text(),
+            .reasoningEffort = effort ? effort->currentData().toString() : QString("low")};
+}
 SettingsPage::SettingsPage(AppSettings& settings, QWidget* parent) : QWidget(parent), m_settings(settings)
 {
     setObjectName("settingsPage");
@@ -109,6 +112,15 @@ QWidget* SettingsPage::buildApiForm(ApiForm& apiForm, Api api, const char* prefi
     layout->addRow(apiForm.modelLabel, modelRow);
     apiForm.key = field(apiForm.keyLabel, name("ApiKey")); apiForm.key->setEchoMode(QLineEdit::Password);
     apiForm.url->setText(config.baseUrl); apiForm.model->setEditText(config.model); apiForm.key->setText(config.apiKey);
+    if (api == Api::Text) {
+        apiForm.effortLabel = ui::label({}, 10, ui::Tone::Secondary, card);
+        apiForm.effort = new ElaComboBox(card); apiForm.effort->setObjectName("aiReasoningEffort");
+        for (const auto& level : {"low", "high", "max"}) apiForm.effort->addItem(level, level);
+        apiForm.effort->setCurrentIndex(std::max(0, apiForm.effort->findData(config.reasoningEffort)));
+        layout->addRow(apiForm.effortLabel, apiForm.effort);
+        connect(apiForm.url, &QLineEdit::textChanged, this, &SettingsPage::updateReasoningControl);
+        connect(apiForm.model, &QComboBox::currentTextChanged, this, &SettingsPage::updateReasoningControl);
+    }
     box->addLayout(layout);
     apiForm.save = new ElaPushButton(card); apiForm.save->setObjectName(name("SaveSettings")); ui::primaryButton(apiForm.save);
     apiForm.status = ui::label({}, 10, ui::Tone::Secondary, card); apiForm.status->setWordWrap(true);
@@ -191,8 +203,19 @@ void SettingsPage::retranslate()
     }
     m_text.url->setPlaceholderText("https://api.example.com/v1");
     m_text.model->lineEdit()->setPlaceholderText(tr("Fetch models or enter the provider's model ID"));
+    m_text.effortLabel->setText(tr("Reasoning effort"));
+    m_text.effort->setItemText(0, tr("Low")); m_text.effort->setItemText(1, tr("High")); m_text.effort->setItemText(2, tr("Maximum"));
+    updateReasoningControl();
     m_voice.url->setPlaceholderText(AppSettings::defaultVoiceBaseUrl());
     m_voice.model->lineEdit()->setPlaceholderText(AppSettings::defaultVoiceModel());
+}
+void SettingsPage::updateReasoningControl() {
+    if (!m_text.effort) return;
+    const bool supported = !ai::AiService::reasoningEfforts(m_text.input()).isEmpty();
+    m_text.effort->setEnabled(supported);
+    m_text.effort->setToolTip(supported
+        ? tr("More reasoning may improve accuracy and increase token use and waiting time. It does not guarantee a better answer.")
+        : tr("Reasoning effort is not verified for this interface and model; no effort parameter will be sent."));
 }
 void SettingsPage::updateFetchButton(const Api api) {
     const auto& apiForm = form(api);

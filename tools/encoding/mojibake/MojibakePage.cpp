@@ -25,8 +25,22 @@
 #include <QStackedWidget>
 #include <QTextDocument>
 #include <QVBoxLayout>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QPlainTextEdit>
 #include <QtConcurrentRun>
 using namespace mojibake;
+void MojibakePage::showReceivedOutput(QWidget* parent, const QString& text) {
+    QDialog dialog(parent);
+    if (parent && parent->testAttribute(Qt::WA_DontShowOnScreen)) dialog.setAttribute(Qt::WA_DontShowOnScreen);
+    dialog.setWindowTitle(tr("Received AI output")); dialog.resize(780, 520);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* received = new QPlainTextEdit(&dialog); received->setObjectName("aiReceivedText");
+    received->setReadOnly(true); received->setPlainText(text); layout->addWidget(received);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog); layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    dialog.exec();
+}
 namespace {
 QFrame* card(QWidget* parent) { auto* frame = new QFrame(parent); ui::styleCard(frame); return frame; }
 // Mode buttons look like segments: the current one uses the primary colour.
@@ -155,9 +169,11 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_copy = button("mojibakeCopy"); ui::primaryButton(m_copy); m_copy->setEnabled(false);
     m_aiAnalyze = button("mojibakeAiAnalyze");
     m_aiCancel = button("mojibakeAiCancel"); m_aiCancel->hide();
+    m_aiReceived = button("mojibakeAiReceived"); m_aiReceived->hide();
     m_details = button("mojibakeDetails"); m_details->setCheckable(true); m_details->setEnabled(false);
     auto* resultActions = new QHBoxLayout; resultActions->setSpacing(8);
     resultActions->addWidget(m_copy); resultActions->addWidget(m_aiAnalyze); resultActions->addWidget(m_aiCancel);
+    resultActions->addWidget(m_aiReceived);
     resultActions->addStretch(); resultActions->addWidget(m_details);
     m_aiHint = ui::label({}, 9, ui::Tone::Secondary, resultCard); m_aiHint->setObjectName("mojibakeAiHint");
     m_aiStatus = ui::label({}, 10, ui::Tone::Secondary, resultCard); m_aiStatus->setObjectName("mojibakeAiStatus");
@@ -200,6 +216,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     });
     connect(m_aiAnalyze, &ElaPushButton::clicked, this, &MojibakePage::requestAi);
     connect(m_aiCancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
+    connect(m_aiReceived, &ElaPushButton::clicked, this, [this] { showReceivedOutput(this, m_ai->receivedText()); });
     connect(m_ai, &MojibakeAi::changed, this, &MojibakePage::aiChanged);
     if (m_settings) connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] { m_ai->reset(); });
     m_progressPoll.setInterval(150);
@@ -329,9 +346,12 @@ void MojibakePage::updateAiControls() {
     m_aiAnalyze->setText(lossyTop ? tr("AI refinement (%n chunk(s))", nullptr, chunks) : tr("AI deep analysis"));
     m_aiAnalyze->setEnabled(configured && !busy && !m_watcher.isRunning() && !m_result.candidates.isEmpty() && (!lossyTop || chunks > 0));
     m_aiCancel->setVisible(busy);
+    m_aiReceived->setText(tr("Received AI output"));
+    m_aiReceived->setVisible(!m_ai->receivedText().isEmpty());
     if (!configured) m_aiHint->setText(tr("Configure the AI API address and model in Settings first. Local analysis does not upload text."));
     else if (lossyTop) {
         QString hint = tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
+        hint += '\n' + m_ai->consumptionEstimate(*m_result.candidates.first().lossy);
         if (const auto warning = MojibakeAi::heavyDamageWarning(*m_result.candidates.first().lossy); !warning.isEmpty()) hint += '\n' + warning;
         m_aiHint->setText(hint);
     }

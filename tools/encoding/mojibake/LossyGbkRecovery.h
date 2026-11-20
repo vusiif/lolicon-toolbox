@@ -77,6 +77,11 @@ public:
     // The damaged spans of text[textBegin, textEnd): maximal runs of partial and
     // unknown characters, cut after maxCharacters so one answer stays local.
     static QList<RepairUnit> repairUnits(const LossyRecovery& recovery, qsizetype textBegin, qsizetype textEnd, int maxCharacters);
+    // Finer independent ranges, cut at both GBK-character and UTF-8 decoder
+    // boundaries and at repair-unit edges. Concatenating them preserves source
+    // bytes and global repair-unit numbering. Falls back to original spans if
+    // the reconstruction's byte/source mapping cannot be verified.
+    static QList<LossySpan> independentSpans(const LossyRecovery& recovery, int maxUnitCharacters);
     // markup() with every unit wrapped as ⟦id:...⟧, ids counting from 1.
     static QString unitMarkup(const LossyRecovery& recovery, qsizetype textBegin, qsizetype textEnd,
                               const QList<RepairUnit>& units, int options);

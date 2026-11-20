@@ -3,20 +3,26 @@
 #include <QJsonObject>
 #include <QStringList>
 namespace ai {
-// thinking: let a reasoning model think (MiMo and DeepSeek requests turn it off
-// otherwise) and allow it ten minutes. Not stored; only the measurement tools set it.
-struct Configuration { QString baseUrl; QString model; QString apiKey; bool thinking = false; };
+// thinking: allow ten minutes and model-default reasoning. Otherwise MiMo and
+// DeepSeek disable thinking, while GLM Flash uses the selected effort (always enabled).
+// Not stored; only the measurement tools set it.
+struct Configuration { QString baseUrl; QString model; QString apiKey; bool thinking = false; QString reasoningEffort = "low"; };
 struct Reply {
     QString text, reason, confidence, status;
     QStringList guesses;
     QJsonObject fills;  // lossy_gbk_units: unit id -> its characters (strings only)
     int selectedCandidate = -1;
+    bool outputLimited = false; // complete structured answer preserved at the output cap
 };
 class AiProvider : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
     virtual bool isBusy() const = 0;
+    // Output-cap classification of the last response; never inferred from text.
+    virtual bool wasOutputLimited() const { return false; }
+    virtual bool wasReasoningRepeated() const { return false; }
+    virtual QString receivedText() const { return {}; }
     virtual void request(const Configuration&, const QJsonObject&, const QString& language) = 0;
     virtual void cancel() = 0;
     virtual void listModels(const Configuration&) = 0;
@@ -26,6 +32,7 @@ signals:
     void cancelled();
     void modelsListed(const QStringList& models);
     void progress(bool thinking, int characters);
+    void usageReported(int completionTokens);
 };
 }
 Q_DECLARE_METATYPE(ai::Reply)

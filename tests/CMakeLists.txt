@@ -32,8 +32,14 @@ target_link_libraries(TestLossyGbk PRIVATE Qt6::Test MojibakeLogic)
 target_compile_definitions(TestLossyGbk PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 add_test(NAME TestLossyGbk COMMAND TestLossyGbk -o lossy-gbk-results.txt,txt)
 add_executable(TestAi TestAi.cpp TestHttpServer.h)
+add_executable(DiagnoseReasoningGuard DiagnoseReasoningGuard.cpp)
+target_link_libraries(DiagnoseReasoningGuard PRIVATE ToolboxCore)
 target_link_libraries(TestAi PRIVATE Qt6::Test ToolboxCore)
 add_test(NAME TestAi COMMAND TestAi -o ai-results.txt,txt)
+add_executable(TestAiRefinement TestAiRefinement.cpp TestHttpServer.h)
+target_link_libraries(TestAiRefinement PRIVATE Qt6::Test ToolMojibake ToolboxCore)
+target_compile_definitions(TestAiRefinement PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+add_test(NAME TestAiRefinement COMMAND TestAiRefinement -o ai-refinement-results.txt,txt)
 add_executable(TestFileRecovery TestFileRecovery.cpp)
 target_link_libraries(TestFileRecovery PRIVATE Qt6::Test MojibakeLogic)
 add_test(NAME TestFileRecovery COMMAND TestFileRecovery -o file-recovery-results.txt,txt)
@@ -59,7 +65,7 @@ add_test(NAME TestCharacterArt COMMAND TestCharacterArt -o character-art-results
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME TestStyleJsonValidation COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Check-Style-Json.py" --self-test)
 add_test(NAME TestMartianDictionaryMerge COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Merge-Martian-Dictionaries.py" --self-test)
-set_tests_properties(TestBase64Codec TestUi TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestFileRecovery TestFilenameRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt PROPERTIES
+set_tests_properties(TestBase64Codec TestUi TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestAiRefinement TestFileRecovery TestFilenameRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt PROPERTIES
     TIMEOUT 30
     ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins/platforms"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>;PATH=path_list_prepend:${CMAKE_BINARY_DIR}/app"

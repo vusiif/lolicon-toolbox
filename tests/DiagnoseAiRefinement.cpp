@@ -82,14 +82,7 @@ int main(int argc, char* argv[]) {
             note(document + ": local result does not line up with the original, skipped"); continue;
         }
         const auto glossary = LossyGbkRecovery::glossary(local, MojibakeAi::GlossaryCharacters);
-        // Chunks as MojibakeAi cuts them: whole spans up to ChunkCharacters.
-        std::vector<LossySpan> chunks;
-        LossySpan open{}; bool started = false;
-        for (const auto& s : local.spans) {
-            if (!started) { open = s; started = true; } else { open.damagedEnd = s.damagedEnd; open.textEnd = s.textEnd; }
-            if (open.textEnd - open.textBegin >= MojibakeAi::ChunkCharacters) { chunks.push_back(open); started = false; }
-        }
-        if (started) chunks.push_back(open);
+        const auto chunks = MojibakeAi::refinementChunks(local);
         QString final = local.text;
         Counts counts;
         std::deque<int> queue;

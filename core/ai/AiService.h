@@ -6,9 +6,13 @@ class AiService : public QObject {
 public:
     explicit AiService(QObject* parent = nullptr);
     bool isBusy() const;
+    bool wasOutputLimited() const;
+    bool wasReasoningRepeated() const;
+    QString receivedText() const;
     void analyze(const Configuration&, const QJsonObject&, const QString& locale);
     void cancel();
     static QString validate(const Configuration&);
+    static QStringList reasoningEfforts(const Configuration&);
     void listModels(const Configuration&);
 signals:
     void completed(const ai::Reply&);
@@ -16,6 +20,7 @@ signals:
     void cancelled();
     void modelsListed(const QStringList& models);
     void progress(bool thinking, int characters);
+    void usageReported(int completionTokens);
 private:
     AiProvider* m_provider;
 };

@@ -738,6 +738,58 @@ QStringList LossyGbkRecovery::glossary(const LossyRecovery& r, const int maxChar
     }
     return out;
 }
+QList<LossySpan> LossyGbkRecovery::independentSpans(const LossyRecovery& r, const int maxUnitCharacters) {
+    if (r.bytes.isEmpty() || lossyUtf8(r.bytes, r.replacement) != r.source) return r.spans;
+    const auto units = repairUnits(r, 0, r.text.size(), maxUnitCharacters);
+    struct Boundary { qsizetype text = 0, byte = 0, source = -1; };
+    QList<Boundary> boundaries{{0, 0, 0}};
+    for (const auto& unit : units) {
+        if (boundaries.last().text != unit.textBegin) boundaries.append({unit.textBegin});
+        boundaries.append({unit.textEnd});
+    }
+    if (boundaries.last().text != r.text.size()) boundaries.append({r.text.size()});
+    qsizetype atText = 0, atByte = 0;
+    for (auto& boundary : boundaries) {
+        while (atText < boundary.text) atByte += r.text[atText++].unicode() < 0x80 ? 1 : 2;
+        boundary.byte = atByte;
+    }
+    if (atByte != r.bytes.size()) return r.spans;
+    // Same decoder boundaries as lossyUtf8(), in linear time. Per-byte invalid
+    // prefixes may be split between replacement bytes; maximal-subpart
+    // prefixes and valid UTF-8 codepoints must stay together.
+    const auto* bytes = reinterpret_cast<const quint8*>(r.bytes.data());
+    qsizetype sourceAt = 0, next = 1;
+    for (qsizetype i = 0; i < r.bytes.size();) {
+        int width = 1, characters = 1;
+        bool individualReplacements = false;
+        if (bytes[i] >= 0x80) {
+            const int need = trailCount(bytes[i]);
+            if (need >= 0) {
+                while (width <= need && i + width < r.bytes.size() && continues(bytes + i, width, bytes[i + width])) ++width;
+                if (width == need + 1) characters = need == 3 ? 2 : 1;
+                else {
+                    individualReplacements = r.replacement == Utf8Replacement::PerByte;
+                    characters = individualReplacements ? width : 1;
+                }
+            } else individualReplacements = true;
+        }
+        while (next < boundaries.size() && boundaries[next].byte <= i + width) {
+            auto& boundary = boundaries[next++];
+            if (boundary.byte == i + width) boundary.source = sourceAt + characters;
+            else if (individualReplacements) boundary.source = sourceAt + boundary.byte - i;
+        }
+        sourceAt += characters; i += width;
+    }
+    if (sourceAt != r.source.size() || boundaries.last().source != sourceAt) return r.spans;
+    QList<LossySpan> result;
+    Boundary previous = boundaries.first();
+    for (const auto& boundary : boundaries) {
+        if (boundary.source < 0 || boundary.text == previous.text) continue;
+        result.append({previous.source, boundary.source, previous.text, boundary.text});
+        previous = boundary;
+    }
+    return result;
+}
 QList<RepairUnit> LossyGbkRecovery::repairUnits(const LossyRecovery& r, const qsizetype textBegin, qsizetype textEnd, const int maxCharacters) {
     QList<RepairUnit> units;
     textEnd = std::min({textEnd, r.text.size(), r.evidence.size()});

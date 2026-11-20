@@ -19,6 +19,8 @@
 #include <QScrollBar>
 #include <QPainter>
 #include <QTreeView>
+#include <QDialog>
+#include <QPlainTextEdit>
 #include "MainWindow.h"
 #include "LazyToolPage.h"
 #include "SettingsPage.h"
@@ -333,6 +335,18 @@ void TestUi::aiWorkflow()
     page.findChild<ElaPushButton*>("mojibakeCopy")->click();
     QCOMPARE(copied, QString::fromUtf8("你好！"));
     QVERIFY(page.grab().save("mojibake-ai.png"));
+    auto* received = page.findChild<ElaPushButton*>("mojibakeAiReceived");
+    QVERIFY(received && received->isVisible());
+    bool inspected = false;
+    QTimer::singleShot(0, &page, [&] {
+        for (auto* dialog : page.findChildren<QDialog*>()) {
+            auto* text = dialog->findChild<QPlainTextEdit*>("aiReceivedText");
+            if (!text) continue;
+            inspected = text->isReadOnly() && text->toPlainText().contains(QString::fromUtf8("你好！"));
+            dialog->reject();
+        }
+    });
+    received->click(); QVERIFY(inspected);
     localCard->click(); QCOMPARE(output->toPlainText(), QString::fromUtf8("你好"));
     aiCard->click(); QCOMPARE(output->toPlainText(), QString::fromUtf8("你好！"));
     QVERIFY(settings.setLocale("zh_CN"));
@@ -354,6 +368,7 @@ void TestUi::lossyRecoveryWorkflow()
     const QString truth = QString::fromUtf8("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。街角的面包店还亮着灯。");
     QStringEncoder gbk("GBK"); QStringDecoder utf8(QStringConverter::Utf8);
     const QString damaged = utf8(gbk(truth));
+    bool spanReplies = true;
     server.response = TestHttpServer::success(truth);
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
     MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
@@ -382,18 +397,28 @@ void TestUi::lossyRecoveryWorkflow()
     {
         const auto local = mojibake::LossyGbkRecovery::recover(damaged);
         QCOMPARE(local.text.size(), truth.size());  // Qt's decoder replaces per byte: counts are exact
-        const auto units = mojibake::LossyGbkRecovery::repairUnits(local, 0, local.text.size(), MojibakeAi::UnitCharacters);
-        QJsonObject fills;
-        for (qsizetype k = 0; k < units.size(); ++k) fills.insert(QString::number(k + 1), truth.mid(units[k].textBegin, units[k].textEnd - units[k].textBegin));
-        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{{"status", "recovered"}, {"confidence", "medium"},
-            {"reason", "Context."}, {"fills", fills}}).toJson(QJsonDocument::Compact)));
+        const auto chunks = MojibakeAi::refinementChunks(local);
+        server.onRequest = [&, local, chunks](const QByteArray& body) {
+            const auto messages = QJsonDocument::fromJson(body).object().value("messages").toArray();
+            const auto request = QJsonDocument::fromJson(messages.last().toObject().value("content").toString().toUtf8()).object();
+            const auto& chunk = chunks.at(request.value("chunk").toInt() - 1);
+            if (!spanReplies) {
+                server.response = TestHttpServer::success(truth.mid(chunk.textBegin, chunk.textEnd - chunk.textBegin));
+                return;
+            }
+            const auto units = mojibake::LossyGbkRecovery::repairUnits(local, chunk.textBegin, chunk.textEnd, MojibakeAi::UnitCharacters);
+            QJsonObject fills;
+            for (qsizetype k = 0; k < units.size(); ++k) fills.insert(QString::number(k + 1), truth.mid(units[k].textBegin, units[k].textEnd - units[k].textBegin));
+            server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{{"status", "recovered"}, {"confidence", "medium"},
+                {"reason", "Context."}, {"fills", fills}}).toJson(QJsonDocument::Compact)));
+        };
     }
     aiAnalyze->click();
     auto* aiCard = page.findChild<ElaPushButton*>("mojibakeAiCandidate");
     QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
     QVERIFY(aiCard->isEnabled() && aiCard->isChecked());
     QCOMPARE(output->toPlainText(), truth);
-    QCOMPARE(server.requests, 1);
+    QCOMPARE(server.requests, MojibakeAi::chunkCount(mojibake::LossyGbkRecovery::recover(damaged)));
     QVERIFY(server.lastBody.contains("glossary") && server.lastBody.contains("before") && server.lastBody.contains("after"));
     QVERIFY(server.lastBody.contains("lossy_gbk_units") && server.lastBody.contains("\\\"units\\\""));
     QVERIFY(page.findChild<QLabel*>("mojibakeAiStatus")->text().contains(QString::fromUtf8("校验")));
@@ -413,6 +438,7 @@ void TestUi::lossyRecoveryWorkflow()
     // rewrites the whole chunk instead of filling spans, as a model ignoring the protocol does:
     // it is still used, as a guide for the whole chunk.
     server.response = TestHttpServer::success(truth);
+    spanReplies = false;
     const auto source = dir.filePath("damaged.txt"), copy = dir.filePath("repaired.txt");
     { QFile file(source); QVERIFY(file.open(QIODevice::WriteOnly)); file.write(damaged.toUtf8()); }
     page.findChild<ElaPushButton*>("mojibakeFileMode")->click();
@@ -440,7 +466,16 @@ void TestUi::modelListingWorkflow()
     auto* key = page.findChild<ElaLineEdit*>("aiApiKey");
     auto* models = page.findChild<ElaComboBox*>("aiApiModel");
     auto* fetch = page.findChild<ElaPushButton*>("aiFetchModels");
+    auto* effort = page.findChild<ElaComboBox*>("aiReasoningEffort");
+    QVERIFY(effort); QVERIFY(!effort->isEnabled());
+    url->setText("https://open.bigmodel.cn/api/paas/v4/"); models->setEditText("glm-5.3-flash");
+    QVERIFY(effort->isEnabled()); effort->setCurrentIndex(effort->findData("high"));
+    page.findChild<ElaPushButton*>("aiSaveSettings")->click();
+    QCOMPARE(settings.aiConfiguration().reasoningEffort, QString("high"));
+    QCOMPARE(server.requests, 0);
     url->setText(server.url()); key->setText("test-only-key");
+    QVERIFY(!effort->isEnabled());
+    models->setEditText("");
     QVERIFY(models->isEditable()); QCOMPARE(server.requests, 0);
     fetch->click(); QTRY_COMPARE_WITH_TIMEOUT(models->count(), 2, 3000);
     QVERIFY(models->currentText().isEmpty());

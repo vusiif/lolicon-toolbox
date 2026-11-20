@@ -22,6 +22,8 @@ private slots:
     void networkFailures();
     void cancellationAndTimeout();
     void textStyleTasks();
+    void outputLimitClassification();
+    void repeatedReasoningAndInactivity();
 };
 void TestAi::configuration() {
     QVERIFY(OpenAICompatibleProvider::validate({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = ""}).isEmpty());
@@ -32,9 +34,18 @@ void TestAi::configuration() {
     QTemporaryDir dir;
     const auto path = dir.filePath("settings.ini");
     const QString fakeKey = "test-only-not-a-real-key";
-    { AppSettings settings(path); QVERIFY(settings.setAiConfiguration({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = fakeKey})); }
+    { AppSettings settings(path); QVERIFY(settings.setAiConfiguration({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = fakeKey, .reasoningEffort = "high"})); }
     AppSettings restored(path);
     QCOMPARE(restored.aiConfiguration().apiKey, fakeKey);
+    QCOMPARE(restored.aiConfiguration().reasoningEffort, QString("high"));
+    auto usageConfig = restored.aiConfiguration();
+    QVERIFY(restored.aiOutputUsage(usageConfig).isEmpty());
+    for (int n = 0; n < 24; ++n) restored.recordAiOutputUsage(usageConfig, n);
+    QCOMPARE(restored.aiOutputUsage(usageConfig).size(), 20);
+    QCOMPARE(restored.aiOutputUsage(usageConfig).first(), 4);
+    restored.sync();
+    QCOMPARE(AppSettings(path).aiOutputUsage(usageConfig).last(), 23);
+    usageConfig.reasoningEffort = "low"; QVERIFY(restored.aiOutputUsage(usageConfig).isEmpty());
     QFile file(path); QVERIFY(file.open(QIODevice::ReadOnly));
     QVERIFY(!file.readAll().contains(fakeKey.toUtf8()));
     file.close();
@@ -154,7 +165,7 @@ void TestAi::networkFailures() {
     QVERIFY(failed.first().first().toString().contains("limit"));
 }
 void TestAi::streaming() {
-    const QJsonArray messages{QJsonObject{{"role", "user"}, {"content", "test"}}};
+    const QJsonArray messages{QJsonObject{{"role", "system"}, {"content", "test"}}, QJsonObject{{"role", "user"}, {"content", "data"}}};
     const auto mimo = QJsonDocument::fromJson(OpenAICompatibleProvider::requestBody({.baseUrl = "https://token-plan-cn.xiaomimimo.com/v1", .model = "mimo-v2.6-flash", .apiKey = ""}, messages)).object();
     QVERIFY(mimo.value("stream").toBool());
     QCOMPARE(mimo.value("thinking").toObject().value("type").toString(), QString("disabled"));
@@ -216,6 +227,101 @@ void TestAi::cancellationAndTimeout() {
     QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 3000);
     QVERIFY(!timed.isBusy());
     { OpenAICompatibleProvider closing; closing.request({.baseUrl = server.url(), .model = "model", .apiKey = ""}, context(), "English"); }
+}
+void TestAi::repeatedReasoningAndInactivity() {
+    ReasoningGuard guard;
+    for (int i = 0; i < 5000; ++i)
+        QVERIFY(!guard.append(QString("Candidate %1: check the surviving byte and move to the next distinct slot.\n").arg(i)));
+    QVERIFY(guard.tail().size() <= ReasoningGuard::Window);
+    guard.reset();
+    const QString repeated = QString("Repeatedly reconsider the same unresolved candidate without making any new decision.\n").repeated(300);
+    auto event = [](const QJsonObject& delta, const QString& finish = {}) {
+        return "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"delta", delta}, {"finish_reason", finish}}}}}).toJson(QJsonDocument::Compact) + "\n\n";
+    };
+    TestHttpServer server; server.contentType = "text/event-stream";
+    server.response = event({{"reasoning_content", repeated}});
+    OpenAICompatibleProvider provider;
+    QSignalSpy failed(&provider, &AiProvider::failed), complete(&provider, &AiProvider::completed);
+    provider.request({.baseUrl = server.url(), .model = "test"}, context(), "English");
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 3000);
+    QVERIFY(provider.wasReasoningRepeated()); QVERIFY(!provider.wasOutputLimited()); QCOMPARE(complete.count(), 0);
+    QVERIFY(provider.receivedText().contains("Repeatedly reconsider"));
+    provider.request({.baseUrl = "invalid", .model = "test"}, context(), "English");
+    QVERIFY(!provider.wasReasoningRepeated()); QVERIFY(provider.receivedText().isEmpty());
+    const auto answer = QJsonDocument::fromJson(TestHttpServer::success()).object()["choices"].toArray().first().toObject()["message"].toObject()["content"].toString();
+    server.response = event({{"reasoning_content", repeated}, {"content", answer}}, "stop") + "data: [DONE]\n\n";
+    provider.request({.baseUrl = server.url(), .model = "test"}, context(), "English");
+    QTRY_COMPARE_WITH_TIMEOUT(complete.count(), 1, 3000); QVERIFY(!provider.wasReasoningRepeated());
+    // A progressing stream outlives the inactivity interval without being cut.
+    server.response.clear();
+    for (int i = 0; i < 30; ++i) {
+        const auto part = event({{"reasoning_content", QString("Step %1\n").arg(i)}});
+        server.chunks << part; server.response += part;
+    }
+    const auto tail = event({{"content", QJsonDocument::fromJson(TestHttpServer::success()).object()["choices"].toArray().first().toObject()["message"].toObject()["content"].toString()}}, "stop") + "data: [DONE]\n\n";
+    server.chunks << tail; server.response += tail;
+    OpenAICompatibleProvider active(nullptr, 200);
+    QSignalSpy activeDone(&active, &AiProvider::completed), activeFailed(&active, &AiProvider::failed);
+    active.request({.baseUrl = server.url(), .model = "test"}, context(), "English");
+    QTRY_COMPARE_WITH_TIMEOUT(activeDone.count(), 1, 3000);
+    QCOMPARE(activeFailed.count(), 0); QVERIFY(!active.wasReasoningRepeated());
+}
+void TestAi::outputLimitClassification() {
+    const QJsonArray messages{QJsonObject{{"role", "system"}, {"content", "test"}}, QJsonObject{{"role", "user"}, {"content", "data"}}};
+    const auto glm = QJsonDocument::fromJson(OpenAICompatibleProvider::requestBody(
+        {.baseUrl = "https://open.bigmodel.cn/api/paas/v4/", .model = "glm-5.3-flash"}, messages)).object();
+    QCOMPARE(glm.value("max_tokens").toInt(), 131072);
+    QCOMPARE(glm.value("messages").toArray(), messages); // estimates never become prompt budgets
+    const auto high = QJsonDocument::fromJson(OpenAICompatibleProvider::requestBody(
+        {.baseUrl = "https://open.bigmodel.cn/api/paas/v4/", .model = "glm-5.3-flash", .reasoningEffort = "high"}, messages)).object();
+    QCOMPARE(high.value("reasoning_effort").toString(), QString("high"));
+    QCOMPARE(glm.value("reasoning_effort").toString(), QString("low"));
+    QCOMPARE(glm.value("thinking").toObject().value("type").toString(), QString("enabled"));
+    QCOMPARE(glm.value("response_format").toObject().value("type").toString(), QString("json_object"));
+    const auto custom = QJsonDocument::fromJson(OpenAICompatibleProvider::requestBody(
+        {.baseUrl = "https://example.com/v1", .model = "glm-5.3-flash"}, messages)).object();
+    QVERIFY(!custom.contains("reasoning_effort") && !custom.contains("max_tokens") && !custom.contains("response_format"));
+    QCOMPARE(custom.value("messages").toArray(), messages);
+    TestHttpServer server;
+    auto truncated = QJsonDocument::fromJson(TestHttpServer::success()).object();
+    auto choices = truncated.value("choices").toArray();
+    auto choice = choices.first().toObject(); choice.insert("finish_reason", "length");
+    choices[0] = choice; truncated.insert("choices", choices);
+    server.response = QJsonDocument(truncated).toJson();
+    OpenAICompatibleProvider provider;
+    QSignalSpy failed(&provider, &AiProvider::failed), complete(&provider, &AiProvider::completed);
+    provider.request({.baseUrl = server.url(), .model = "test"}, context(), "English");
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 3000);
+    QVERIFY(provider.wasOutputLimited()); QCOMPARE(complete.count(), 0);
+    QVERIFY(failed.first().first().toString().contains("output limit"));
+    provider.request({.baseUrl = "not a url", .model = "test"}, context(), "English");
+    QCOMPARE(failed.count(), 2); QVERIFY(!provider.wasOutputLimited());
+    // The same classification must work for SSE, even when content is empty.
+    server.contentType = "text/event-stream";
+    server.response = "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"thinking\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n";
+    provider.request({.baseUrl = server.url(), .model = "test"}, context(), "English");
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 3, 3000);
+    QVERIFY(provider.wasOutputLimited()); QCOMPARE(complete.count(), 0);
+    // A complete fills object survives a cap; truncated JSON never does.
+    const QString fills = R"({"status":"uncertain","confidence":"low","fills":{"1":"中","2":null}})";
+    auto envelope = QJsonDocument::fromJson(TestHttpServer::wrap(fills)).object();
+    auto cappedChoices = envelope.value("choices").toArray();
+    auto capped = cappedChoices.first().toObject(); capped.insert("finish_reason", "length");
+    cappedChoices[0] = capped; envelope.insert("choices", cappedChoices);
+    const auto raw = QJsonDocument(envelope).toJson();
+    const auto preserved = OpenAICompatibleProvider::parse(raw, 0, true);
+    QVERIFY(preserved); QVERIFY(preserved->outputLimited); QCOMPARE(preserved->fills.value("1").toString(), QString("中"));
+    QVERIFY(!OpenAICompatibleProvider::parse(raw, 0, false));
+    server.contentType = "application/json"; server.response = raw;
+    provider.request({.baseUrl = server.url(), .model = "test"}, QJsonObject{{"task", "lossy_gbk_units"}}, "English");
+    QTRY_COMPARE_WITH_TIMEOUT(complete.count(), 1, 3000);
+    QCOMPARE(failed.count(), 3); QVERIFY(complete.first().first().value<ai::Reply>().outputLimited);
+    server.response = TestHttpServer::wrap(fills.chopped(1));
+    auto broken = QJsonDocument::fromJson(server.response).object(); broken.insert("choices", QJsonArray{QJsonObject{
+        {"finish_reason", "length"}, {"message", QJsonObject{{"content", fills.chopped(1)}}}}});
+    server.response = QJsonDocument(broken).toJson();
+    provider.request({.baseUrl = server.url(), .model = "test"}, QJsonObject{{"task", "lossy_gbk_units"}}, "English");
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 4, 3000); QCOMPARE(complete.count(), 1);
 }
 }  // namespace
 QTEST_MAIN(TestAi)

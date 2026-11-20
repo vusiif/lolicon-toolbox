@@ -1,0 +1,305 @@
+#include <QTest>
+#include <QTemporaryDir>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QFile>
+#include <QStringConverter>
+#include <memory>
+#include "TestHttpServer.h"
+#include "MojibakeAi.h"
+#include "services/AppSettings.h"
+
+namespace {
+std::shared_ptr<mojibake::LossyRecovery> fixture(const int count, const bool atomic = false) {
+    auto local = std::make_shared<mojibake::LossyRecovery>();
+    local->success = true;
+    local->replacement = mojibake::Utf8Replacement::PerByte;
+    for (int i = 0; i < count; ++i) {
+        // ASCII survives; each unknown was a two-byte GBK character whose two
+        // bytes became replacement characters. Each boundary is independent.
+        for (const bool known : {true, false}) {
+            const auto begin = local->source.size(), textBegin = local->text.size();
+            local->source += known ? QString("A") : QString(2, QChar(0xfffd));
+            local->bytes += known ? QByteArray("A") : QByteArray::fromHex("d6d0");
+            local->text += known ? QChar('A') : QChar(mojibake::LossyGbkRecovery::UnknownMark);
+            local->evidence += known ? 'E' : 'U';
+            local->spans.append({begin, local->source.size(), textBegin, local->text.size()});
+        }
+    }
+    if (atomic) {
+        local->spans = {{0, local->source.size(), 0, local->text.size()}};
+        local->bytes.clear(); // no trustworthy finer mapping available
+    }
+    local->count();
+    return local;
+}
+QByteArray limitResponse() {
+    return R"({"choices":[{"finish_reason":"length","message":{"content":""}}]})";
+}
+QByteArray fillResponse(const QByteArray& body) {
+    const auto messages = QJsonDocument::fromJson(body).object().value("messages").toArray();
+    const auto request = QJsonDocument::fromJson(messages.last().toObject().value("content").toString().toUtf8()).object();
+    QJsonObject fills;
+    for (const auto& value : request.value("units").toArray()) {
+        const auto unit = value.toObject();
+        fills.insert(unit.value("id").toString(), QString(unit.value("length").toInt(), QChar(0x4e2d)));
+    }
+    return TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+        {"status", "recovered"}, {"confidence", "medium"}, {"fills", fills}}).toJson(QJsonDocument::Compact)));
+}
+class TestAiRefinement : public QObject {
+    Q_OBJECT
+private slots:
+    void boundedPlanning();
+    void decoderBoundaries();
+    void corpusPlanning();
+    void crossingByteSuggestionsAreRejected();
+    void outputLimitSplitsWithoutLosingText();
+    void cappedCompleteFillsAreKept();
+    void estimatesDoNotControlRequests();
+    void repeatedReasoningStopsQueue();
+    void splitBudgetIsFinite();
+    void otherFailuresDoNotSplit();
+    void oversizedAtomicSpanIsNotSent();
+    void cancellationAndResume();
+};
+void TestAiRefinement::boundedPlanning() {
+    const auto local = fixture(150);
+    const auto chunks = MojibakeAi::refinementChunks(*local);
+    QVERIFY(chunks.size() > 3);
+    QCOMPARE(MojibakeAi::chunkCount(*local), static_cast<int>(chunks.size()));
+    qsizetype sourceAt = 0, textAt = 0;
+    for (const auto& chunk : chunks) {
+        QCOMPARE(chunk.damagedBegin, sourceAt); QCOMPARE(chunk.textBegin, textAt);
+        sourceAt = chunk.damagedEnd; textAt = chunk.textEnd;
+        const auto units = mojibake::LossyGbkRecovery::repairUnits(*local, chunk.textBegin, chunk.textEnd, MojibakeAi::UnitCharacters);
+        QVERIFY(units.size() <= MojibakeAi::MaxUnitsPerRequest);
+        int characters = 0;
+        for (const auto& unit : units) characters += unit.maxLength;
+        QVERIFY(characters <= MojibakeAi::MaxUncertainCharacters);
+    }
+    QCOMPARE(sourceAt, local->source.size()); QCOMPARE(textAt, local->text.size());
+}
+void TestAiRefinement::decoderBoundaries() {
+    for (const auto replacement : {mojibake::Utf8Replacement::PerByte, mojibake::Utf8Replacement::MaximalSubpart}) {
+        for (const auto& raw : {QByteArray::fromHex("e4b8b0ae"), QByteArray::fromHex("d6e4b8d0")}) {
+            mojibake::LossyRecovery local;
+            local.bytes = raw; local.replacement = replacement;
+            QStringDecoder gbk("GBK"); local.text = gbk(raw);
+            local.evidence = QByteArray(local.text.size(), 'U');
+            local.source = mojibake::LossyGbkRecovery::lossyUtf8(raw, replacement);
+            const auto pieces = mojibake::LossyGbkRecovery::independentSpans(local, 1);
+            QVERIFY(!pieces.isEmpty());
+            qsizetype atText = 0, atSource = 0;
+            for (const auto& piece : pieces) {
+                QCOMPARE(piece.textBegin, atText); QCOMPARE(piece.damagedBegin, atSource);
+                const auto bytes = raw.mid(2 * piece.textBegin, 2 * (piece.textEnd - piece.textBegin));
+                QCOMPARE(mojibake::LossyGbkRecovery::lossyUtf8(bytes, replacement), local.source.mid(piece.damagedBegin, piece.damagedEnd - piece.damagedBegin));
+                atText = piece.textEnd; atSource = piece.damagedEnd;
+            }
+            QCOMPARE(atText, local.text.size()); QCOMPARE(atSource, local.source.size());
+            if (raw == QByteArray::fromHex("e4b8b0ae") || replacement == mojibake::Utf8Replacement::MaximalSubpart)
+                QCOMPARE(pieces.size(), 1); // cannot cut a surviving sequence or a maximal-subpart replacement
+            else QCOMPARE(pieces.size(), 2);
+        }
+    }
+}
+void TestAiRefinement::corpusPlanning() {
+    QFile file(QString::fromUtf8(TEST_DATA_DIR) + QString::fromUtf8("/corpus/国史作业/ground_truth.txt"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QString truth = QString::fromUtf8(file.readAll());
+    if (truth.startsWith(QChar(0xfeff))) truth.remove(0, 1);
+    QStringEncoder gbk("GBK");
+    const QByteArray bytes = gbk(truth);
+    const auto local = mojibake::LossyGbkRecovery::recover(mojibake::LossyGbkRecovery::lossyUtf8(bytes, mojibake::Utf8Replacement::PerByte));
+    QVERIFY(local.success);
+    const auto all = mojibake::LossyGbkRecovery::repairUnits(local, 0, local.text.size(), MojibakeAi::UnitCharacters);
+    const auto chunks = MojibakeAi::refinementChunks(local);
+    qsizetype at = 0, sourceAt = 0, unitAt = 0;
+    for (const auto& chunk : chunks) {
+        QCOMPARE(chunk.textBegin, at); QCOMPARE(chunk.damagedBegin, sourceAt);
+        at = chunk.textEnd; sourceAt = chunk.damagedEnd;
+        const auto units = mojibake::LossyGbkRecovery::repairUnits(local, chunk.textBegin, chunk.textEnd, MojibakeAi::UnitCharacters);
+        QVERIFY(units.size() <= MojibakeAi::MaxUnitsPerRequest);
+        int characters = 0;
+        for (const auto& unit : units) {
+            QVERIFY(unitAt < all.size());
+            QCOMPARE(unit.textBegin, all[unitAt].textBegin); QCOMPARE(unit.textEnd, all[unitAt].textEnd);
+            characters += unit.maxLength; ++unitAt;
+        }
+        QVERIFY(characters <= MojibakeAi::MaxUncertainCharacters);
+    }
+    QCOMPARE(unitAt, all.size()); QCOMPARE(at, local.text.size()); QCOMPARE(sourceAt, local.source.size());
+}
+void TestAiRefinement::outputLimitSplitsWithoutLosingText() {
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+    server.onRequest = [&](const QByteArray& body) { server.response = server.requests == 1 ? limitResponse() : fillResponse(body); };
+    const auto local = fixture(4);
+    QCOMPARE(MojibakeAi::chunkCount(*local), 1);
+    MojibakeAi ai(&settings); ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(server.requests, 3); QCOMPARE(ai.progressMaximum(), 2); QCOMPARE(ai.progress(), 2);
+    QCOMPARE(ai.text(), QString::fromUtf8("A中A中A中A中"));
+    QVERIFY(ai.status().contains("all 2"));
+    QVERIFY(ai.explanation().join(' ').contains("additional requests"));
+}
+void TestAiRefinement::crossingByteSuggestionsAreRejected() {
+    auto local = std::make_shared<mojibake::LossyRecovery>();
+    local->success = true; local->replacement = mojibake::Utf8Replacement::PerByte;
+    local->bytes = QByteArray::fromHex("d6d0d6d0");
+    local->source = QString(4, QChar(0xfffd)); local->text = QString(2, QChar(0x25a1));
+    local->evidence = "UU"; local->spans = {{0, 4, 0, 2}}; local->count();
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+    server.onRequest = [&](const QByteArray& body) {
+        if (server.requests == 1) { server.response = limitResponse(); return; }
+        const auto messages = QJsonDocument::fromJson(body).object().value("messages").toArray();
+        const auto request = QJsonDocument::fromJson(messages.last().toObject().value("content").toString().toUtf8()).object();
+        QStringDecoder gbk("GBK");
+        const QString value = gbk(request.value("before").toString().isEmpty() ? QByteArray::fromHex("e4b8") : QByteArray::fromHex("b0ae"));
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"status", "recovered"}, {"confidence", "medium"}, {"fills", QJsonObject{{"1", value}}}}).toJson(QJsonDocument::Compact)));
+    };
+    MojibakeAi ai(&settings); ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(server.requests, 3);
+    QVERIFY(ai.text().contains(QChar(0x25a1))); // both hints together would create a new surviving UTF-8 character
+    QVERIFY(ai.status().contains("1 of 2"));
+}
+void TestAiRefinement::cappedCompleteFillsAreKept() {
+    for (const bool streaming : {false, true}) {
+        QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+        TestHttpServer server;
+        QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+        const QString content = QString::fromUtf8(R"({"status":"uncertain","confidence":"low","fills":{"1":"中","2":null}})");
+        if (streaming) {
+            server.contentType = "text/event-stream";
+            server.response = "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{
+                {"delta", QJsonObject{{"content", content}}}, {"finish_reason", "length"}}}}}).toJson(QJsonDocument::Compact) + "\n\ndata: [DONE]\n\n";
+        } else {
+            server.response = QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{
+                {"message", QJsonObject{{"content", content}}}, {"finish_reason", "length"}}}}}).toJson(QJsonDocument::Compact);
+        }
+        MojibakeAi ai(&settings); ai.refine(fixture(4));
+        QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 3000);
+        QCOMPARE(server.requests, 1); QCOMPARE(ai.progress(), 1);
+        QCOMPARE(ai.text(), QString::fromUtf8("A中A□A□A□"));
+        QVERIFY(ai.explanation().join(' ').contains("complete JSON"));
+    }
+}
+void TestAiRefinement::estimatesDoNotControlRequests() {
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    QVERIFY(settings.setLocale("en"));
+    TestHttpServer server;
+    const ai::Configuration config{.baseUrl = server.url(), .model = "test"};
+    QVERIFY(settings.setAiConfiguration(config));
+    const auto local = fixture(4);
+    MojibakeAi ai(&settings);
+    QVERIFY(ai.consumptionEstimate(*local).contains("unknown"));
+    settings.recordAiOutputUsage(config, 24000); settings.recordAiOutputUsage(config, 40000);
+    QVERIFY(ai.consumptionEstimate(*local).contains("24000–40000"));
+    server.onRequest = [&](const QByteArray& body) {
+        auto response = QJsonDocument::fromJson(fillResponse(body)).object();
+        response.insert("usage", QJsonObject{{"completion_tokens", 50000}});
+        server.response = QJsonDocument(response).toJson(QJsonDocument::Compact);
+    };
+    ai.refine(local); QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 3000);
+    QCOMPARE(server.requests, 1); QCOMPARE(ai.text(), QString::fromUtf8("A中A中A中A中"));
+    QVERIFY(!QJsonDocument::fromJson(server.lastBody).object().contains("max_tokens"));
+    QCOMPARE(settings.aiOutputUsage(config).last(), 50000);
+    QVERIFY(ai.consumptionEstimate(*local).contains("24000–50000"));
+}
+void TestAiRefinement::repeatedReasoningStopsQueue() {
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+    const QString repeated = QString("Repeatedly reconsider the same unresolved candidate without making any new decision.\n").repeated(300);
+    const auto loop = "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{
+        {"delta", QJsonObject{{"reasoning_content", repeated}}}}}}}).toJson(QJsonDocument::Compact) + "\n\n";
+    server.onRequest = [&](const QByteArray& body) {
+        server.chunks.clear(); server.hold = false;
+        if (server.requests == 1) {
+            server.contentType = "application/json"; server.response = fillResponse(body);
+        } else if (server.requests == 2) {
+            server.contentType = "text/event-stream"; server.response.clear();
+            for (int n = 0; n < 30; ++n) { server.chunks << ": waiting\n\n"; server.response += server.chunks.last(); }
+            server.chunks << loop; server.response += loop;
+        } else {
+            server.contentType = "text/event-stream"; server.response.clear();
+            for (int n = 0; n < 100; ++n) { server.chunks << ": waiting\n\n"; server.response += server.chunks.last(); }
+            const auto answer = QJsonDocument::fromJson(fillResponse(body)).object()["choices"].toArray().first().toObject()["message"].toObject()["content"].toString();
+            const auto tail = "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{
+                {"delta", QJsonObject{{"content", answer}}}, {"finish_reason", "stop"}}}}}).toJson(QJsonDocument::Compact) + "\n\ndata: [DONE]\n\n";
+            server.chunks << tail; server.response += tail;
+        }
+    };
+    const auto local = fixture(40);
+    QVERIFY(MojibakeAi::chunkCount(*local) > MojibakeAi::Parallel + 1);
+    MojibakeAi ai(&settings); ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    QVERIFY(server.requests <= MojibakeAi::Parallel + 1);
+    QVERIFY(ai.text().startsWith(QString::fromUtf8("A中"))); // verified work survives the later loop
+    QVERIFY(ai.text().count(QChar(0x4e2d)) > MojibakeAi::MaxUnitsPerRequest); // active healthy replies were drained too
+    QVERIFY(ai.status().contains("repeatedly"));
+    QVERIFY(ai.receivedText().contains("Repeatedly reconsider"));
+    const auto requests = server.requests; QTest::qWait(100); QCOMPARE(server.requests, requests);
+    ai.reset(); QVERIFY(ai.receivedText().isEmpty());
+}
+void TestAiRefinement::splitBudgetIsFinite() {
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server; server.response = limitResponse();
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+    const auto local = fixture(12);
+    const int initial = MojibakeAi::chunkCount(*local);
+    MojibakeAi ai(&settings); ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QVERIFY(server.requests <= initial + 2 * MojibakeAi::MaxAutomaticSplits);
+    QCOMPARE(ai.text(), local->text);
+    const int finishedRequests = server.requests;
+    QTest::qWait(50); QCOMPARE(server.requests, finishedRequests);
+}
+void TestAiRefinement::otherFailuresDoNotSplit() {
+    for (const int status : {401, 429, 500, 200}) {
+        QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+        TestHttpServer server; server.status = status; server.response = "invalid JSON";
+        QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+        const auto local = fixture(4);
+        MojibakeAi ai(&settings); ai.refine(local);
+        QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 3000);
+        QCOMPARE(server.requests, 1); QCOMPARE(ai.progressMaximum(), 1); QCOMPARE(ai.text(), local->text);
+    }
+}
+void TestAiRefinement::oversizedAtomicSpanIsNotSent() {
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+    const auto local = fixture(100, true);
+    MojibakeAi ai(&settings); ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 1000);
+    QCOMPARE(server.requests, 0); QCOMPARE(ai.text(), local->text);
+    QVERIFY(ai.explanation().join(' ').contains("without sending"));
+}
+void TestAiRefinement::cancellationAndResume() {
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+    server.onRequest = [&](const QByteArray& body) {
+        if (server.requests == 1) server.response = limitResponse();
+        else { server.hold = true; server.response = fillResponse(body); }
+    };
+    const auto local = fixture(4);
+    MojibakeAi ai(&settings); ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(server.requests >= 2, 3000);
+    ai.cancel(); QVERIFY(!ai.busy()); QCOMPARE(ai.text(), local->text);
+    server.hold = false;
+    server.onRequest = [&](const QByteArray& body) { server.response = fillResponse(body); };
+    ai.refine(local); // also covers resume before the old cancelled callback arrives
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(ai.text(), QString::fromUtf8("A中A中A中A中"));
+}
+}
+QTEST_GUILESS_MAIN(TestAiRefinement)
+#include "TestAiRefinement.moc"

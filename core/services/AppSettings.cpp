@@ -5,6 +5,10 @@
 #include <QLocale>
 #include <QEvent>
 #include <QTimer>
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QUrl>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <dpapi.h>
@@ -154,11 +158,36 @@ bool protectKey(const QString& key, QByteArray& encrypted) {
 #endif
 }
 }
+namespace {
+QString usageKey(const ai::Configuration& c) {
+    auto url = QUrl(c.baseUrl.trimmed());
+    auto path = url.path();
+    while (path.endsWith('/')) path.chop(1);
+    url.setPath(path);
+    const auto identity = url.toString() + '\n' + c.model.trimmed() + '\n' + (c.thinking ? "model-default" : c.reasoningEffort);
+    return "AI/usage/" + QString::fromLatin1(QCryptographicHash::hash(identity.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+}
+QList<int> AppSettings::aiOutputUsage(const ai::Configuration& c) const {
+    const auto samples = QJsonDocument::fromJson(m_store->value(usageKey(c)).toByteArray()).array();
+    QList<int> values;
+    for (const auto& sample : samples) if (sample.isDouble() && sample.toDouble() >= 0) values.append(sample.toInt());
+    return values;
+}
+void AppSettings::recordAiOutputUsage(const ai::Configuration& c, const int tokens) {
+    if (tokens < 0) return;
+    auto values = aiOutputUsage(c); values.append(tokens);
+    while (values.size() > 20) values.removeFirst();
+    QJsonArray samples;
+    for (const int value : values) samples.append(value);
+    m_store->setValue(usageKey(c), QJsonDocument(samples).toJson(QJsonDocument::Compact));
+}
 ai::Configuration AppSettings::aiConfiguration() const {
     ai::Configuration config;
     config.baseUrl = m_store->value("AI/baseUrl", "https://api.openai.com/v1").toString();
     config.model = m_store->value("AI/model").toString();
     config.apiKey = unprotectKey(m_store->value("AI/protectedKey").toByteArray());
+    config.reasoningEffort = m_store->value("AI/reasoningEffort", "low").toString();
     return config;
 }
 bool AppSettings::storeConfiguration(const QString& group, const ai::Configuration& config) {
@@ -166,6 +195,7 @@ bool AppSettings::storeConfiguration(const QString& group, const ai::Configurati
     if (!protectKey(config.apiKey, encrypted)) return false;
     m_store->setValue(group + "/baseUrl", config.baseUrl.trimmed());
     m_store->setValue(group + "/model", config.model.trimmed());
+    if (group == "AI") m_store->setValue(group + "/reasoningEffort", config.reasoningEffort);
     if (encrypted.isEmpty()) m_store->remove(group + "/protectedKey");
     else m_store->setValue(group + "/protectedKey", encrypted);
     m_store->sync();

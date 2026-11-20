@@ -29,6 +29,8 @@ public:
     void sync();
     ai::Configuration aiConfiguration() const;
     bool setAiConfiguration(const ai::Configuration& config);
+    void recordAiOutputUsage(const ai::Configuration& config, int tokens);
+    QList<int> aiOutputUsage(const ai::Configuration& config) const;
     // Audio API used by Voice Designer; stored separately from the text AI API.
     ai::Configuration voiceConfiguration() const;
     bool setVoiceConfiguration(const ai::Configuration& config);

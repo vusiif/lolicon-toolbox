@@ -31,6 +31,7 @@ public:
     // Words for a candidate card; shared with the file page.
     static WorkspaceCandidate describe(const mojibake::Candidate& candidate, bool recommended);
     static QStringList processLines(const mojibake::Candidate& candidate, int examined, bool limited);
+    static void showReceivedOutput(QWidget* parent, const QString& text);
     bool eventFilter(QObject* watched, QEvent* event) override;
 protected:
     void changeEvent(QEvent* event) override;
@@ -54,7 +55,7 @@ private:
     QButtonGroup* m_modeGroup;
     QLabel *m_title, *m_description, *m_inputLabel, *m_inputHint, *m_outputLabel, *m_status, *m_aiHint, *m_aiStatus;
     ElaPlainTextEdit *m_input, *m_process;
-    ElaPushButton *m_analyze, *m_clear, *m_cancel, *m_copy, *m_details, *m_aiAnalyze, *m_aiCancel;
+    ElaPushButton *m_analyze, *m_clear, *m_cancel, *m_copy, *m_details, *m_aiAnalyze, *m_aiCancel, *m_aiReceived;
     ElaProgressBar *m_progress, *m_aiProgress;
     QWidget* m_detailsBox;
     RecoveryWorkspace* m_workspace;

@@ -18,6 +18,10 @@ class MojibakeAi : public QObject {
     Q_OBJECT
 public:
     static constexpr int ChunkCharacters = 900;
+    static constexpr int MaxUnitsPerRequest = 8;
+    static constexpr int MaxUncertainCharacters = 24;
+    static constexpr int MaxSplitDepth = 2;
+    static constexpr int MaxAutomaticSplits = 4; // at most eight additional requests per run
     static constexpr int Parallel = 3;
     // Alternatives listed for each partial character: the top five hold the
     // original about four times in five, against one in two for the top one.
@@ -42,6 +46,10 @@ public:
     QString target() const;  // "address · model"
     bool busy() const { return m_busy; }
     static int chunkCount(const mojibake::LossyRecovery& local);
+    QString consumptionEstimate(const mojibake::LossyRecovery& local) const;
+    // Both the estimate and dispatch use this plan. Bound inference work, not
+    // just readable text length, and only cut at independent source spans.
+    static std::vector<mojibake::LossySpan> refinementChunks(const mojibake::LossyRecovery& local);
     // Share of characters with no surviving byte from which AI refinement is not
     // worth its cost. Measured on the corpus (about 45% lost, tests/DiagnoseAiRefinement):
     // mimo-v2.6-pro and -flash guessed about 4% of lost characters right and
@@ -63,6 +71,7 @@ public:
     bool hasResult() const { return !m_text.isEmpty(); }
     bool refined() const { return m_refining; }
     QString text() const { return m_text; }
+    QString receivedText() const;
     quint64 revision() const { return m_revision; }  // changes whenever text() or evidence() does
     QByteArray evidence() const { return m_evidence; }
     QString status() const { return m_status; }
@@ -79,26 +88,35 @@ private:
         std::optional<mojibake::LossyRecovery> result;
         QList<mojibake::RepairUnit> units;
         int answered = 0, wrongLength = 0;  // spans the model filled; fills of the wrong length
+        int splitDepth = 0;
+        bool outputLimited = false;
     };
     void dispatch();
     void finishChunk(int service, const ai::Reply& reply);
     void failChunk(int service, const QString& error);
+    void rememberReceived(int service);
+    bool splitChunk(int index);
+    bool acceptsChunk(int index, const mojibake::LossyRecovery& result) const;
     void rebuild();
     void updateStatus();
     void finish();
     AppSettings* m_settings;
     std::vector<ai::AiService*> m_services;
     std::vector<int> m_running;  // chunk index per service, or -1
+    std::vector<ai::Configuration> m_requestConfigurations;
     std::vector<Chunk> m_chunks;
     std::shared_ptr<const mojibake::LossyRecovery> m_local;
     QStringList m_glossary;
     ai::Reply m_reply;
     QString m_text, m_status, m_lastError;
+    QString m_received;
     QByteArray m_evidence;
     QElapsedTimer m_elapsed;
     QTimer m_ticker;
     quint64 m_generation = 0, m_revision = 0;
     int m_done = 0, m_failed = 0, m_needed = 0, m_verifying = 0;
     int m_characters = 0;
+    int m_splits = 0;
+    bool m_queueStopped = false;
     bool m_thinking = false, m_busy = false, m_refining = false, m_cancelled = false, m_context = true, m_units = true;
 };

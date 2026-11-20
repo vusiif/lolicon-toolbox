@@ -19,6 +19,8 @@ private:
     struct ApiForm {
         ElaLineEdit *url = nullptr, *key = nullptr;
         ElaComboBox* model = nullptr;
+        ElaComboBox* effort = nullptr;
+        QLabel* effortLabel = nullptr;
         ElaPushButton *save = nullptr, *fetch = nullptr;
         ai::AiService* models = nullptr;
         bool stale = false;
@@ -35,6 +37,7 @@ private:
     void invalidateModels(Api api);
     void updateFetchButton(Api api);
     void saveApi(Api api);
+    void updateReasoningControl();
     AppSettings& m_settings;
     QLabel* m_title;
     QLabel* m_languageLabel;

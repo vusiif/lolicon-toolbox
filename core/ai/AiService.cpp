@@ -7,10 +7,15 @@ AiService::AiService(QObject* parent) : QObject(parent), m_provider(new OpenAICo
     connect(m_provider, &AiProvider::cancelled, this, &AiService::cancelled);
     connect(m_provider, &AiProvider::modelsListed, this, &AiService::modelsListed);
     connect(m_provider, &AiProvider::progress, this, &AiService::progress);
+    connect(m_provider, &AiProvider::usageReported, this, &AiService::usageReported);
 }
 bool AiService::isBusy() const { return m_provider->isBusy(); }
+bool AiService::wasOutputLimited() const { return m_provider->wasOutputLimited(); }
+bool AiService::wasReasoningRepeated() const { return m_provider->wasReasoningRepeated(); }
+QString AiService::receivedText() const { return m_provider->receivedText(); }
 void AiService::cancel() { m_provider->cancel(); }
 QString AiService::validate(const Configuration& c) { return OpenAICompatibleProvider::validate(c); }
+QStringList AiService::reasoningEfforts(const Configuration& c) { return OpenAICompatibleProvider::reasoningEfforts(c); }
 void AiService::listModels(const Configuration& c) { if (!isBusy()) m_provider->listModels(c); }
 void AiService::analyze(const Configuration& c, const QJsonObject& context, const QString& locale) {
     if (isBusy()) return;

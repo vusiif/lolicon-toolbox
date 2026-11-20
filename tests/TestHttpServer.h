@@ -7,6 +7,7 @@
 #include <QRegularExpression>
 #include <memory>
 #include <QTimer>
+#include <functional>
 // Loopback only. No live service, credentials, or model billing in tests.
 class TestHttpServer : public QTcpServer {
 public:
@@ -17,6 +18,7 @@ public:
     QByteArray contentType = "application/json";
     QList<QByteArray> chunks;
     QByteArray response, lastBody, lastHeaders, extraHeaders;
+    std::function<void(const QByteArray&)> onRequest;
     explicit TestHttpServer(QObject* parent = nullptr) : QTcpServer(parent) {
         listen(QHostAddress::LocalHost);
         connect(this, &QTcpServer::newConnection, this, [this] {
@@ -34,6 +36,7 @@ public:
                     if (buffer->size() < end + 4 + length) return;
                     *handled = true; ++requests;
                     lastHeaders = header; lastBody = buffer->mid(end + 4, length);
+                    if (onRequest) onRequest(lastBody);
                     if (hold) return;
                     socket->write("HTTP/1.1 " + QByteArray::number(status) + " Result\r\nContent-Type: " + contentType + "\r\n" +
                         (omitContentLength ? QByteArray() : "Content-Length: " + QByteArray::number(response.size()) + "\r\n") + extraHeaders + "Connection: close\r\n\r\n");
