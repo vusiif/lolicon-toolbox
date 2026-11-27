@@ -26,7 +26,6 @@ Base64Page::Base64Page(QWidget* parent) : ToolPage(parent)
     scroll->viewport()->setAutoFillBackground(false);
     outer->addWidget(scroll);
     auto* layout = new QVBoxLayout(content);
-    layout->setSizeConstraint(QLayout::SetMinimumSize);
     layout->setContentsMargins(32, 28, 32, 28);
     layout->setSpacing(14);
     m_title = ui::label({}, 18, ui::Tone::Primary, this);

@@ -1,0 +1,77 @@
+#pragma once
+
+#include "tool/ToolPage.h"
+#include "HashTypes.h"
+#include <vector>
+
+class ElaPushButton;
+class ElaLineEdit;
+class ElaProgressBar;
+class ElaPlainTextEdit;
+class ElaCheckBox;
+class QLabel;
+class QTabWidget;
+
+namespace security {
+
+class HashPage : public ToolPage {
+    Q_OBJECT
+
+public:
+    explicit HashPage(QWidget* parent = nullptr);
+    ~HashPage() override = default;
+
+protected:
+    void changeEvent(QEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
+
+private slots:
+    void onTextChanged();
+    void onBrowseFileClicked();
+    void onVerifyHashChanged();
+    void onCaseToggled();
+    void onCopyAllClicked();
+
+private:
+    void retranslate();
+    void processFile(const QString& filePath);
+    void updateResultsView(const HashResult& res);
+    void checkVerification();
+
+    QLabel* m_title{nullptr};
+    QLabel* m_hint{nullptr};
+
+    QTabWidget* m_modeTabs{nullptr};
+
+    // Text Tab
+    ElaPlainTextEdit* m_textEdit{nullptr};
+
+    // File Tab
+    QLabel* m_fileInfoLabel{nullptr};
+    ElaPushButton* m_browseBtn{nullptr};
+    ElaProgressBar* m_fileProgressBar{nullptr};
+
+    // Format Options
+    ElaCheckBox* m_uppercaseCheck{nullptr};
+
+    // Verification
+    ElaLineEdit* m_verifyEdit{nullptr};
+    QLabel* m_verifyBadge{nullptr};
+
+    // Results
+    struct HashRowWidgets {
+        QString algo;
+        QLabel* label;
+        ElaLineEdit* hashEdit;
+        ElaPushButton* copyBtn;
+    };
+    std::vector<HashRowWidgets> m_hashRows;
+
+    QLabel* m_statsLabel{nullptr};
+    ElaPushButton* m_copyAllBtn{nullptr};
+
+    HashResult m_lastResult;
+};
+
+} // namespace security

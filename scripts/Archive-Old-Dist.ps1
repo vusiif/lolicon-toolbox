@@ -5,7 +5,8 @@ param(
     [string]$Repository = 'vusiif/lolicon-toolbox',
     [string]$ArchiveTag = 'dist-archive',
     [string]$GhPath = '',
-    [switch]$PlanOnly
+    [switch]$PlanOnly,
+    [switch]$LocalOnly
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
@@ -27,13 +28,29 @@ function Assert-LocalPath([string]$Path) {
     return $resolved
 }
 $builds = @(Get-ChildItem -LiteralPath $distRoot -File |
-    Where-Object { $_.Name -match '^Toolbox-[0-9]+\.[0-9]+\.[0-9]+-windows-x64-[0-9]{8}-[0-9]{6}\.zip$' } |
+    Where-Object { $_.Name -match '^Toolbox-[0-9]+\.[0-9]+\.[0-9]+-windows-x64(-(debug|release))?-[0-9]{8}-[0-9]{6}\.zip$' } |
     Sort-Object @{ Expression = { $_.Name.Substring($_.Name.Length - 19, 15) }; Descending = $true })
 $older = @($builds | Select-Object -Skip $KeepLast)
 Write-Output "Builds: $($builds.Count); keep newest $KeepLast; archive $($older.Count)."
 foreach ($build in $builds | Select-Object -First $KeepLast) { Write-Output "Keep: $($build.Name)" }
 if ($PlanOnly) { foreach ($build in $older) { Write-Output "Archive then prune: $($build.Name)" }; return }
 if ($older.Count -eq 0) { return }
+if ($LocalOnly) {
+    foreach ($build in $older) {
+        $zip = Assert-LocalPath $build.FullName
+        $checksum = Assert-LocalPath "$zip.sha256"
+        $directory = $zip.Substring(0, $zip.Length - 4)
+        if (Test-Path -LiteralPath $directory) {
+            Remove-Item -LiteralPath $directory -Recurse -Force
+        }
+        if (Test-Path -LiteralPath $checksum) {
+            Remove-Item -LiteralPath $checksum -Force
+        }
+        Remove-Item -LiteralPath $zip -Force
+        Write-Output "Locally pruned: $([IO.Path]::GetFileName($zip))"
+    }
+    return
+}
 if (-not $GhPath) {
     $command = Get-Command gh -ErrorAction SilentlyContinue
     if ($command) { $GhPath = $command.Source }

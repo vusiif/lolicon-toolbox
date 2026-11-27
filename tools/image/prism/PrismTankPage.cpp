@@ -1,0 +1,691 @@
+#include "PrismTankPage.h"
+#include "PrismTank.h"
+#include "UiTheme.h"
+
+#include <ElaPushButton.h>
+#include <ElaComboBox.h>
+#include <ElaSlider.h>
+#include <ElaScrollArea.h>
+#include <ElaTheme.h>
+
+#include <QApplication>
+#include <QClipboard>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <QFormLayout>
+#include <QFrame>
+#include <QLabel>
+#include <QPainter>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+
+namespace prism {
+
+class PrismPreviewCanvas : public QWidget {
+public:
+    explicit PrismPreviewCanvas(QWidget* parent = nullptr) : QWidget(parent) {
+        setMinimumSize(320, 280);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    }
+
+    void setImage(const QImage& img) {
+        m_image = img;
+        update();
+    }
+
+    void setGratingConfig(const GratingOverlayConfig& cfg) {
+        m_grating = cfg;
+        update();
+    }
+
+    void setContrastConfig(const ContrastRevealerConfig& cfg) {
+        m_contrastCfg = cfg;
+        update();
+    }
+
+    void setZoom(int zoomPercent) {
+        m_zoom = std::clamp(zoomPercent, 10, 200) / 100.0;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+        const QRect r = rect();
+        p.fillRect(r, QColor(30, 30, 35));
+
+        if (!m_image.isNull()) {
+            QImage displayed = m_image;
+            if (m_grating.enabled) {
+                displayed = PrismTank::applyGratingMask(displayed, m_grating);
+            }
+            if (m_contrastCfg.enabled) {
+                displayed = PrismTank::applyContrastRevealer(displayed, m_contrastCfg);
+            }
+
+            const QSize baseSize = displayed.size().scaled(r.size() - QSize(16, 16), Qt::KeepAspectRatio);
+            const int zw = std::max(1, static_cast<int>(std::round(baseSize.width() * m_zoom)));
+            const int zh = std::max(1, static_cast<int>(std::round(baseSize.height() * m_zoom)));
+
+            const int px = (r.width() - zw) / 2;
+            const int py = (r.height() - zh) / 2;
+            const QRect imgRect(px, py, zw, zh);
+
+            p.drawImage(imgRect, displayed);
+        } else {
+            p.setPen(QColor(160, 160, 160, 180));
+            p.drawText(r, Qt::AlignCenter, tr("Generated Prism Tank preview will appear here"));
+        }
+
+        p.setPen(QColor(128, 128, 128, 60));
+        p.drawRect(r.adjusted(0, 0, -1, -1));
+    }
+
+private:
+    QImage m_image;
+    GratingOverlayConfig m_grating;
+    ContrastRevealerConfig m_contrastCfg;
+    double m_zoom{1.0};
+};
+
+PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
+    setObjectName("prismTankPage");
+    setAcceptDrops(true);
+
+    auto* outerLayout = new QVBoxLayout(this);
+    outerLayout->setContentsMargins(0, 0, 0, 0);
+
+    auto* scroll = new ElaScrollArea(this);
+    scroll->setWidgetResizable(true);
+    outerLayout->addWidget(scroll);
+
+    auto* content = new QWidget(scroll);
+    scroll->setWidget(content);
+
+    auto backdrop = [this, scroll, content] {
+        auto palette = qApp->palette();
+        const auto background = eTheme->getThemeColor(eTheme->getThemeMode(), ElaThemeType::WindowBase);
+        palette.setColor(QPalette::Window, background);
+        palette.setColor(QPalette::Base, background);
+        for (auto* widget : {static_cast<QWidget*>(this), content, scroll->viewport()}) {
+            widget->setPalette(palette);
+            widget->setAutoFillBackground(true);
+        }
+    };
+    connect(eTheme, &ElaTheme::themeModeChanged, this, backdrop);
+    backdrop();
+
+    auto* mainLayout = new QVBoxLayout(content);
+    mainLayout->setContentsMargins(32, 28, 32, 28);
+    mainLayout->setSpacing(16);
+
+    // Header
+    m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
+    m_hint->setWordWrap(true);
+    mainLayout->addWidget(m_title);
+    mainLayout->addWidget(m_hint);
+
+    // Split Row
+    auto* splitRow = new QHBoxLayout;
+    splitRow->setSpacing(20);
+    mainLayout->addLayout(splitRow, 1);
+
+    // Left Column: Inputs & Parameters
+    auto* leftCol = new QVBoxLayout;
+    leftCol->setSpacing(14);
+    splitRow->addLayout(leftCol, 4);
+
+    // Dual Input Card
+    auto* inputCard = new QFrame(content);
+    ui::styleCard(inputCard);
+    auto* inputCardLayout = new QVBoxLayout(inputCard);
+    inputCardLayout->setContentsMargins(14, 14, 14, 14);
+    inputCardLayout->setSpacing(10);
+
+    auto* sourcesRow = new QHBoxLayout;
+    sourcesRow->setSpacing(12);
+
+    // Image A
+    auto* boxA = new QVBoxLayout;
+    auto* titleA = ui::label(tr("Image A (Primary / Low-Freq)"), 11, ui::Tone::Primary, inputCard);
+    m_previewA = new QLabel(inputCard);
+    m_previewA->setFixedSize(140, 110);
+    m_previewA->setAlignment(Qt::AlignCenter);
+    m_previewA->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    m_infoA = ui::label(tr("No image loaded"), 9, ui::Tone::Secondary, inputCard);
+    m_browseBtnA = new ElaPushButton(tr("Choose Image A..."), inputCard);
+    boxA->addWidget(titleA);
+    boxA->addWidget(m_previewA);
+    boxA->addWidget(m_infoA);
+    boxA->addWidget(m_browseBtnA);
+    sourcesRow->addLayout(boxA);
+
+    // Swap Button
+    auto* swapBox = new QVBoxLayout;
+    swapBox->addStretch();
+    m_swapBtn = new ElaPushButton(tr("<-> Swap"), inputCard);
+    swapBox->addWidget(m_swapBtn);
+    swapBox->addStretch();
+    sourcesRow->addLayout(swapBox);
+
+    // Image B
+    auto* boxB = new QVBoxLayout;
+    auto* titleB = ui::label(tr("Image B (Secondary / High-Freq)"), 11, ui::Tone::Primary, inputCard);
+    m_previewB = new QLabel(inputCard);
+    m_previewB->setFixedSize(140, 110);
+    m_previewB->setAlignment(Qt::AlignCenter);
+    m_previewB->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    m_infoB = ui::label(tr("No image loaded"), 9, ui::Tone::Secondary, inputCard);
+    m_browseBtnB = new ElaPushButton(tr("Choose Image B..."), inputCard);
+    boxB->addWidget(titleB);
+    boxB->addWidget(m_previewB);
+    boxB->addWidget(m_infoB);
+    boxB->addWidget(m_browseBtnB);
+    sourcesRow->addLayout(boxB);
+
+    inputCardLayout->addLayout(sourcesRow);
+    leftCol->addWidget(inputCard);
+
+    // Parameters Card
+    auto* paramCard = new QFrame(content);
+    ui::styleCard(paramCard);
+    auto* paramLayout = new QFormLayout(paramCard);
+    paramLayout->setContentsMargins(14, 14, 14, 14);
+    paramLayout->setSpacing(10);
+
+    m_modeCombo = new ElaComboBox(paramCard);
+    m_modeCombo->addItem(tr("Checkerboard Interleaving (1x1 Moiré)"), 0);
+    m_modeCombo->addItem(tr("Vertical Optical Slit Grating"), 1);
+    m_modeCombo->addItem(tr("Horizontal Optical Slit Grating"), 2);
+    m_modeCombo->addItem(tr("High-Low Frequency Hybrid (Vision Trick)"), 3);
+    paramLayout->addRow(ui::label(tr("Synthesis Mode:"), 10, ui::Tone::Primary, paramCard), m_modeCombo);
+
+    m_pitchCombo = new ElaComboBox(paramCard);
+    m_pitchCombo->addItem(tr("1 Pixel (Finest Grid)"), 1);
+    m_pitchCombo->addItem(tr("2 Pixels"), 2);
+    m_pitchCombo->addItem(tr("3 Pixels"), 3);
+    m_pitchCombo->addItem(tr("4 Pixels"), 4);
+    paramLayout->addRow(ui::label(tr("Grating Pitch:"), 10, ui::Tone::Primary, paramCard), m_pitchCombo);
+
+    m_alignCombo = new ElaComboBox(paramCard);
+    m_alignCombo->addItem(tr("Keep Aspect Ratio (Fit)"), 0);
+    m_alignCombo->addItem(tr("Crop Center (Fill)"), 1);
+    m_alignCombo->addItem(tr("Stretch to Fill"), 2);
+    paramLayout->addRow(ui::label(tr("Alignment:"), 10, ui::Tone::Primary, paramCard), m_alignCombo);
+
+    // Container for frequency controls (shown when mode == HighLowFrequency)
+    m_freqContainer = new QWidget(paramCard);
+    auto* freqLayout = new QFormLayout(m_freqContainer);
+    freqLayout->setContentsMargins(0, 0, 0, 0);
+
+    auto* blurRow = new QHBoxLayout;
+    m_blurSlider = new ElaSlider(Qt::Horizontal, m_freqContainer);
+    m_blurSlider->setRange(2, 30);
+    m_blurSlider->setValue(8);
+    m_blurValLabel = ui::label("8 px", 10, ui::Tone::Secondary, m_freqContainer);
+    m_blurValLabel->setFixedWidth(40);
+    blurRow->addWidget(m_blurSlider, 1);
+    blurRow->addWidget(m_blurValLabel);
+    freqLayout->addRow(ui::label(tr("Blur Cutoff:"), 10, ui::Tone::Primary, m_freqContainer), blurRow);
+
+    auto* weightRow = new QHBoxLayout;
+    m_weightSlider = new ElaSlider(Qt::Horizontal, m_freqContainer);
+    m_weightSlider->setRange(10, 90);
+    m_weightSlider->setValue(50);
+    m_weightValLabel = ui::label("50%", 10, ui::Tone::Secondary, m_freqContainer);
+    m_weightValLabel->setFixedWidth(40);
+    weightRow->addWidget(m_weightSlider, 1);
+    weightRow->addWidget(m_weightValLabel);
+    freqLayout->addRow(ui::label(tr("High-Freq Weight:"), 10, ui::Tone::Primary, m_freqContainer), weightRow);
+
+    m_freqContainer->setVisible(false);
+    paramLayout->addRow(m_freqContainer);
+
+    m_generateBtn = new ElaPushButton(tr("Synthesize Prism Tank"), paramCard);
+    ui::primaryButton(m_generateBtn);
+    m_generateBtn->setEnabled(false);
+    paramLayout->addRow(m_generateBtn);
+
+    leftCol->addWidget(paramCard);
+    leftCol->addStretch();
+
+    // Right Column: Preview & Revealer
+    auto* rightCol = new QVBoxLayout;
+    rightCol->setSpacing(12);
+    splitRow->addLayout(rightCol, 5);
+
+    auto* previewCard = new QFrame(content);
+    ui::styleCard(previewCard);
+    auto* previewCardLayout = new QVBoxLayout(previewCard);
+    previewCardLayout->setContentsMargins(14, 14, 14, 14);
+    previewCardLayout->setSpacing(10);
+
+    m_previewCanvas = new PrismPreviewCanvas(previewCard);
+    previewCardLayout->addWidget(m_previewCanvas, 1);
+
+    // Revealer Grating Controls
+    auto* gratingBox = new QHBoxLayout;
+    gratingBox->setSpacing(8);
+
+    m_toggleGratingBtn = new ElaPushButton(tr("Enable Virtual Grating"), previewCard);
+    m_revealABtn = new ElaPushButton(tr("Reveal Image A"), previewCard);
+    m_revealBBtn = new ElaPushButton(tr("Reveal Image B"), previewCard);
+
+    gratingBox->addWidget(m_toggleGratingBtn);
+    gratingBox->addWidget(m_revealABtn);
+    gratingBox->addWidget(m_revealBBtn);
+    gratingBox->addStretch();
+    previewCardLayout->addLayout(gratingBox);
+
+    // Grating Phase Slider Row
+    auto* phaseRow = new QHBoxLayout;
+    phaseRow->addWidget(ui::label(tr("Grating Phase Offset:"), 9, ui::Tone::Secondary, previewCard));
+    m_phaseSlider = new ElaSlider(Qt::Horizontal, previewCard);
+    m_phaseSlider->setRange(0, 10);
+    m_phaseSlider->setValue(0);
+    m_phaseValLabel = ui::label("0", 9, ui::Tone::Secondary, previewCard);
+    m_phaseValLabel->setFixedWidth(30);
+    phaseRow->addWidget(m_phaseSlider, 1);
+    phaseRow->addWidget(m_phaseValLabel);
+    previewCardLayout->addLayout(phaseRow);
+
+    // Zoom Slider Row
+    auto* zoomRow = new QHBoxLayout;
+    zoomRow->addWidget(ui::label(tr("Preview Zoom Scale:"), 9, ui::Tone::Secondary, previewCard));
+    m_zoomSlider = new ElaSlider(Qt::Horizontal, previewCard);
+    m_zoomSlider->setRange(10, 200);
+    m_zoomSlider->setValue(100);
+    m_zoomValLabel = ui::label("100%", 9, ui::Tone::Secondary, previewCard);
+    m_zoomValLabel->setFixedWidth(40);
+    zoomRow->addWidget(m_zoomSlider, 1);
+    zoomRow->addWidget(m_zoomValLabel);
+    previewCardLayout->addLayout(zoomRow);
+
+    // Community Dark-range & Contrast Revealer Controls
+    auto* contrastBox = new QHBoxLayout;
+    contrastBox->setSpacing(8);
+    m_toggleContrastBtn = new ElaPushButton(tr("Enable Contrast/Gamma Lens"), previewCard);
+    m_invertBtn = new ElaPushButton(tr("Invert"), previewCard);
+    m_thresholdBtn = new ElaPushButton(tr("Binarize"), previewCard);
+
+    contrastBox->addWidget(m_toggleContrastBtn);
+    contrastBox->addWidget(m_invertBtn);
+    contrastBox->addWidget(m_thresholdBtn);
+    contrastBox->addStretch();
+    previewCardLayout->addLayout(contrastBox);
+
+    m_contrastContainer = new QWidget(previewCard);
+    auto* ccLayout = new QVBoxLayout(m_contrastContainer);
+    ccLayout->setContentsMargins(0, 0, 0, 0);
+    ccLayout->setSpacing(4);
+
+    auto* contrastRow = new QHBoxLayout;
+    contrastRow->addWidget(ui::label(tr("Contrast Boost:"), 9, ui::Tone::Secondary, m_contrastContainer));
+    m_contrastSlider = new ElaSlider(Qt::Horizontal, m_contrastContainer);
+    m_contrastSlider->setRange(-100, 100);
+    m_contrastSlider->setValue(0);
+    m_contrastValLabel = ui::label("0", 9, ui::Tone::Secondary, m_contrastContainer);
+    m_contrastValLabel->setFixedWidth(30);
+    contrastRow->addWidget(m_contrastSlider, 1);
+    contrastRow->addWidget(m_contrastValLabel);
+    ccLayout->addLayout(contrastRow);
+
+    auto* gammaRow = new QHBoxLayout;
+    gammaRow->addWidget(ui::label(tr("Gamma (Dark Tone Boost):"), 9, ui::Tone::Secondary, m_contrastContainer));
+    m_gammaSlider = new ElaSlider(Qt::Horizontal, m_contrastContainer);
+    m_gammaSlider->setRange(1, 50);
+    m_gammaSlider->setValue(10);
+    m_gammaValLabel = ui::label("1.0", 9, ui::Tone::Secondary, m_contrastContainer);
+    m_gammaValLabel->setFixedWidth(30);
+    gammaRow->addWidget(m_gammaSlider, 1);
+    gammaRow->addWidget(m_gammaValLabel);
+    ccLayout->addLayout(gammaRow);
+
+    m_contrastContainer->setVisible(false);
+    previewCardLayout->addWidget(m_contrastContainer);
+
+    // Export Row
+    auto* exportRow = new QHBoxLayout;
+    m_saveBtn = new ElaPushButton(tr("Save Image..."), previewCard);
+    ui::primaryButton(m_saveBtn);
+    m_saveBtn->setEnabled(false);
+    m_copyBtn = new ElaPushButton(tr("Copy to Clipboard"), previewCard);
+    m_copyBtn->setEnabled(false);
+
+    exportRow->addWidget(m_saveBtn);
+    exportRow->addWidget(m_copyBtn);
+    exportRow->addStretch();
+    previewCardLayout->addLayout(exportRow);
+
+    m_statusLabel = ui::label({}, 9, ui::Tone::Secondary, previewCard);
+    previewCardLayout->addWidget(m_statusLabel);
+
+    rightCol->addWidget(previewCard, 1);
+
+    // Connects
+    connect(m_browseBtnA, &ElaPushButton::clicked, this, &PrismTankPage::chooseImageA);
+    connect(m_browseBtnB, &ElaPushButton::clicked, this, &PrismTankPage::chooseImageB);
+    connect(m_swapBtn, &ElaPushButton::clicked, this, &PrismTankPage::swapImages);
+    connect(m_generateBtn, &ElaPushButton::clicked, this, &PrismTankPage::generatePrism);
+    connect(m_saveBtn, &ElaPushButton::clicked, this, &PrismTankPage::savePrismImage);
+    connect(m_copyBtn, &ElaPushButton::clicked, this, &PrismTankPage::copyToClipboard);
+
+    connect(m_modeCombo, &ElaComboBox::currentIndexChanged, this, [this](int idx) {
+        m_freqContainer->setVisible(idx == 3);
+        const int pitch = m_pitchCombo->currentData().toInt();
+        m_phaseSlider->setMaximum(std::max(1, pitch * 2 - 1));
+        updateGratingFromUi();
+    });
+
+    connect(m_pitchCombo, &ElaComboBox::currentIndexChanged, this, [this] {
+        const int pitch = m_pitchCombo->currentData().toInt();
+        m_phaseSlider->setMaximum(std::max(1, pitch * 2 - 1));
+        updateGratingFromUi();
+    });
+
+    connect(m_blurSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_blurValLabel->setText(QString("%1 px").arg(v));
+    });
+    connect(m_weightSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_weightValLabel->setText(QString("%1%").arg(v));
+    });
+
+    connect(m_toggleGratingBtn, &ElaPushButton::clicked, this, [this] {
+        static bool enabled = false;
+        enabled = !enabled;
+        m_toggleGratingBtn->setText(enabled ? tr("Disable Grating") : tr("Enable Virtual Grating"));
+        updateGratingFromUi();
+    });
+
+    connect(m_revealABtn, &ElaPushButton::clicked, this, [this] {
+        m_phaseSlider->setValue(0);
+    });
+
+    connect(m_revealBBtn, &ElaPushButton::clicked, this, [this] {
+        const int pitch = m_pitchCombo->currentData().toInt();
+        m_phaseSlider->setValue(pitch);
+    });
+
+    connect(m_phaseSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_phaseValLabel->setText(QString::number(v));
+        updateGratingFromUi();
+    });
+
+    connect(m_zoomSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_zoomValLabel->setText(QString("%1%").arg(v));
+        m_previewCanvas->setZoom(v);
+    });
+
+    connect(m_toggleContrastBtn, &ElaPushButton::clicked, this, [this] {
+        static bool enabled = false;
+        enabled = !enabled;
+        m_toggleContrastBtn->setText(enabled ? tr("Disable Contrast Lens") : tr("Enable Contrast/Gamma Lens"));
+        m_contrastContainer->setVisible(enabled);
+        updateContrastFromUi();
+    });
+
+    connect(m_invertBtn, &ElaPushButton::clicked, this, [this] {
+        static bool inverted = false;
+        inverted = !inverted;
+        m_invertBtn->setText(inverted ? tr("Normal") : tr("Invert"));
+        updateContrastFromUi();
+    });
+
+    connect(m_thresholdBtn, &ElaPushButton::clicked, this, [this] {
+        static bool thresh = false;
+        thresh = !thresh;
+        m_thresholdBtn->setText(thresh ? tr("Continuous") : tr("Binarize"));
+        updateContrastFromUi();
+    });
+
+    connect(m_contrastSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_contrastValLabel->setText(QString::number(v));
+        updateContrastFromUi();
+    });
+
+    connect(m_gammaSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_gammaValLabel->setText(QString::number(v / 10.0, 'f', 1));
+        updateContrastFromUi();
+    });
+
+    retranslate();
+}
+
+void PrismTankPage::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::LanguageChange) {
+        retranslate();
+    }
+    QWidget::changeEvent(event);
+}
+
+void PrismTankPage::retranslate() {
+    m_title->setText(tr("Prism Tank Maker & Optical Revealer"));
+    m_hint->setText(tr("Synthesize optical illusion images via pixel interleaving or spatial frequency multiplexing, decodeable using digital slit gratings."));
+
+    m_modeCombo->setItemText(0, tr("Checkerboard Interleaving (1x1 Moiré)"));
+    m_modeCombo->setItemText(1, tr("Vertical Optical Slit Grating"));
+    m_modeCombo->setItemText(2, tr("Horizontal Optical Slit Grating"));
+    m_modeCombo->setItemText(3, tr("High-Low Frequency Hybrid (Vision Trick)"));
+
+    m_pitchCombo->setItemText(0, tr("1 Pixel (Finest Grid)"));
+    m_pitchCombo->setItemText(1, tr("2 Pixels"));
+    m_pitchCombo->setItemText(2, tr("3 Pixels"));
+    m_pitchCombo->setItemText(3, tr("4 Pixels"));
+
+    m_alignCombo->setItemText(0, tr("Keep Aspect Ratio (Fit)"));
+    m_alignCombo->setItemText(1, tr("Crop Center (Fill)"));
+    m_alignCombo->setItemText(2, tr("Stretch to Fill"));
+
+    m_swapBtn->setText(tr("<-> Swap"));
+    m_generateBtn->setText(tr("Synthesize Prism Tank"));
+    m_revealABtn->setText(tr("Reveal Image A"));
+    m_revealBBtn->setText(tr("Reveal Image B"));
+    m_saveBtn->setText(tr("Save Image..."));
+    m_copyBtn->setText(tr("Copy to Clipboard"));
+    m_toggleContrastBtn->setText(m_contrastContainer->isVisible() ? tr("Disable Contrast Lens") : tr("Enable Contrast/Gamma Lens"));
+    m_invertBtn->setText(tr("Invert"));
+    m_thresholdBtn->setText(tr("Binarize"));
+}
+
+void PrismTankPage::updateContrastFromUi() {
+    ContrastRevealerConfig cfg;
+    cfg.enabled = m_toggleContrastBtn->text().contains("Disable");
+    cfg.contrast = m_contrastSlider->value();
+    cfg.gamma = m_gammaSlider->value() / 10.0;
+    cfg.invert = m_invertBtn->text().contains("Normal");
+    cfg.threshold = m_thresholdBtn->text().contains("Continuous");
+    cfg.thresholdVal = 128;
+    m_previewCanvas->setContrastConfig(cfg);
+}
+
+void PrismTankPage::updateGratingFromUi() {
+    GratingOverlayConfig cfg;
+    cfg.enabled = m_toggleGratingBtn->text().contains("Disable");
+    cfg.gratingType = static_cast<SynthesisMode>(m_modeCombo->currentData().toInt());
+    cfg.pitch = m_pitchCombo->currentData().toInt();
+    cfg.offset = m_phaseSlider->value();
+    cfg.maskColor = Qt::black;
+    m_previewCanvas->setGratingConfig(cfg);
+}
+
+void PrismTankPage::chooseImageA() {
+    const QString file = QFileDialog::getOpenFileName(
+        this, tr("Select Image A"), QString(),
+        tr("Images (*.png *.jpg *.jpeg *.webp *.bmp)"));
+    if (!file.isEmpty()) {
+        loadImageA(file);
+    }
+}
+
+void PrismTankPage::chooseImageB() {
+    const QString file = QFileDialog::getOpenFileName(
+        this, tr("Select Image B"), QString(),
+        tr("Images (*.png *.jpg *.jpeg *.webp *.bmp)"));
+    if (!file.isEmpty()) {
+        loadImageB(file);
+    }
+}
+
+void PrismTankPage::loadImageA(const QString& path) {
+    QImage img(path);
+    if (!img.isNull()) {
+        m_imageA = img;
+        m_previewA->setPixmap(QPixmap::fromImage(
+            img.scaled(m_previewA->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        m_infoA->setText(tr("%1x%2 px").arg(img.width()).arg(img.height()));
+        updateControlsState();
+    }
+}
+
+void PrismTankPage::loadImageB(const QString& path) {
+    QImage img(path);
+    if (!img.isNull()) {
+        m_imageB = img;
+        m_previewB->setPixmap(QPixmap::fromImage(
+            img.scaled(m_previewB->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        m_infoB->setText(tr("%1x%2 px").arg(img.width()).arg(img.height()));
+        updateControlsState();
+    }
+}
+
+void PrismTankPage::swapImages() {
+    std::swap(m_imageA, m_imageB);
+    if (!m_imageA.isNull()) {
+        m_previewA->setPixmap(QPixmap::fromImage(
+            m_imageA.scaled(m_previewA->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        m_infoA->setText(tr("%1x%2 px").arg(m_imageA.width()).arg(m_imageA.height()));
+    } else {
+        m_previewA->clear();
+        m_infoA->setText(tr("No image loaded"));
+    }
+
+    if (!m_imageB.isNull()) {
+        m_previewB->setPixmap(QPixmap::fromImage(
+            m_imageB.scaled(m_previewB->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        m_infoB->setText(tr("%1x%2 px").arg(m_imageB.width()).arg(m_imageB.height()));
+    } else {
+        m_previewB->clear();
+        m_infoB->setText(tr("No image loaded"));
+    }
+
+    updateControlsState();
+    if (!m_imageA.isNull() && !m_imageB.isNull()) {
+        generatePrism();
+    }
+}
+
+void PrismTankPage::updateControlsState() {
+    const bool canGenerate = !m_imageA.isNull() && !m_imageB.isNull();
+    m_generateBtn->setEnabled(canGenerate);
+}
+
+void PrismTankPage::generatePrism() {
+    if (m_imageA.isNull() || m_imageB.isNull()) return;
+
+    PrismOptions opts;
+    opts.mode = static_cast<SynthesisMode>(m_modeCombo->currentData().toInt());
+    opts.pitch = m_pitchCombo->currentData().toInt();
+    opts.alignMode = static_cast<AlignMode>(m_alignCombo->currentData().toInt());
+    opts.blurRadius = m_blurSlider->value();
+    opts.blendWeight = m_weightSlider->value() / 100.0;
+
+    m_statusLabel->setText(tr("Synthesizing Prism Tank..."));
+    const auto result = PrismTank::generate(m_imageA, m_imageB, opts);
+
+    if (result.success) {
+        m_prismImg = result.resultImage;
+        m_previewCanvas->setImage(m_prismImg);
+        m_saveBtn->setEnabled(true);
+        m_copyBtn->setEnabled(true);
+        updateGratingFromUi();
+        m_statusLabel->setText(tr("Synthesized successfully: %1x%2 px")
+                                   .arg(m_prismImg.width()).arg(m_prismImg.height()));
+    } else {
+        m_statusLabel->setText(tr("Generation failed: %1").arg(result.errorMessage));
+    }
+}
+
+void PrismTankPage::savePrismImage() {
+    if (m_prismImg.isNull()) return;
+
+    const QString dest = QFileDialog::getSaveFileName(
+        this, tr("Save Prism Tank Image"), "prism_tank.png",
+        tr("PNG Images (*.png);;JPEG Images (*.jpg)"),
+        nullptr, QFileDialog::DontConfirmOverwrite);
+
+    if (dest.isEmpty()) return;
+
+    QFileInfo fi(dest);
+    if (fi.exists()) {
+        m_statusLabel->setText(tr("File already exists. Aborted to avoid accidental overwrite: %1").arg(dest));
+        return;
+    }
+
+    if (m_prismImg.save(dest)) {
+        m_statusLabel->setText(tr("Saved successfully to: %1").arg(dest));
+    } else {
+        m_statusLabel->setText(tr("Failed to save image."));
+    }
+}
+
+void PrismTankPage::copyToClipboard() {
+    if (m_prismImg.isNull()) return;
+    QApplication::clipboard()->setImage(m_prismImg);
+    m_statusLabel->setText(tr("Image copied to clipboard!"));
+}
+
+void PrismTankPage::dragEnterEvent(QDragEnterEvent* event) {
+    if (event->mimeData()->hasUrls()) {
+        event->acceptProposedAction();
+    }
+}
+
+void PrismTankPage::dropEvent(QDropEvent* event) {
+    const auto urls = event->mimeData()->urls();
+    if (urls.isEmpty()) return;
+
+    if (urls.size() == 1) {
+        const QString localPath = urls.first().toLocalFile();
+        if (!localPath.isEmpty()) {
+            QImage img(localPath);
+            if (!img.isNull()) {
+                if (m_imageA.isNull()) {
+                    loadImageA(localPath);
+                } else if (m_imageB.isNull()) {
+                    loadImageB(localPath);
+                    generatePrism();
+                    return;
+                }
+                m_prismImg = img;
+                m_previewCanvas->setImage(m_prismImg);
+                m_saveBtn->setEnabled(true);
+                m_copyBtn->setEnabled(true);
+                m_statusLabel->setText(tr("Loaded image for inspection & decoding: %1x%2 px").arg(img.width()).arg(img.height()));
+                return;
+            }
+        }
+    }
+
+    for (int i = 0; i < urls.size(); ++i) {
+        const QString localPath = urls.at(i).toLocalFile();
+        if (localPath.isEmpty()) continue;
+        if (m_imageA.isNull() || i == 0) {
+            loadImageA(localPath);
+        } else if (m_imageB.isNull() || i == 1) {
+            loadImageB(localPath);
+        }
+    }
+
+    if (!m_imageA.isNull() && !m_imageB.isNull()) {
+        generatePrism();
+    }
+}
+
+} // namespace prism

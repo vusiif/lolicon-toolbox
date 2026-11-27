@@ -3,7 +3,7 @@
 #include <QCryptographicHash>
 #include <QCoreApplication>
 namespace mojibake {
-namespace { QString tr(const char* text) { return QCoreApplication::translate("RecoveryOperation", text); } }
+namespace { QString tr(const char* text) { return QCoreApplication::translate("mojibake::RecoveryOperation", text); } }
 std::optional<QByteArray> RecoveryOperation::output(const QString& original, const Encoding encoding, const bool writeBom, const Newlines newlines) {
     auto text = original;
     if (newlines != Newlines::Preserve) {

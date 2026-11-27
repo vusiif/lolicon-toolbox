@@ -1,0 +1,86 @@
+#pragma once
+
+#include "tool/ToolPage.h"
+#include "ObfuscationTypes.h"
+#include <QImage>
+
+class ElaPushButton;
+class ElaDoubleSpinBox;
+class ElaLineEdit;
+class ElaComboBox;
+class ElaScrollArea;
+class QLabel;
+class QStackedWidget;
+
+namespace obfuscation {
+
+class ObfuscationPreviewCanvas;
+
+class ObfuscationPage : public ToolPage {
+    Q_OBJECT
+
+public:
+    explicit ObfuscationPage(QWidget* parent = nullptr);
+    ~ObfuscationPage() override = default;
+
+protected:
+    void changeEvent(QEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
+
+private slots:
+    void chooseImage();
+    void pasteFromClipboard();
+    void onAlgorithmChanged(int index);
+    void runObfuscate();
+    void runRestore();
+    void saveResultImage();
+    void copyToClipboard();
+    void resetKey();
+    void generateRandomKey();
+
+private:
+    void retranslate();
+    void updateControlsState();
+    void loadImage(const QString& path);
+    void setImage(const QImage& img, const QString& sourceInfo = QString());
+    ScrambleOptions currentOptions() const;
+
+    QLabel* m_title{nullptr};
+    QLabel* m_hint{nullptr};
+
+    // Source Card
+    QLabel* m_sourcePreview{nullptr};
+    QLabel* m_sourceInfoLabel{nullptr};
+    ElaPushButton* m_browseBtn{nullptr};
+    ElaPushButton* m_pasteBtn{nullptr};
+
+    // Algorithm & Key
+    QLabel* m_algoLabel{nullptr};
+    ElaComboBox* m_algoCombo{nullptr};
+    QLabel* m_algoDescLabel{nullptr};
+
+    QLabel* m_keyLabel{nullptr};
+    QWidget* m_doubleKeyWidget{nullptr};
+    ElaDoubleSpinBox* m_doubleKeySpinBox{nullptr};
+    ElaPushButton* m_resetDoubleKeyBtn{nullptr};
+
+    QWidget* m_stringKeyWidget{nullptr};
+    ElaLineEdit* m_stringKeyEdit{nullptr};
+    ElaPushButton* m_randomKeyBtn{nullptr};
+    ElaPushButton* m_resetStringKeyBtn{nullptr};
+
+    ElaPushButton* m_obfuscateBtn{nullptr};
+    ElaPushButton* m_restoreBtn{nullptr};
+
+    // Result Card
+    ObfuscationPreviewCanvas* m_previewCanvas{nullptr};
+    ElaPushButton* m_saveBtn{nullptr};
+    ElaPushButton* m_copyBtn{nullptr};
+    QLabel* m_statusLabel{nullptr};
+
+    QImage m_sourceImg;
+    QImage m_resultImg;
+};
+
+} // namespace obfuscation

@@ -1,0 +1,662 @@
+#include "PhantomTankPage.h"
+#include "PhantomTank.h"
+#include "UiTheme.h"
+
+#include <ElaPushButton.h>
+#include <ElaComboBox.h>
+#include <ElaSlider.h>
+#include <ElaScrollArea.h>
+#include <ElaTheme.h>
+
+#include <QApplication>
+#include <QClipboard>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <QGridLayout>
+#include <QFormLayout>
+#include <QFrame>
+#include <QLabel>
+#include <QPainter>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QTimer>
+
+namespace phantom {
+
+class PhantomPreviewCanvas : public QWidget {
+public:
+    enum class BgMode {
+        White,
+        Black,
+        Checkerboard,
+        SliderValue
+    };
+
+    explicit PhantomPreviewCanvas(QWidget* parent = nullptr) : QWidget(parent) {
+        setMinimumSize(320, 280);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    }
+
+    void setImage(const QImage& img) {
+        m_image = img;
+        update();
+    }
+
+    void setBgMode(BgMode mode) {
+        m_bgMode = mode;
+        update();
+    }
+
+    void setLuminance(int lum) {
+        m_luminance = std::clamp(lum, 0, 255);
+        if (m_bgMode == BgMode::SliderValue) {
+            update();
+        }
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+        // Draw background
+        const QRect r = rect();
+        if (m_bgMode == BgMode::White) {
+            p.fillRect(r, Qt::white);
+        } else if (m_bgMode == BgMode::Black) {
+            p.fillRect(r, Qt::black);
+        } else if (m_bgMode == BgMode::SliderValue) {
+            p.fillRect(r, QColor(m_luminance, m_luminance, m_luminance));
+        } else {
+            // Checkerboard
+            const int sz = 12;
+            for (int y = 0; y < r.height(); y += sz) {
+                for (int x = 0; x < r.width(); x += sz) {
+                    const bool odd = ((x / sz) + (y / sz)) % 2 == 1;
+                    p.fillRect(x, y, sz, sz, odd ? QColor(220, 220, 220) : Qt::white);
+                }
+            }
+        }
+
+        // Draw image
+        if (!m_image.isNull()) {
+            const QSize scaledSize = m_image.size().scaled(r.size() - QSize(16, 16), Qt::KeepAspectRatio);
+            const int px = (r.width() - scaledSize.width()) / 2;
+            const int py = (r.height() - scaledSize.height()) / 2;
+            const QRect imgRect(px, py, scaledSize.width(), scaledSize.height());
+            p.drawImage(imgRect, m_image);
+        } else {
+            p.setPen(QColor(128, 128, 128, 160));
+            p.drawText(r, Qt::AlignCenter, tr("Generated Phantom Tank preview will appear here"));
+        }
+
+        // Outer border
+        p.setPen(QColor(128, 128, 128, 60));
+        p.drawRect(r.adjusted(0, 0, -1, -1));
+    }
+
+private:
+    QImage m_image;
+    BgMode m_bgMode{BgMode::White};
+    int m_luminance{255};
+};
+
+PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
+    setObjectName("phantomTankPage");
+    setAcceptDrops(true);
+
+    auto* outerLayout = new QVBoxLayout(this);
+    outerLayout->setContentsMargins(0, 0, 0, 0);
+
+    auto* scroll = new ElaScrollArea(this);
+    scroll->setWidgetResizable(true);
+    outerLayout->addWidget(scroll);
+
+    auto* content = new QWidget(scroll);
+    scroll->setWidget(content);
+
+    auto backdrop = [this, scroll, content] {
+        auto palette = qApp->palette();
+        const auto background = eTheme->getThemeColor(eTheme->getThemeMode(), ElaThemeType::WindowBase);
+        palette.setColor(QPalette::Window, background);
+        palette.setColor(QPalette::Base, background);
+        for (auto* widget : {static_cast<QWidget*>(this), content, scroll->viewport()}) {
+            widget->setPalette(palette);
+            widget->setAutoFillBackground(true);
+        }
+    };
+    connect(eTheme, &ElaTheme::themeModeChanged, this, backdrop);
+    backdrop();
+
+    auto* mainLayout = new QVBoxLayout(content);
+    mainLayout->setContentsMargins(32, 28, 32, 28);
+    mainLayout->setSpacing(16);
+
+    // Header
+    m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
+    m_hint->setWordWrap(true);
+    mainLayout->addWidget(m_title);
+    mainLayout->addWidget(m_hint);
+
+    // Content Grid (Left: inputs & controls; Right: preview & actions)
+    auto* splitRow = new QHBoxLayout;
+    splitRow->setSpacing(20);
+    mainLayout->addLayout(splitRow, 1);
+
+    // Left Column: Source Cards & Parameters
+    auto* leftCol = new QVBoxLayout;
+    leftCol->setSpacing(14);
+    splitRow->addLayout(leftCol, 4);
+
+    // Card 1: Dual Image Inputs
+    auto* inputCard = new QFrame(content);
+    ui::styleCard(inputCard);
+    auto* inputCardLayout = new QVBoxLayout(inputCard);
+    inputCardLayout->setContentsMargins(14, 14, 14, 14);
+    inputCardLayout->setSpacing(10);
+
+    auto* sourcesRow = new QHBoxLayout;
+    sourcesRow->setSpacing(12);
+
+    // Surface Input
+    auto* surfBox = new QVBoxLayout;
+    auto* surfTitle = ui::label(tr("Surface Image (White BG)"), 11, ui::Tone::Primary, inputCard);
+    m_surfacePreview = new QLabel(inputCard);
+    m_surfacePreview->setFixedSize(140, 110);
+    m_surfacePreview->setAlignment(Qt::AlignCenter);
+    m_surfacePreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    m_surfaceInfoLabel = ui::label(tr("No image loaded"), 9, ui::Tone::Secondary, inputCard);
+    m_surfaceBrowseBtn = new ElaPushButton(tr("Choose Surface..."), inputCard);
+    surfBox->addWidget(surfTitle);
+    surfBox->addWidget(m_surfacePreview);
+    surfBox->addWidget(m_surfaceInfoLabel);
+    surfBox->addWidget(m_surfaceBrowseBtn);
+    sourcesRow->addLayout(surfBox);
+
+    // Swap Button
+    auto* swapBox = new QVBoxLayout;
+    swapBox->addStretch();
+    m_swapBtn = new ElaPushButton(tr("<-> Swap"), inputCard);
+    swapBox->addWidget(m_swapBtn);
+    swapBox->addStretch();
+    sourcesRow->addLayout(swapBox);
+
+    // Hidden Input
+    auto* hidBox = new QVBoxLayout;
+    auto* hidTitle = ui::label(tr("Hidden Image (Black BG)"), 11, ui::Tone::Primary, inputCard);
+    m_hiddenPreview = new QLabel(inputCard);
+    m_hiddenPreview->setFixedSize(140, 110);
+    m_hiddenPreview->setAlignment(Qt::AlignCenter);
+    m_hiddenPreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    m_hiddenInfoLabel = ui::label(tr("No image loaded"), 9, ui::Tone::Secondary, inputCard);
+    m_hiddenBrowseBtn = new ElaPushButton(tr("Choose Hidden..."), inputCard);
+    hidBox->addWidget(hidTitle);
+    hidBox->addWidget(m_hiddenPreview);
+    hidBox->addWidget(m_hiddenInfoLabel);
+    hidBox->addWidget(m_hiddenBrowseBtn);
+    sourcesRow->addLayout(hidBox);
+
+    inputCardLayout->addLayout(sourcesRow);
+    leftCol->addWidget(inputCard);
+
+    // Card 2: Parameters
+    auto* paramCard = new QFrame(content);
+    ui::styleCard(paramCard);
+    auto* paramLayout = new QFormLayout(paramCard);
+    paramLayout->setContentsMargins(14, 14, 14, 14);
+    paramLayout->setSpacing(10);
+
+    m_modeCombo = new ElaComboBox(paramCard);
+    m_modeCombo->addItem(tr("Grayscale (Classic & Purest)"), 0);
+    m_modeCombo->addItem(tr("Color Surface (Color On White)"), 1);
+    m_modeCombo->addItem(tr("Color Hidden (Color On Black)"), 2);
+    m_modeCombo->addItem(tr("Full Color (Dual Color)"), 3);
+    paramLayout->addRow(ui::label(tr("Synthesis Mode:"), 10, ui::Tone::Primary, paramCard), m_modeCombo);
+
+    m_alignCombo = new ElaComboBox(paramCard);
+    m_alignCombo->addItem(tr("Keep Aspect Ratio (Fit)"), 0);
+    m_alignCombo->addItem(tr("Crop Center (Fill)"), 1);
+    m_alignCombo->addItem(tr("Stretch to Fill"), 2);
+    paramLayout->addRow(ui::label(tr("Alignment:"), 10, ui::Tone::Primary, paramCard), m_alignCombo);
+
+    m_sizeCombo = new ElaComboBox(paramCard);
+    m_sizeCombo->addItem(tr("Match Surface Image Size"), 0);
+    m_sizeCombo->addItem(tr("Match Hidden Image Size"), 1);
+    m_sizeCombo->addItem(tr("Fit Bounding Box"), 2);
+    paramLayout->addRow(ui::label(tr("Output Size:"), 10, ui::Tone::Primary, paramCard), m_sizeCombo);
+
+    // White Min Luminance
+    auto* whiteRow = new QHBoxLayout;
+    m_whiteMinSlider = new ElaSlider(Qt::Horizontal, paramCard);
+    m_whiteMinSlider->setRange(30, 220);
+    m_whiteMinSlider->setValue(128);
+    m_whiteMinValLabel = ui::label("128", 10, ui::Tone::Secondary, paramCard);
+    m_whiteMinValLabel->setFixedWidth(30);
+    whiteRow->addWidget(m_whiteMinSlider, 1);
+    whiteRow->addWidget(m_whiteMinValLabel);
+    paramLayout->addRow(ui::label(tr("Surface Min Brightness:"), 10, ui::Tone::Primary, paramCard), whiteRow);
+
+    // Black Max Luminance
+    auto* blackRow = new QHBoxLayout;
+    m_blackMaxSlider = new ElaSlider(Qt::Horizontal, paramCard);
+    m_blackMaxSlider->setRange(30, 220);
+    m_blackMaxSlider->setValue(128);
+    m_blackMaxValLabel = ui::label("128", 10, ui::Tone::Secondary, paramCard);
+    m_blackMaxValLabel->setFixedWidth(30);
+    blackRow->addWidget(m_blackMaxSlider, 1);
+    blackRow->addWidget(m_blackMaxValLabel);
+    paramLayout->addRow(ui::label(tr("Hidden Max Brightness:"), 10, ui::Tone::Primary, paramCard), blackRow);
+
+    // Surface Brightness & Contrast
+    auto* sBriRow = new QHBoxLayout;
+    m_surfaceBriSlider = new ElaSlider(Qt::Horizontal, paramCard);
+    m_surfaceBriSlider->setRange(-50, 50);
+    m_surfaceBriSlider->setValue(0);
+    m_surfaceBriValLabel = ui::label("0", 10, ui::Tone::Secondary, paramCard);
+    m_surfaceBriValLabel->setFixedWidth(30);
+    sBriRow->addWidget(m_surfaceBriSlider, 1);
+    sBriRow->addWidget(m_surfaceBriValLabel);
+    paramLayout->addRow(ui::label(tr("Surface Brightness:"), 10, ui::Tone::Primary, paramCard), sBriRow);
+
+    auto* sConRow = new QHBoxLayout;
+    m_surfaceConSlider = new ElaSlider(Qt::Horizontal, paramCard);
+    m_surfaceConSlider->setRange(-50, 50);
+    m_surfaceConSlider->setValue(0);
+    m_surfaceConValLabel = ui::label("0", 10, ui::Tone::Secondary, paramCard);
+    m_surfaceConValLabel->setFixedWidth(30);
+    sConRow->addWidget(m_surfaceConSlider, 1);
+    sConRow->addWidget(m_surfaceConValLabel);
+    paramLayout->addRow(ui::label(tr("Surface Contrast:"), 10, ui::Tone::Primary, paramCard), sConRow);
+
+    // Hidden Brightness & Contrast
+    auto* hBriRow = new QHBoxLayout;
+    m_hiddenBriSlider = new ElaSlider(Qt::Horizontal, paramCard);
+    m_hiddenBriSlider->setRange(-50, 50);
+    m_hiddenBriSlider->setValue(0);
+    m_hiddenBriValLabel = ui::label("0", 10, ui::Tone::Secondary, paramCard);
+    m_hiddenBriValLabel->setFixedWidth(30);
+    hBriRow->addWidget(m_hiddenBriSlider, 1);
+    hBriRow->addWidget(m_hiddenBriValLabel);
+    paramLayout->addRow(ui::label(tr("Hidden Brightness:"), 10, ui::Tone::Primary, paramCard), hBriRow);
+
+    auto* hConRow = new QHBoxLayout;
+    m_hiddenConSlider = new ElaSlider(Qt::Horizontal, paramCard);
+    m_hiddenConSlider->setRange(-50, 50);
+    m_hiddenConSlider->setValue(0);
+    m_hiddenConValLabel = ui::label("0", 10, ui::Tone::Secondary, paramCard);
+    m_hiddenConValLabel->setFixedWidth(30);
+    hConRow->addWidget(m_hiddenConSlider, 1);
+    hConRow->addWidget(m_hiddenConValLabel);
+    paramLayout->addRow(ui::label(tr("Hidden Contrast:"), 10, ui::Tone::Primary, paramCard), hConRow);
+
+    auto* actionBtnRow = new QHBoxLayout;
+    actionBtnRow->setSpacing(8);
+    m_autoTuneBtn = new ElaPushButton(tr("✨ Auto Optimize"), paramCard);
+    m_autoTuneBtn->setEnabled(false);
+    m_generateBtn = new ElaPushButton(tr("Generate Phantom Tank"), paramCard);
+    ui::primaryButton(m_generateBtn);
+    m_generateBtn->setEnabled(false);
+    actionBtnRow->addWidget(m_autoTuneBtn);
+    actionBtnRow->addWidget(m_generateBtn, 1);
+    paramLayout->addRow(actionBtnRow);
+
+    leftCol->addWidget(paramCard);
+    leftCol->addStretch();
+
+    // Right Column: Live Dual-State Preview & Export
+    auto* rightCol = new QVBoxLayout;
+    rightCol->setSpacing(12);
+    splitRow->addLayout(rightCol, 5);
+
+    auto* previewCard = new QFrame(content);
+    ui::styleCard(previewCard);
+    auto* previewCardLayout = new QVBoxLayout(previewCard);
+    previewCardLayout->setContentsMargins(14, 14, 14, 14);
+    previewCardLayout->setSpacing(10);
+
+    // Preview canvas
+    m_previewCanvas = new PhantomPreviewCanvas(previewCard);
+    previewCardLayout->addWidget(m_previewCanvas, 1);
+
+    // Background Controls Row
+    auto* bgControlRow = new QHBoxLayout;
+    bgControlRow->setSpacing(8);
+
+    m_bgWhiteBtn = new ElaPushButton(tr("White BG"), previewCard);
+    m_bgBlackBtn = new ElaPushButton(tr("Black BG"), previewCard);
+    m_bgGridBtn = new ElaPushButton(tr("Grid BG"), previewCard);
+    m_fadeAnimBtn = new ElaPushButton(tr("Auto Transition"), previewCard);
+
+    bgControlRow->addWidget(m_bgWhiteBtn);
+    bgControlRow->addWidget(m_bgBlackBtn);
+    bgControlRow->addWidget(m_bgGridBtn);
+    bgControlRow->addWidget(m_fadeAnimBtn);
+    bgControlRow->addStretch();
+    previewCardLayout->addLayout(bgControlRow);
+
+    // Dynamic slider row
+    auto* sliderRow = new QHBoxLayout;
+    sliderRow->addWidget(ui::label(tr("Background Brightness:"), 9, ui::Tone::Secondary, previewCard));
+    m_bgSlider = new ElaSlider(Qt::Horizontal, previewCard);
+    m_bgSlider->setRange(0, 255);
+    m_bgSlider->setValue(255);
+    m_bgValLabel = ui::label("255 (White)", 9, ui::Tone::Secondary, previewCard);
+    m_bgValLabel->setFixedWidth(75);
+    sliderRow->addWidget(m_bgSlider, 1);
+    sliderRow->addWidget(m_bgValLabel);
+    previewCardLayout->addLayout(sliderRow);
+
+    // Export Row
+    auto* exportRow = new QHBoxLayout;
+    m_saveBtn = new ElaPushButton(tr("Save As PNG..."), previewCard);
+    ui::primaryButton(m_saveBtn);
+    m_saveBtn->setEnabled(false);
+    m_copyBtn = new ElaPushButton(tr("Copy to Clipboard"), previewCard);
+    m_copyBtn->setEnabled(false);
+
+    exportRow->addWidget(m_saveBtn);
+    exportRow->addWidget(m_copyBtn);
+    exportRow->addStretch();
+    previewCardLayout->addLayout(exportRow);
+
+    m_statusLabel = ui::label({}, 9, ui::Tone::Secondary, previewCard);
+    previewCardLayout->addWidget(m_statusLabel);
+
+    rightCol->addWidget(previewCard, 1);
+
+    // Timer for auto-fade
+    m_fadeTimer = new QTimer(this);
+    m_fadeTimer->setInterval(25);
+    connect(m_fadeTimer, &QTimer::timeout, this, &PhantomTankPage::onFadeTimerTick);
+
+    // Connects
+    connect(m_surfaceBrowseBtn, &ElaPushButton::clicked, this, &PhantomTankPage::chooseSurfaceImage);
+    connect(m_hiddenBrowseBtn, &ElaPushButton::clicked, this, &PhantomTankPage::chooseHiddenImage);
+    connect(m_swapBtn, &ElaPushButton::clicked, this, &PhantomTankPage::swapImages);
+    connect(m_generateBtn, &ElaPushButton::clicked, this, &PhantomTankPage::generatePhantom);
+    connect(m_saveBtn, &ElaPushButton::clicked, this, &PhantomTankPage::savePhantomImage);
+    connect(m_copyBtn, &ElaPushButton::clicked, this, &PhantomTankPage::copyToClipboard);
+
+    connect(m_whiteMinSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_whiteMinValLabel->setText(QString::number(v));
+    });
+    connect(m_blackMaxSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_blackMaxValLabel->setText(QString::number(v));
+    });
+
+    connect(m_surfaceBriSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_surfaceBriValLabel->setText(QString::number(v));
+    });
+    connect(m_surfaceConSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_surfaceConValLabel->setText(QString::number(v));
+    });
+    connect(m_hiddenBriSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_hiddenBriValLabel->setText(QString::number(v));
+    });
+    connect(m_hiddenConSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_hiddenConValLabel->setText(QString::number(v));
+    });
+    connect(m_autoTuneBtn, &ElaPushButton::clicked, this, &PhantomTankPage::onAutoOptimizeClicked);
+
+    connect(m_bgWhiteBtn, &ElaPushButton::clicked, this, [this] {
+        m_previewCanvas->setBgMode(PhantomPreviewCanvas::BgMode::White);
+        m_bgSlider->setValue(255);
+        m_bgValLabel->setText("255 (White)");
+    });
+    connect(m_bgBlackBtn, &ElaPushButton::clicked, this, [this] {
+        m_previewCanvas->setBgMode(PhantomPreviewCanvas::BgMode::Black);
+        m_bgSlider->setValue(0);
+        m_bgValLabel->setText("0 (Black)");
+    });
+    connect(m_bgGridBtn, &ElaPushButton::clicked, this, [this] {
+        m_previewCanvas->setBgMode(PhantomPreviewCanvas::BgMode::Checkerboard);
+    });
+    connect(m_fadeAnimBtn, &ElaPushButton::clicked, this, &PhantomTankPage::toggleFadeAnimation);
+
+    connect(m_bgSlider, &ElaSlider::valueChanged, this, [this](int v) {
+        m_previewCanvas->setBgMode(PhantomPreviewCanvas::BgMode::SliderValue);
+        m_previewCanvas->setLuminance(v);
+        m_bgValLabel->setText(QString("%1").arg(v));
+    });
+
+    retranslate();
+}
+
+void PhantomTankPage::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::LanguageChange) {
+        retranslate();
+    }
+    QWidget::changeEvent(event);
+}
+
+void PhantomTankPage::retranslate() {
+    m_title->setText(tr("Phantom Tank Maker & Previewer"));
+    m_hint->setText(tr("Synthesize dual-state images that reveal completely different visuals on white and black backgrounds using Alpha inverse blending."));
+
+    m_modeCombo->setItemText(0, tr("Grayscale (Classic & Purest)"));
+    m_modeCombo->setItemText(1, tr("Color Surface (Color On White)"));
+    m_modeCombo->setItemText(2, tr("Color Hidden (Color On Black)"));
+    m_modeCombo->setItemText(3, tr("Full Color (Dual Color)"));
+
+    m_alignCombo->setItemText(0, tr("Keep Aspect Ratio (Fit)"));
+    m_alignCombo->setItemText(1, tr("Crop Center (Fill)"));
+    m_alignCombo->setItemText(2, tr("Stretch to Fill"));
+
+    m_sizeCombo->setItemText(0, tr("Match Surface Image Size"));
+    m_sizeCombo->setItemText(1, tr("Match Hidden Image Size"));
+    m_sizeCombo->setItemText(2, tr("Fit Bounding Box"));
+
+    m_swapBtn->setText(tr("<-> Swap"));
+    m_autoTuneBtn->setText(tr("✨ Auto Optimize"));
+    m_generateBtn->setText(tr("Generate Phantom Tank"));
+    m_bgWhiteBtn->setText(tr("White BG"));
+    m_bgBlackBtn->setText(tr("Black BG"));
+    m_bgGridBtn->setText(tr("Grid BG"));
+    m_fadeAnimBtn->setText(m_fadeTimer->isActive() ? tr("Stop Transition") : tr("Auto Transition"));
+    m_saveBtn->setText(tr("Save As PNG..."));
+    m_copyBtn->setText(tr("Copy to Clipboard"));
+}
+
+void PhantomTankPage::chooseSurfaceImage() {
+    const QString file = QFileDialog::getOpenFileName(
+        this, tr("Select Surface Image"), QString(),
+        tr("Images (*.png *.jpg *.jpeg *.webp *.bmp)"));
+    if (!file.isEmpty()) {
+        loadSurfaceImage(file);
+    }
+}
+
+void PhantomTankPage::chooseHiddenImage() {
+    const QString file = QFileDialog::getOpenFileName(
+        this, tr("Select Hidden Image"), QString(),
+        tr("Images (*.png *.jpg *.jpeg *.webp *.bmp)"));
+    if (!file.isEmpty()) {
+        loadHiddenImage(file);
+    }
+}
+
+void PhantomTankPage::loadSurfaceImage(const QString& path) {
+    QImage img(path);
+    if (!img.isNull()) {
+        m_surfaceImg = img;
+        m_surfacePreview->setPixmap(QPixmap::fromImage(
+            img.scaled(m_surfacePreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        m_surfaceInfoLabel->setText(tr("%1x%2 px").arg(img.width()).arg(img.height()));
+        updateControlsState();
+    }
+}
+
+void PhantomTankPage::loadHiddenImage(const QString& path) {
+    QImage img(path);
+    if (!img.isNull()) {
+        m_hiddenImg = img;
+        m_hiddenPreview->setPixmap(QPixmap::fromImage(
+            img.scaled(m_hiddenPreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        m_hiddenInfoLabel->setText(tr("%1x%2 px").arg(img.width()).arg(img.height()));
+        updateControlsState();
+    }
+}
+
+void PhantomTankPage::swapImages() {
+    std::swap(m_surfaceImg, m_hiddenImg);
+    if (!m_surfaceImg.isNull()) {
+        m_surfacePreview->setPixmap(QPixmap::fromImage(
+            m_surfaceImg.scaled(m_surfacePreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        m_surfaceInfoLabel->setText(tr("%1x%2 px").arg(m_surfaceImg.width()).arg(m_surfaceImg.height()));
+    } else {
+        m_surfacePreview->clear();
+        m_surfaceInfoLabel->setText(tr("No image loaded"));
+    }
+
+    if (!m_hiddenImg.isNull()) {
+        m_hiddenPreview->setPixmap(QPixmap::fromImage(
+            m_hiddenImg.scaled(m_hiddenPreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        m_hiddenInfoLabel->setText(tr("%1x%2 px").arg(m_hiddenImg.width()).arg(m_hiddenImg.height()));
+    } else {
+        m_hiddenPreview->clear();
+        m_hiddenInfoLabel->setText(tr("No image loaded"));
+    }
+
+    updateControlsState();
+    if (!m_surfaceImg.isNull() && !m_hiddenImg.isNull()) {
+        generatePhantom();
+    }
+}
+
+void PhantomTankPage::updateControlsState() {
+    const bool canGenerate = !m_surfaceImg.isNull() && !m_hiddenImg.isNull();
+    m_generateBtn->setEnabled(canGenerate);
+    m_autoTuneBtn->setEnabled(canGenerate);
+}
+
+void PhantomTankPage::onAutoOptimizeClicked() {
+    if (m_surfaceImg.isNull() || m_hiddenImg.isNull()) return;
+
+    const auto tune = PhantomTank::autoOptimize(m_surfaceImg, m_hiddenImg);
+    m_whiteMinSlider->setValue(tune.whiteMin);
+    m_blackMaxSlider->setValue(tune.blackMax);
+    m_surfaceBriSlider->setValue(tune.surfaceBrightness);
+    m_surfaceConSlider->setValue(tune.surfaceContrast);
+    m_hiddenBriSlider->setValue(tune.hiddenBrightness);
+    m_hiddenConSlider->setValue(tune.hiddenContrast);
+
+    m_statusLabel->setText(tr("Auto-optimized! Surface Y=%1 σ=%2 | Hidden Y=%3 σ=%4")
+                               .arg(QString::number(tune.surfaceStats.mean, 'f', 1))
+                               .arg(QString::number(tune.surfaceStats.stdDev, 'f', 1))
+                               .arg(QString::number(tune.hiddenStats.mean, 'f', 1))
+                               .arg(QString::number(tune.hiddenStats.stdDev, 'f', 1)));
+
+    generatePhantom();
+}
+
+void PhantomTankPage::generatePhantom() {
+    if (m_surfaceImg.isNull() || m_hiddenImg.isNull()) return;
+
+    PhantomOptions opts;
+    opts.mode = static_cast<Mode>(m_modeCombo->currentData().toInt());
+    opts.alignMode = static_cast<AlignMode>(m_alignCombo->currentData().toInt());
+    opts.sizeMode = static_cast<SizeMode>(m_sizeCombo->currentData().toInt());
+    opts.whiteMin = m_whiteMinSlider->value();
+    opts.blackMax = m_blackMaxSlider->value();
+    opts.surfaceBrightness = m_surfaceBriSlider->value();
+    opts.surfaceContrast = m_surfaceConSlider->value();
+    opts.hiddenBrightness = m_hiddenBriSlider->value();
+    opts.hiddenContrast = m_hiddenConSlider->value();
+
+    m_statusLabel->setText(tr("Synthesizing Phantom Tank..."));
+    const auto result = PhantomTank::generate(m_surfaceImg, m_hiddenImg, opts);
+
+    if (result.success) {
+        m_phantomImg = result.resultImage;
+        m_previewCanvas->setImage(m_phantomImg);
+        m_saveBtn->setEnabled(true);
+        m_copyBtn->setEnabled(true);
+        m_statusLabel->setText(tr("Synthesized successfully: %1x%2 px (32-bit ARGB PNG)")
+                                   .arg(m_phantomImg.width()).arg(m_phantomImg.height()));
+    } else {
+        m_statusLabel->setText(tr("Generation failed: %1").arg(result.errorMessage));
+    }
+}
+
+void PhantomTankPage::savePhantomImage() {
+    if (m_phantomImg.isNull()) return;
+
+    const QString dest = QFileDialog::getSaveFileName(
+        this, tr("Save Phantom Tank PNG"), "phantom_tank.png",
+        tr("PNG Images (*.png)"), nullptr, QFileDialog::DontConfirmOverwrite);
+
+    if (dest.isEmpty()) return;
+
+    QFileInfo fi(dest);
+    if (fi.exists()) {
+        m_statusLabel->setText(tr("File already exists. Aborted to avoid accidental overwrite: %1").arg(dest));
+        return;
+    }
+
+    if (m_phantomImg.save(dest, "PNG")) {
+        m_statusLabel->setText(tr("Saved successfully to: %1").arg(dest));
+    } else {
+        m_statusLabel->setText(tr("Failed to save image."));
+    }
+}
+
+void PhantomTankPage::copyToClipboard() {
+    if (m_phantomImg.isNull()) return;
+    QApplication::clipboard()->setImage(m_phantomImg);
+    m_statusLabel->setText(tr("Image copied to clipboard!"));
+}
+
+void PhantomTankPage::toggleFadeAnimation() {
+    if (m_fadeTimer->isActive()) {
+        m_fadeTimer->stop();
+        m_fadeAnimBtn->setText(tr("Auto Transition"));
+    } else {
+        m_fadeTimer->start();
+        m_fadeAnimBtn->setText(tr("Stop Transition"));
+    }
+}
+
+void PhantomTankPage::onFadeTimerTick() {
+    int cur = m_bgSlider->value();
+    cur += m_fadeDirection;
+    if (cur >= 255) {
+        cur = 255;
+        m_fadeDirection = -4;
+    } else if (cur <= 0) {
+        cur = 0;
+        m_fadeDirection = 4;
+    }
+    m_bgSlider->setValue(cur);
+}
+
+void PhantomTankPage::dragEnterEvent(QDragEnterEvent* event) {
+    if (event->mimeData()->hasUrls()) {
+        event->acceptProposedAction();
+    }
+}
+
+void PhantomTankPage::dropEvent(QDropEvent* event) {
+    const auto urls = event->mimeData()->urls();
+    if (urls.isEmpty()) return;
+
+    for (int i = 0; i < urls.size(); ++i) {
+        const QString localPath = urls.at(i).toLocalFile();
+        if (localPath.isEmpty()) continue;
+        if (m_surfaceImg.isNull() || i == 0) {
+            loadSurfaceImage(localPath);
+        } else if (m_hiddenImg.isNull() || i == 1) {
+            loadHiddenImage(localPath);
+        }
+    }
+
+    if (!m_surfaceImg.isNull() && !m_hiddenImg.isNull()) {
+        generatePhantom();
+    }
+}
+
+} // namespace phantom

@@ -113,4 +113,18 @@ Loaded Loader::builtin() {
     static const Loaded result = [] { initializeStyles(); QFile file(":/styles/mars_classic.json"); if (!file.open(QIODevice::ReadOnly)) return Loaded{.style = {}, .error = Error::StyleUnavailable, .detail = "Cannot read built-in style resource"}; return parse(file.readAll(), file.fileName()); }();
     return result;
 }
+QList<Loaded> Loader::builtins() {
+    static const QList<Loaded> results = [] {
+        initializeStyles();
+        QList<Loaded> list;
+        for (const auto* path : {":/styles/mars_classic.json", ":/styles/unicode_fancy.json", ":/styles/kaomoji_frame.json"}) {
+            QFile file(QString::fromLatin1(path));
+            if (!file.open(QIODevice::ReadOnly)) continue;
+            auto loaded = parse(file.readAll(), file.fileName());
+            if (loaded.style) list.append(std::move(loaded));
+        }
+        return list;
+    }();
+    return results;
+}
 }

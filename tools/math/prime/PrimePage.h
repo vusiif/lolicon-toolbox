@@ -1,0 +1,66 @@
+#pragma once
+
+#include "tool/ToolPage.h"
+#include "PrimeTypes.h"
+
+class ElaPushButton;
+class ElaLineEdit;
+class ElaPlainTextEdit;
+class QLabel;
+
+namespace prime {
+
+class PrimePage : public ToolPage {
+    Q_OBJECT
+
+public:
+    explicit PrimePage(QWidget* parent = nullptr);
+    ~PrimePage() override = default;
+
+protected:
+    void changeEvent(QEvent* event) override;
+
+private slots:
+    void onAnalyzeClicked();
+    void onPrevPrimeClicked();
+    void onNextPrimeClicked();
+    void onPresetClicked(const QString& val);
+    void onCopyFactorsClicked();
+    void onCopyDivisorsClicked();
+
+private:
+    void retranslate();
+    void runAnalysis(uint64_t n);
+
+    QLabel* m_title{nullptr};
+    QLabel* m_hint{nullptr};
+
+    // Inputs
+    ElaLineEdit* m_inputEdit{nullptr};
+    ElaPushButton* m_analyzeBtn{nullptr};
+
+    // Presets
+    ElaPushButton* m_preset1Btn{nullptr};
+    ElaPushButton* m_preset2Btn{nullptr};
+    ElaPushButton* m_preset3Btn{nullptr};
+    ElaPushButton* m_preset4Btn{nullptr};
+
+    // Adjacent primes
+    ElaPushButton* m_prevPrimeBtn{nullptr};
+    ElaPushButton* m_nextPrimeBtn{nullptr};
+
+    // Results
+    QLabel* m_statusBadge{nullptr};
+    QLabel* m_formattedNumberLabel{nullptr};
+    QLabel* m_factorsLabel{nullptr};
+    QLabel* m_statsLabel{nullptr};
+    ElaPlainTextEdit* m_divisorsView{nullptr};
+    QLabel* m_timeLabel{nullptr};
+
+    ElaPushButton* m_copyFactorsBtn{nullptr};
+    ElaPushButton* m_copyDivisorsBtn{nullptr};
+
+    PrimeAnalysisResult m_lastResult;
+};
+
+} // namespace prime

@@ -41,7 +41,7 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_maple(
     auto backdrop=[this,content,scroll] { auto palette=qApp->palette(); const auto color=eTheme->getThemeColor(eTheme->getThemeMode(),ElaThemeType::WindowBase);
         palette.setColor(QPalette::Window,color); for(auto* w:{static_cast<QWidget*>(this),content,scroll->viewport()}) { w->setPalette(palette); w->setAutoFillBackground(true); } };
     connect(eTheme,&ElaTheme::themeModeChanged,this,backdrop); backdrop();
-    auto* layout=new QVBoxLayout(content); layout->setContentsMargins(32,28,32,28); layout->setSpacing(12); layout->setSizeConstraint(QLayout::SetMinAndMaxSize);
+    auto* layout=new QVBoxLayout(content); layout->setContentsMargins(32,28,32,28); layout->setSpacing(12);
     m_title=ui::label({},18,ui::Tone::Primary,content); m_hint=ui::label({},10,ui::Tone::Secondary,content); m_hint->setWordWrap(true);
     m_info=ui::label({},10,ui::Tone::Secondary,content); m_info->setWordWrap(true); m_info->setTextFormat(Qt::PlainText);
     m_status=ui::label({},10,ui::Tone::Secondary,content); m_status->setWordWrap(true); m_status->setTextFormat(Qt::PlainText); m_status->setObjectName("artStatus");

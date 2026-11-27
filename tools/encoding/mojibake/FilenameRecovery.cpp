@@ -11,7 +11,7 @@
 #include <algorithm>
 namespace mojibake {
 namespace {
-QString tr(const char* text) { return QCoreApplication::translate("FilenameRecovery", text); }
+QString tr(const char* text) { return QCoreApplication::translate("mojibake::FilenameRecovery", text); }
 bool cancelled(const Cancellation& token) { return token && token->load(); }
 bool link(const QFileInfo& info) { return info.isSymLink() || info.isJunction(); }
 bool containsPath(const QString& parent, const QString& child) {

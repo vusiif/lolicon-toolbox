@@ -5,9 +5,14 @@
 #include <QLabel>
 #include <QFrame>
 #include <QPalette>
+#include <QTabWidget>
+#include <QTabBar>
+#include <QTableWidget>
+#include <QHeaderView>
 
 namespace {
 QColor color(const ElaThemeType::ThemeColor role) { return eTheme->getThemeColor(eTheme->getThemeMode(), role); }
+
 void refreshLabel(QLabel* label)
 {
     const auto tone = static_cast<ui::Tone>(label->property("tone").toInt());
@@ -20,6 +25,161 @@ void refreshLabel(QLabel* label)
     label->setPalette(palette);
     label->update();
 }
+
+void applyGlobalStyleSheet()
+{
+    const bool isDark = eTheme->getThemeMode() == ElaThemeType::Dark;
+
+    const QString winBase = color(ElaThemeType::WindowBase).name();
+    const QString popupBase = color(ElaThemeType::PopupBase).name();
+    const QString basicBase = color(ElaThemeType::BasicBase).name();
+    const QString basicBorder = color(ElaThemeType::BasicBorder).name();
+    const QString basicText = color(ElaThemeType::BasicText).name();
+    const QString basicDetailsText = color(ElaThemeType::BasicDetailsText).name();
+    const QString primaryNormal = color(ElaThemeType::PrimaryNormal).name();
+    const QString primaryHover = color(ElaThemeType::PrimaryHover).name();
+
+    const QString tabUnselectedBg = isDark ? "#232328" : "#EBECEF";
+    const QString tabHoverBg = isDark ? "#2D2D34" : "#F4F5F7";
+    const QString tabSelectedBg = isDark ? "#2A2A30" : "#FFFFFF";
+    const QString tableAltRowBg = isDark ? "rgba(255, 255, 255, 0.03)" : "rgba(0, 0, 0, 0.02)";
+    const QString headerBg = isDark ? "#202025" : "#F0F1F5";
+    const QString scrollTrack = isDark ? "#1A1A1E" : "#F0F0F2";
+    const QString scrollThumb = isDark ? "#404048" : "#C4C6CC";
+
+    QString qss = QString(R"(
+        /* Global TabWidget & TabBar */
+        QTabWidget {
+            background: transparent;
+        }
+        QTabWidget::pane {
+            border: 1px solid %1;
+            background: transparent;
+            border-radius: 8px;
+            top: -1px;
+        }
+        QTabBar {
+            background: transparent;
+            qproperty-drawBase: 0;
+        }
+        QTabBar::tab {
+            background: %2;
+            color: %3;
+            border: 1px solid %1;
+            border-bottom: none;
+            border-top-left-radius: 6px;
+            border-top-right-radius: 6px;
+            padding: 8px 18px;
+            margin-right: 4px;
+            font-size: 13px;
+            font-weight: 500;
+        }
+        QTabBar::tab:hover {
+            background: %4;
+            color: %5;
+        }
+        QTabBar::tab:selected {
+            background: %6;
+            color: %7;
+            border-bottom: 2px solid %7;
+            font-weight: bold;
+        }
+        QTabBar::tab:!selected {
+            margin-top: 2px;
+        }
+
+        /* Global TableWidget & TableView */
+        QTableWidget, QTableView {
+            background-color: transparent;
+            alternate-background-color: %8;
+            color: %5;
+            gridline-color: %1;
+            border: 1px solid %1;
+            border-radius: 6px;
+            selection-background-color: %7;
+            selection-color: #ffffff;
+            outline: none;
+        }
+        QTableWidget::item, QTableView::item {
+            padding: 6px 10px;
+            border: none;
+            color: %5;
+        }
+        QTableWidget::item:selected, QTableView::item:selected {
+            background-color: %7;
+            color: #ffffff;
+        }
+        QHeaderView {
+            background: transparent;
+        }
+        QHeaderView::section {
+            background-color: %9;
+            color: %5;
+            padding: 6px 10px;
+            border: none;
+            border-right: 1px solid %1;
+            border-bottom: 1px solid %1;
+            font-weight: bold;
+            font-size: 12px;
+        }
+        QTableCornerButton::section {
+            background-color: %9;
+            border: none;
+            border-right: 1px solid %1;
+            border-bottom: 1px solid %1;
+        }
+
+        /* Modern Flat ScrollBar */
+        QScrollBar:vertical {
+            background: %10;
+            width: 8px;
+            margin: 0px;
+            border-radius: 4px;
+        }
+        QScrollBar::handle:vertical {
+            background: %11;
+            min-height: 24px;
+            border-radius: 4px;
+        }
+        QScrollBar::handle:vertical:hover {
+            background: %7;
+        }
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+            height: 0px;
+        }
+        QScrollBar:horizontal {
+            background: %10;
+            height: 8px;
+            margin: 0px;
+            border-radius: 4px;
+        }
+        QScrollBar::handle:horizontal {
+            background: %11;
+            min-width: 24px;
+            border-radius: 4px;
+        }
+        QScrollBar::handle:horizontal:hover {
+            background: %7;
+        }
+        QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+            width: 0px;
+        }
+    )")
+    .arg(basicBorder)           // %1
+    .arg(tabUnselectedBg)       // %2
+    .arg(basicDetailsText)      // %3
+    .arg(tabHoverBg)            // %4
+    .arg(basicText)             // %5
+    .arg(tabSelectedBg)         // %6
+    .arg(primaryNormal)         // %7
+    .arg(tableAltRowBg)         // %8
+    .arg(headerBg)              // %9
+    .arg(scrollTrack)           // %10
+    .arg(scrollThumb);          // %11
+
+    qApp->setStyleSheet(qss);
+}
+
 void applyPalette()
 {
     auto palette = qApp->palette();
@@ -35,13 +195,17 @@ void applyPalette()
     for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText})
         palette.setColor(QPalette::Disabled, role, color(ElaThemeType::BasicTextDisable));
     qApp->setPalette(palette);
+
+    applyGlobalStyleSheet();
 }
 }
+
 void ui::initializeTheme(const QObject* lifetime)
 {
     applyPalette();
     QObject::connect(eTheme, &ElaTheme::themeModeChanged, lifetime, applyPalette);
 }
+
 QLabel* ui::label(const QString& text, const int size, const Tone tone, QWidget* parent)
 {
     auto* result = new QLabel(text, parent);
@@ -53,7 +217,9 @@ QLabel* ui::label(const QString& text, const int size, const Tone tone, QWidget*
     QObject::connect(eTheme, &ElaTheme::themeModeChanged, result, [result] { refreshLabel(result); });
     return result;
 }
+
 void ui::setTone(QLabel* label, Tone tone) { label->setProperty("tone", static_cast<int>(tone)); refreshLabel(label); }
+
 void ui::styleCard(QFrame* card)
 {
     card->setObjectName("settingsCard");
@@ -64,6 +230,21 @@ void ui::styleCard(QFrame* card)
     refresh();
     QObject::connect(eTheme, &ElaTheme::themeModeChanged, card, refresh);
 }
+
+void ui::styleTabWidget(QTabWidget* tabWidget)
+{
+    tabWidget->setDocumentMode(false);
+    tabWidget->tabBar()->setCursor(Qt::PointingHandCursor);
+}
+
+void ui::styleTableWidget(QTableWidget* tableWidget)
+{
+    tableWidget->setFrameShape(QFrame::NoFrame);
+    tableWidget->setAlternatingRowColors(true);
+    tableWidget->setShowGrid(true);
+    tableWidget->verticalHeader()->setVisible(false);
+}
+
 void ui::primaryButton(ElaPushButton* button)
 {
     auto refresh = [button] {

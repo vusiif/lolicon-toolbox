@@ -1,0 +1,1671 @@
+{
+  "schema_version": 1,
+  "metadata": {
+    "id": "unicode_fancy",
+    "version": "1.0.0",
+    "name": {
+      "en": "Fancy Unicode Letters",
+      "zh_CN": "花体英文与数字",
+      "zh_TW": "花體英文與數字"
+    },
+    "description": {
+      "en": "Transforms ASCII letters and digits into Mathematical Script, Fraktur, Bold, and Double-Struck Unicode characters.",
+      "zh_CN": "将英文字符与数字转换为手写体、哥特体、粗体、双线空心体等 Unicode 数学花体字符。",
+      "zh_TW": "將英文字符與數字轉換為手寫體、哥德體、粗體、雙線空心體等 Unicode 數學花體字符。"
+    },
+    "license": "CC0-1.0",
+    "sources": [
+      {
+        "label": "Unicode Mathematical Alphanumeric Symbols",
+        "url": "",
+        "license": "Unicode",
+        "notes": "Builtin style pack"
+      }
+    ]
+  },
+  "rule_groups": [
+    "core",
+    "extended",
+    "expressive"
+  ],
+  "presets": {
+    "light": {
+      "rule_groups": [
+        "core"
+      ],
+      "replacement_rate_bp": 6500,
+      "decorator_rate_bp": 0,
+      "decorator_ids": []
+    },
+    "medium": {
+      "rule_groups": [
+        "core",
+        "extended"
+      ],
+      "replacement_rate_bp": 10000,
+      "decorator_rate_bp": 0,
+      "decorator_ids": []
+    },
+    "heavy": {
+      "rule_groups": [
+        "core",
+        "extended",
+        "expressive"
+      ],
+      "replacement_rate_bp": 10000,
+      "decorator_rate_bp": 10000,
+      "decorator_ids": [
+        "wings",
+        "sparkle"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "id": "uc_0",
+      "kind": "character",
+      "group": "core",
+      "source": "A",
+      "candidates": [
+        {
+          "text": "𝒜",
+          "weight": 35
+        },
+        {
+          "text": "𝐀",
+          "weight": 30
+        },
+        {
+          "text": "𝔄",
+          "weight": 20
+        },
+        {
+          "text": "𝔸",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_1",
+      "kind": "character",
+      "group": "core",
+      "source": "a",
+      "candidates": [
+        {
+          "text": "𝒶",
+          "weight": 35
+        },
+        {
+          "text": "𝐚",
+          "weight": 30
+        },
+        {
+          "text": "𝔞",
+          "weight": 20
+        },
+        {
+          "text": "𝕒",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_2",
+      "kind": "character",
+      "group": "core",
+      "source": "B",
+      "candidates": [
+        {
+          "text": "ℬ",
+          "weight": 35
+        },
+        {
+          "text": "𝐁",
+          "weight": 30
+        },
+        {
+          "text": "𝔅",
+          "weight": 20
+        },
+        {
+          "text": "𝔹",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_3",
+      "kind": "character",
+      "group": "core",
+      "source": "b",
+      "candidates": [
+        {
+          "text": "𝒷",
+          "weight": 35
+        },
+        {
+          "text": "𝐛",
+          "weight": 30
+        },
+        {
+          "text": "𝔟",
+          "weight": 20
+        },
+        {
+          "text": "𝕓",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_4",
+      "kind": "character",
+      "group": "core",
+      "source": "C",
+      "candidates": [
+        {
+          "text": "𝒞",
+          "weight": 35
+        },
+        {
+          "text": "𝐂",
+          "weight": 30
+        },
+        {
+          "text": "ℭ",
+          "weight": 20
+        },
+        {
+          "text": "ℂ",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_5",
+      "kind": "character",
+      "group": "core",
+      "source": "c",
+      "candidates": [
+        {
+          "text": "𝒸",
+          "weight": 35
+        },
+        {
+          "text": "𝐜",
+          "weight": 30
+        },
+        {
+          "text": "𝔠",
+          "weight": 20
+        },
+        {
+          "text": "𝕔",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_6",
+      "kind": "character",
+      "group": "core",
+      "source": "D",
+      "candidates": [
+        {
+          "text": "𝒟",
+          "weight": 35
+        },
+        {
+          "text": "𝐃",
+          "weight": 30
+        },
+        {
+          "text": "𝔇",
+          "weight": 20
+        },
+        {
+          "text": "𝔻",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_7",
+      "kind": "character",
+      "group": "core",
+      "source": "d",
+      "candidates": [
+        {
+          "text": "𝒹",
+          "weight": 35
+        },
+        {
+          "text": "𝐝",
+          "weight": 30
+        },
+        {
+          "text": "𝔡",
+          "weight": 20
+        },
+        {
+          "text": "𝕕",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_8",
+      "kind": "character",
+      "group": "core",
+      "source": "E",
+      "candidates": [
+        {
+          "text": "ℰ",
+          "weight": 35
+        },
+        {
+          "text": "𝐄",
+          "weight": 30
+        },
+        {
+          "text": "𝔈",
+          "weight": 20
+        },
+        {
+          "text": "𝔼",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_9",
+      "kind": "character",
+      "group": "core",
+      "source": "e",
+      "candidates": [
+        {
+          "text": "ℯ",
+          "weight": 35
+        },
+        {
+          "text": "𝐞",
+          "weight": 30
+        },
+        {
+          "text": "𝔢",
+          "weight": 20
+        },
+        {
+          "text": "𝕖",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_10",
+      "kind": "character",
+      "group": "core",
+      "source": "F",
+      "candidates": [
+        {
+          "text": "ℱ",
+          "weight": 35
+        },
+        {
+          "text": "𝐅",
+          "weight": 30
+        },
+        {
+          "text": "𝔉",
+          "weight": 20
+        },
+        {
+          "text": "𝔽",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_11",
+      "kind": "character",
+      "group": "core",
+      "source": "f",
+      "candidates": [
+        {
+          "text": "𝒻",
+          "weight": 35
+        },
+        {
+          "text": "𝐟",
+          "weight": 30
+        },
+        {
+          "text": "𝔣",
+          "weight": 20
+        },
+        {
+          "text": "𝕗",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_12",
+      "kind": "character",
+      "group": "core",
+      "source": "G",
+      "candidates": [
+        {
+          "text": "𝒢",
+          "weight": 35
+        },
+        {
+          "text": "𝐆",
+          "weight": 30
+        },
+        {
+          "text": "𝔊",
+          "weight": 20
+        },
+        {
+          "text": "𝔾",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_13",
+      "kind": "character",
+      "group": "core",
+      "source": "g",
+      "candidates": [
+        {
+          "text": "ℊ",
+          "weight": 35
+        },
+        {
+          "text": "𝐠",
+          "weight": 30
+        },
+        {
+          "text": "𝔤",
+          "weight": 20
+        },
+        {
+          "text": "𝕘",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_14",
+      "kind": "character",
+      "group": "core",
+      "source": "H",
+      "candidates": [
+        {
+          "text": "ℋ",
+          "weight": 35
+        },
+        {
+          "text": "𝐇",
+          "weight": 30
+        },
+        {
+          "text": "ℌ",
+          "weight": 20
+        },
+        {
+          "text": "ℍ",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_15",
+      "kind": "character",
+      "group": "core",
+      "source": "h",
+      "candidates": [
+        {
+          "text": "𝒽",
+          "weight": 35
+        },
+        {
+          "text": "𝐡",
+          "weight": 30
+        },
+        {
+          "text": "𝔥",
+          "weight": 20
+        },
+        {
+          "text": "𝕙",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_16",
+      "kind": "character",
+      "group": "core",
+      "source": "I",
+      "candidates": [
+        {
+          "text": "ℐ",
+          "weight": 35
+        },
+        {
+          "text": "𝐈",
+          "weight": 30
+        },
+        {
+          "text": "ℑ",
+          "weight": 20
+        },
+        {
+          "text": "𝕀",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_17",
+      "kind": "character",
+      "group": "core",
+      "source": "i",
+      "candidates": [
+        {
+          "text": "𝒾",
+          "weight": 35
+        },
+        {
+          "text": "𝐢",
+          "weight": 30
+        },
+        {
+          "text": "𝔦",
+          "weight": 20
+        },
+        {
+          "text": "𝕚",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_18",
+      "kind": "character",
+      "group": "core",
+      "source": "J",
+      "candidates": [
+        {
+          "text": "𝒥",
+          "weight": 35
+        },
+        {
+          "text": "𝐉",
+          "weight": 30
+        },
+        {
+          "text": "𝔍",
+          "weight": 20
+        },
+        {
+          "text": "𝕁",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_19",
+      "kind": "character",
+      "group": "core",
+      "source": "j",
+      "candidates": [
+        {
+          "text": "𝒿",
+          "weight": 35
+        },
+        {
+          "text": "𝐣",
+          "weight": 30
+        },
+        {
+          "text": "𝔧",
+          "weight": 20
+        },
+        {
+          "text": "𝕛",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_20",
+      "kind": "character",
+      "group": "core",
+      "source": "K",
+      "candidates": [
+        {
+          "text": "𝒦",
+          "weight": 35
+        },
+        {
+          "text": "𝐊",
+          "weight": 30
+        },
+        {
+          "text": "𝔎",
+          "weight": 20
+        },
+        {
+          "text": "𝕂",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_21",
+      "kind": "character",
+      "group": "core",
+      "source": "k",
+      "candidates": [
+        {
+          "text": "𝓀",
+          "weight": 35
+        },
+        {
+          "text": "𝐤",
+          "weight": 30
+        },
+        {
+          "text": "𝔨",
+          "weight": 20
+        },
+        {
+          "text": "𝕜",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_22",
+      "kind": "character",
+      "group": "core",
+      "source": "L",
+      "candidates": [
+        {
+          "text": "ℒ",
+          "weight": 35
+        },
+        {
+          "text": "𝐋",
+          "weight": 30
+        },
+        {
+          "text": "𝔏",
+          "weight": 20
+        },
+        {
+          "text": "𝕃",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_23",
+      "kind": "character",
+      "group": "core",
+      "source": "l",
+      "candidates": [
+        {
+          "text": "𝓁",
+          "weight": 35
+        },
+        {
+          "text": "𝐥",
+          "weight": 30
+        },
+        {
+          "text": "𝔩",
+          "weight": 20
+        },
+        {
+          "text": "𝕝",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_24",
+      "kind": "character",
+      "group": "core",
+      "source": "M",
+      "candidates": [
+        {
+          "text": "ℳ",
+          "weight": 35
+        },
+        {
+          "text": "𝐌",
+          "weight": 30
+        },
+        {
+          "text": "𝔐",
+          "weight": 20
+        },
+        {
+          "text": "𝕄",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_25",
+      "kind": "character",
+      "group": "core",
+      "source": "m",
+      "candidates": [
+        {
+          "text": "𝓂",
+          "weight": 35
+        },
+        {
+          "text": "𝐦",
+          "weight": 30
+        },
+        {
+          "text": "𝔪",
+          "weight": 20
+        },
+        {
+          "text": "𝕞",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_26",
+      "kind": "character",
+      "group": "core",
+      "source": "N",
+      "candidates": [
+        {
+          "text": "𝒩",
+          "weight": 35
+        },
+        {
+          "text": "𝐍",
+          "weight": 30
+        },
+        {
+          "text": "𝔑",
+          "weight": 20
+        },
+        {
+          "text": "ℕ",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_27",
+      "kind": "character",
+      "group": "core",
+      "source": "n",
+      "candidates": [
+        {
+          "text": "𝓃",
+          "weight": 35
+        },
+        {
+          "text": "𝐧",
+          "weight": 30
+        },
+        {
+          "text": "𝔫",
+          "weight": 20
+        },
+        {
+          "text": "𝕟",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_28",
+      "kind": "character",
+      "group": "core",
+      "source": "O",
+      "candidates": [
+        {
+          "text": "𝒪",
+          "weight": 35
+        },
+        {
+          "text": "𝐎",
+          "weight": 30
+        },
+        {
+          "text": "𝔒",
+          "weight": 20
+        },
+        {
+          "text": "𝕆",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_29",
+      "kind": "character",
+      "group": "core",
+      "source": "o",
+      "candidates": [
+        {
+          "text": "ℴ",
+          "weight": 35
+        },
+        {
+          "text": "𝐨",
+          "weight": 30
+        },
+        {
+          "text": "𝔬",
+          "weight": 20
+        },
+        {
+          "text": "𝕠",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_30",
+      "kind": "character",
+      "group": "core",
+      "source": "P",
+      "candidates": [
+        {
+          "text": "𝒫",
+          "weight": 35
+        },
+        {
+          "text": "𝐏",
+          "weight": 30
+        },
+        {
+          "text": "𝔓",
+          "weight": 20
+        },
+        {
+          "text": "ℙ",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_31",
+      "kind": "character",
+      "group": "core",
+      "source": "p",
+      "candidates": [
+        {
+          "text": "𝓅",
+          "weight": 35
+        },
+        {
+          "text": "𝐩",
+          "weight": 30
+        },
+        {
+          "text": "𝔭",
+          "weight": 20
+        },
+        {
+          "text": "𝕡",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_32",
+      "kind": "character",
+      "group": "core",
+      "source": "Q",
+      "candidates": [
+        {
+          "text": "𝒬",
+          "weight": 35
+        },
+        {
+          "text": "𝐐",
+          "weight": 30
+        },
+        {
+          "text": "𝔔",
+          "weight": 20
+        },
+        {
+          "text": "ℚ",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_33",
+      "kind": "character",
+      "group": "core",
+      "source": "q",
+      "candidates": [
+        {
+          "text": "𝓆",
+          "weight": 35
+        },
+        {
+          "text": "𝐪",
+          "weight": 30
+        },
+        {
+          "text": "𝔮",
+          "weight": 20
+        },
+        {
+          "text": "𝕢",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_34",
+      "kind": "character",
+      "group": "core",
+      "source": "R",
+      "candidates": [
+        {
+          "text": "ℛ",
+          "weight": 35
+        },
+        {
+          "text": "𝐑",
+          "weight": 30
+        },
+        {
+          "text": "ℜ",
+          "weight": 20
+        },
+        {
+          "text": "ℝ",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_35",
+      "kind": "character",
+      "group": "core",
+      "source": "r",
+      "candidates": [
+        {
+          "text": "𝓇",
+          "weight": 35
+        },
+        {
+          "text": "𝐫",
+          "weight": 30
+        },
+        {
+          "text": "𝔯",
+          "weight": 20
+        },
+        {
+          "text": "𝕣",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_36",
+      "kind": "character",
+      "group": "core",
+      "source": "S",
+      "candidates": [
+        {
+          "text": "𝒮",
+          "weight": 35
+        },
+        {
+          "text": "𝐒",
+          "weight": 30
+        },
+        {
+          "text": "𝔖",
+          "weight": 20
+        },
+        {
+          "text": "𝕊",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_37",
+      "kind": "character",
+      "group": "core",
+      "source": "s",
+      "candidates": [
+        {
+          "text": "𝓈",
+          "weight": 35
+        },
+        {
+          "text": "𝐬",
+          "weight": 30
+        },
+        {
+          "text": "𝔰",
+          "weight": 20
+        },
+        {
+          "text": "𝕤",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_38",
+      "kind": "character",
+      "group": "core",
+      "source": "T",
+      "candidates": [
+        {
+          "text": "𝒯",
+          "weight": 35
+        },
+        {
+          "text": "𝐓",
+          "weight": 30
+        },
+        {
+          "text": "𝔗",
+          "weight": 20
+        },
+        {
+          "text": "𝕋",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_39",
+      "kind": "character",
+      "group": "core",
+      "source": "t",
+      "candidates": [
+        {
+          "text": "𝓉",
+          "weight": 35
+        },
+        {
+          "text": "𝐭",
+          "weight": 30
+        },
+        {
+          "text": "𝔱",
+          "weight": 20
+        },
+        {
+          "text": "𝕥",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_40",
+      "kind": "character",
+      "group": "core",
+      "source": "U",
+      "candidates": [
+        {
+          "text": "𝒰",
+          "weight": 35
+        },
+        {
+          "text": "𝐔",
+          "weight": 30
+        },
+        {
+          "text": "𝔘",
+          "weight": 20
+        },
+        {
+          "text": "𝕌",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_41",
+      "kind": "character",
+      "group": "core",
+      "source": "u",
+      "candidates": [
+        {
+          "text": "𝓊",
+          "weight": 35
+        },
+        {
+          "text": "𝐮",
+          "weight": 30
+        },
+        {
+          "text": "𝔲",
+          "weight": 20
+        },
+        {
+          "text": "𝕦",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_42",
+      "kind": "character",
+      "group": "core",
+      "source": "V",
+      "candidates": [
+        {
+          "text": "𝒱",
+          "weight": 35
+        },
+        {
+          "text": "𝐕",
+          "weight": 30
+        },
+        {
+          "text": "𝔙",
+          "weight": 20
+        },
+        {
+          "text": "𝕍",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_43",
+      "kind": "character",
+      "group": "core",
+      "source": "v",
+      "candidates": [
+        {
+          "text": "𝓋",
+          "weight": 35
+        },
+        {
+          "text": "𝐯",
+          "weight": 30
+        },
+        {
+          "text": "𝔳",
+          "weight": 20
+        },
+        {
+          "text": "𝕧",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_44",
+      "kind": "character",
+      "group": "core",
+      "source": "W",
+      "candidates": [
+        {
+          "text": "𝒲",
+          "weight": 35
+        },
+        {
+          "text": "𝐖",
+          "weight": 30
+        },
+        {
+          "text": "𝔚",
+          "weight": 20
+        },
+        {
+          "text": "𝕎",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_45",
+      "kind": "character",
+      "group": "core",
+      "source": "w",
+      "candidates": [
+        {
+          "text": "𝓌",
+          "weight": 35
+        },
+        {
+          "text": "𝐰",
+          "weight": 30
+        },
+        {
+          "text": "𝔴",
+          "weight": 20
+        },
+        {
+          "text": "𝕨",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_46",
+      "kind": "character",
+      "group": "core",
+      "source": "X",
+      "candidates": [
+        {
+          "text": "𝒳",
+          "weight": 35
+        },
+        {
+          "text": "𝐗",
+          "weight": 30
+        },
+        {
+          "text": "𝔛",
+          "weight": 20
+        },
+        {
+          "text": "𝕏",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_47",
+      "kind": "character",
+      "group": "core",
+      "source": "x",
+      "candidates": [
+        {
+          "text": "𝓍",
+          "weight": 35
+        },
+        {
+          "text": "𝐱",
+          "weight": 30
+        },
+        {
+          "text": "𝔵",
+          "weight": 20
+        },
+        {
+          "text": "𝕩",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_48",
+      "kind": "character",
+      "group": "core",
+      "source": "Y",
+      "candidates": [
+        {
+          "text": "𝒴",
+          "weight": 35
+        },
+        {
+          "text": "𝐘",
+          "weight": 30
+        },
+        {
+          "text": "𝔜",
+          "weight": 20
+        },
+        {
+          "text": "𝕐",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_49",
+      "kind": "character",
+      "group": "core",
+      "source": "y",
+      "candidates": [
+        {
+          "text": "𝓎",
+          "weight": 35
+        },
+        {
+          "text": "𝐲",
+          "weight": 30
+        },
+        {
+          "text": "𝔶",
+          "weight": 20
+        },
+        {
+          "text": "𝕪",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_50",
+      "kind": "character",
+      "group": "core",
+      "source": "Z",
+      "candidates": [
+        {
+          "text": "𝒵",
+          "weight": 35
+        },
+        {
+          "text": "𝐙",
+          "weight": 30
+        },
+        {
+          "text": "ℨ",
+          "weight": 20
+        },
+        {
+          "text": "ℤ",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_51",
+      "kind": "character",
+      "group": "core",
+      "source": "z",
+      "candidates": [
+        {
+          "text": "𝓏",
+          "weight": 35
+        },
+        {
+          "text": "𝐳",
+          "weight": 30
+        },
+        {
+          "text": "𝔷",
+          "weight": 20
+        },
+        {
+          "text": "𝕫",
+          "weight": 15
+        }
+      ]
+    },
+    {
+      "id": "uc_52",
+      "kind": "character",
+      "group": "extended",
+      "source": "0",
+      "candidates": [
+        {
+          "text": "𝟎",
+          "weight": 35
+        },
+        {
+          "text": "𝟘",
+          "weight": 30
+        },
+        {
+          "text": "⓪",
+          "weight": 25
+        },
+        {
+          "text": "𝟬",
+          "weight": 10
+        }
+      ]
+    },
+    {
+      "id": "uc_53",
+      "kind": "character",
+      "group": "extended",
+      "source": "1",
+      "candidates": [
+        {
+          "text": "𝟏",
+          "weight": 35
+        },
+        {
+          "text": "𝟙",
+          "weight": 30
+        },
+        {
+          "text": "①",
+          "weight": 25
+        },
+        {
+          "text": "𝟭",
+          "weight": 10
+        }
+      ]
+    },
+    {
+      "id": "uc_54",
+      "kind": "character",
+      "group": "extended",
+      "source": "2",
+      "candidates": [
+        {
+          "text": "𝟐",
+          "weight": 35
+        },
+        {
+          "text": "𝟚",
+          "weight": 30
+        },
+        {
+          "text": "②",
+          "weight": 25
+        },
+        {
+          "text": "𝟮",
+          "weight": 10
+        }
+      ]
+    },
+    {
+      "id": "uc_55",
+      "kind": "character",
+      "group": "extended",
+      "source": "3",
+      "candidates": [
+        {
+          "text": "𝟑",
+          "weight": 35
+        },
+        {
+          "text": "𝟛",
+          "weight": 30
+        },
+        {
+          "text": "③",
+          "weight": 25
+        },
+        {
+          "text": "𝟯",
+          "weight": 10
+        }
+      ]
+    },
+    {
+      "id": "uc_56",
+      "kind": "character",
+      "group": "extended",
+      "source": "4",
+      "candidates": [
+        {
+          "text": "𝟒",
+          "weight": 35
+        },
+        {
+          "text": "𝟜",
+          "weight": 30
+        },
+        {
+          "text": "④",
+          "weight": 25
+        },
+        {
+          "text": "𝟰",
+          "weight": 10
+        }
+      ]
+    },
+    {
+      "id": "uc_57",
+      "kind": "character",
+      "group": "extended",
+      "source": "5",
+      "candidates": [
+        {
+          "text": "𝟓",
+          "weight": 35
+        },
+        {
+          "text": "𝟝",
+          "weight": 30
+        },
+        {
+          "text": "⑤",
+          "weight": 25
+        },
+        {
+          "text": "𝟱",
+          "weight": 10
+        }
+      ]
+    },
+    {
+      "id": "uc_58",
+      "kind": "character",
+      "group": "extended",
+      "source": "6",
+      "candidates": [
+        {
+          "text": "𝟔",
+          "weight": 35
+        },
+        {
+          "text": "𝟞",
+          "weight": 30
+        },
+        {
+          "text": "⑥",
+          "weight": 25
+        },
+        {
+          "text": "𝟲",
+          "weight": 10
+        }
+      ]
+    },
+    {
+      "id": "uc_59",
+      "kind": "character",
+      "group": "extended",
+      "source": "7",
+      "candidates": [
+        {
+          "text": "𝟕",
+          "weight": 35
+        },
+        {
+          "text": "𝟟",
+          "weight": 30
+        },
+        {
+          "text": "⑦",
+          "weight": 25
+        },
+        {
+          "text": "𝟳",
+          "weight": 10
+        }
+      ]
+    },
+    {
+      "id": "uc_60",
+      "kind": "character",
+      "group": "extended",
+      "source": "8",
+      "candidates": [
+        {
+          "text": "𝟖",
+          "weight": 35
+        },
+        {
+          "text": "𝟠",
+          "weight": 30
+        },
+        {
+          "text": "⑧",
+          "weight": 25
+        },
+        {
+          "text": "𝟴",
+          "weight": 10
+        }
+      ]
+    },
+    {
+      "id": "uc_61",
+      "kind": "character",
+      "group": "extended",
+      "source": "9",
+      "candidates": [
+        {
+          "text": "𝟗",
+          "weight": 35
+        },
+        {
+          "text": "𝟡",
+          "weight": 30
+        },
+        {
+          "text": "⑨",
+          "weight": 25
+        },
+        {
+          "text": "𝟵",
+          "weight": 10
+        }
+      ]
+    },
+    {
+      "id": "uc_62",
+      "kind": "character",
+      "group": "expressive",
+      "source": "!",
+      "candidates": [
+        {
+          "text": "❗",
+          "weight": 50
+        },
+        {
+          "text": "❣",
+          "weight": 50
+        },
+        {
+          "text": "‼",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "uc_63",
+      "kind": "character",
+      "group": "expressive",
+      "source": "?",
+      "candidates": [
+        {
+          "text": "❓",
+          "weight": 50
+        },
+        {
+          "text": "❔",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "uc_64",
+      "kind": "character",
+      "group": "expressive",
+      "source": "&",
+      "candidates": [
+        {
+          "text": "＆",
+          "weight": 50
+        },
+        {
+          "text": "⅋",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "uc_65",
+      "kind": "character",
+      "group": "expressive",
+      "source": "+",
+      "candidates": [
+        {
+          "text": "＋",
+          "weight": 50
+        },
+        {
+          "text": "✚",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "uc_66",
+      "kind": "character",
+      "group": "expressive",
+      "source": "-",
+      "candidates": [
+        {
+          "text": "－",
+          "weight": 50
+        },
+        {
+          "text": "〰",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "uc_67",
+      "kind": "character",
+      "group": "expressive",
+      "source": "*",
+      "candidates": [
+        {
+          "text": "✦",
+          "weight": 50
+        },
+        {
+          "text": "★",
+          "weight": 50
+        },
+        {
+          "text": "✿",
+          "weight": 50
+        }
+      ]
+    }
+  ],
+  "decorators": [
+    {
+      "id": "wings",
+      "prefix": "꧁ ",
+      "suffix": " ꧂",
+      "weight": 50
+    },
+    {
+      "id": "sparkle",
+      "prefix": "✦ ",
+      "suffix": " ✦",
+      "weight": 50
+    }
+  ]
+}

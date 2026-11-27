@@ -37,7 +37,6 @@ VoiceDesignerPage::VoiceDesignerPage(QWidget* parent, AppSettings* settings)
     };
     connect(eTheme, &ElaTheme::themeModeChanged, this, backdrop); backdrop();
     auto* layout = new QVBoxLayout(content); layout->setContentsMargins(32, 28, 32, 28); layout->setSpacing(12);
-    layout->setSizeConstraint(QLayout::SetMinAndMaxSize);
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content); m_hint->setWordWrap(true);
     m_connection = ui::label({}, 10, ui::Tone::Secondary, content); m_connection->setWordWrap(true);

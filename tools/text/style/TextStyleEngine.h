@@ -29,6 +29,9 @@ struct Control {
     // Clock injection supports deterministic timeout and late-completion tests.
     std::function<qint64()> elapsed;
     qint64 budgetMs = 5000;
+    QStringList allowedGroups;
+    int overrideDecorateRate = -1;
+    QStringList protectedWords;
 };
 class Random {
 public:
@@ -47,6 +50,7 @@ class Loader {
 public:
     static Loaded parse(const QByteArray& bytes, const QString& resource);
     static Loaded builtin();
+    static QList<Loaded> builtins();
 };
 class Engine {
 public:

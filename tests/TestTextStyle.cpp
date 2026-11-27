@@ -36,6 +36,7 @@ private slots:
     void limitsAndControl();
     void resourceAndPerformance();
     void restoration();
+    void customOptionsAndBuiltins();
 };
 void TestTextStyle::randomVectors() {
     constexpr uint64_t expected[][3]{{0xe220a8397b1dcdafULL,0x6e789e6aa1b965f4ULL,0x06c45d188009454fULL},
@@ -198,6 +199,39 @@ void TestTextStyle::restoration() {
     QVERIFY(Restore::run("莪愛沵",builtin.style).candidates.contains("我爱你"));
     const auto ambiguous=Restore::run("妑",builtin.style); QVERIFY(ambiguous.ambiguous>0); QCOMPARE(ambiguous.candidates.first(),QString("妑"));
     QElapsedTimer elapsed; elapsed.start(); QVERIFY(Restore::run(QString(128*1024,'X'),style).success()); QVERIFY(elapsed.elapsed()<5000);
+}
+void TestTextStyle::customOptionsAndBuiltins() {
+    const auto list = Loader::builtins();
+    QVERIFY(list.size() >= 3);
+    QStringList ids;
+    for (const auto& item : list) {
+        QVERIFY(item.style);
+        ids.append(item.style->id);
+    }
+    QVERIFY(ids.contains("mars_classic"));
+    QVERIFY(ids.contains("unicode_fancy"));
+    QVERIFY(ids.contains("kaomoji_frame"));
+
+    const auto mars = list[ids.indexOf("mars_classic")].style;
+    // Protected words should stay intact
+    const auto prot = Engine::transform("我喜欢你Hello", mars, "heavy", 42, Control{.overrideDecorateRate = 0, .protectedWords = {"喜欢"}});
+    QVERIFY(prot.success());
+    QVERIFY(prot.output.contains("喜欢"));
+    QVERIFY(!prot.output.contains("☆"));
+
+    // Group filter test: only core (exclude extended/expressive/dictionary)
+    const auto grp = Engine::transform("我喜欢你", mars, "heavy", 42, Control{.allowedGroups = {"__none__"}, .overrideDecorateRate = 0});
+    QVERIFY(grp.success());
+    QCOMPARE(grp.output, QString("我喜欢你"));
+    const auto grpCore = Engine::transform("我喜欢你", mars, "heavy", 42, Control{.allowedGroups = {"core"}, .overrideDecorateRate = 0});
+    QVERIFY(grpCore.success());
+    QVERIFY(!grpCore.output.contains("☆"));
+
+    // Unicode fancy test
+    const auto fancy = list[ids.indexOf("unicode_fancy")].style;
+    const auto fancyRes = Engine::transform("Hello123", fancy, "medium", 7);
+    QVERIFY(fancyRes.success());
+    QVERIFY(fancyRes.output != QString("Hello123"));
 }
 }  // namespace
 QTEST_GUILESS_MAIN(TestTextStyle)

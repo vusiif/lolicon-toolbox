@@ -1,0 +1,351 @@
+#include "CircuitCalculator.h"
+
+#include <cmath>
+#include <QRegularExpression>
+#include <QStringList>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+namespace circuit {
+
+static double getMultiplier(QChar ch) {
+    switch (ch.unicode()) {
+    case 'T': case 't': return 1e12;
+    case 'G': case 'g': return 1e9;
+    case 'M': return 1e6;       // Capital M for Mega
+    case 'k': case 'K': return 1e3;
+    case 'm': return 1e-3;      // Small m for milli
+    case 'u': case 'U': case 0x03BC: case 0x00B5: return 1e-6; // u or μ
+    case 'n': case 'N': return 1e-9;
+    case 'p': case 'P': return 1e-12;
+    case 'f': case 'F': return 1e-15;
+    case 'R': case 'r': return 1.0;
+    default: return 1.0;
+    }
+}
+
+std::optional<double> CircuitCalculator::parseEngineeringValue(const QString& rawInput) {
+    QString s = rawInput.trimmed();
+    if (s.isEmpty()) {
+        return std::nullopt;
+    }
+
+    // Strip trailing unit symbols: Ohm, Ω, F, H, Hz, V, A, W
+    s.remove(QRegularExpression(R"((Ohm|ohms?|[ΩFHVWA]|Hz)\s*$)", QRegularExpression::CaseInsensitiveOption));
+    s = s.trimmed();
+    if (s.isEmpty()) {
+        return std::nullopt;
+    }
+
+    // Check for inline European schematic notation: e.g. "4k7", "2R2", "1u5", "0R47", "100R"
+    static const QRegularExpression inlineRegex(R"(^(\d+)([RKMGTmunpfμ])(\d+)?$)", QRegularExpression::CaseInsensitiveOption);
+    auto match = inlineRegex.match(s);
+    if (match.hasMatch()) {
+        QString intPart = match.captured(1);
+        QChar unitChar = match.captured(2)[0];
+        QString fracPart = match.captured(3);
+
+        double base = intPart.toDouble();
+        if (!fracPart.isEmpty()) {
+            base += fracPart.toDouble() / std::pow(10.0, fracPart.length());
+        }
+        return base * getMultiplier(unitChar);
+    }
+
+    // Check standard scientific or decimal with trailing prefix: e.g. "4.7k", "100u", "10M", "0.05"
+    static const QRegularExpression prefixRegex(R"(^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([RKMGTmunpfμ])?$)");
+    auto matchPrefix = prefixRegex.match(s);
+    if (matchPrefix.hasMatch()) {
+        bool ok = false;
+        double val = matchPrefix.captured(1).toDouble(&ok);
+        if (!ok) {
+            return std::nullopt;
+        }
+        QString unitCharStr = matchPrefix.captured(2);
+        if (!unitCharStr.isEmpty()) {
+            val *= getMultiplier(unitCharStr[0]);
+        }
+        return val;
+    }
+
+    // Fallback: standard toDouble
+    bool ok = false;
+    double val = s.toDouble(&ok);
+    if (ok) {
+        return val;
+    }
+
+    return std::nullopt;
+}
+
+QString CircuitCalculator::formatEngineeringValue(double value, const QString& baseUnit, int precision) {
+    if (std::isnan(value)) {
+        return QString("NaN %1").arg(baseUnit);
+    }
+    if (std::isinf(value)) {
+        return QString("∞ %1").arg(baseUnit);
+    }
+    if (value == 0.0) {
+        return QString("0 %1").arg(baseUnit);
+    }
+
+    double absVal = std::abs(value);
+    double scale = 1.0;
+    QString prefix;
+
+    if (absVal >= 1e12) {
+        scale = 1e12;
+        prefix = "T";
+    } else if (absVal >= 1e9) {
+        scale = 1e9;
+        prefix = "G";
+    } else if (absVal >= 1e6) {
+        scale = 1e6;
+        prefix = "M";
+    } else if (absVal >= 1e3) {
+        scale = 1e3;
+        prefix = "k";
+    } else if (absVal >= 1.0) {
+        scale = 1.0;
+        prefix = "";
+    } else if (absVal >= 1e-3) {
+        scale = 1e-3;
+        prefix = "m";
+    } else if (absVal >= 1e-6) {
+        scale = 1e-6;
+        prefix = "μ";
+    } else if (absVal >= 1e-9) {
+        scale = 1e-9;
+        prefix = "n";
+    } else if (absVal >= 1e-12) {
+        scale = 1e-12;
+        prefix = "p";
+    } else {
+        scale = 1e-15;
+        prefix = "f";
+    }
+
+    double displayVal = value / scale;
+    QString numStr = QString::number(displayVal, 'f', precision);
+    // Trim trailing zeroes after decimal point
+    if (numStr.contains('.')) {
+        while (numStr.endsWith('0')) {
+            numStr.chop(1);
+        }
+        if (numStr.endsWith('.')) {
+            numStr.chop(1);
+        }
+    }
+
+    if (prefix.isEmpty()) {
+        return QString("%1 %2").arg(numStr, baseUnit).trimmed();
+    }
+    return QString("%1 %2%3").arg(numStr, prefix, baseUnit);
+}
+
+QList<double> CircuitCalculator::parseResistorList(const QString& input) {
+    QList<double> result;
+    // Split by commas, semicolons, whitespace, or newlines
+    QStringList tokens = input.split(QRegularExpression(R"([,\s;]+)"), Qt::SkipEmptyParts);
+    for (const auto& token : tokens) {
+        auto valOpt = parseEngineeringValue(token);
+        if (valOpt && *valOpt > 0.0) {
+            result.append(*valOpt);
+        }
+    }
+    return result;
+}
+
+ParallelResistorResult CircuitCalculator::calculateParallel(const QList<double>& resistors,
+                                                           double appliedVoltage) {
+    ParallelResistorResult result;
+    result.appliedVoltage = appliedVoltage;
+
+    if (resistors.isEmpty()) {
+        result.summary = "No valid resistors provided";
+        return result;
+    }
+
+    double totalConductance = 0.0;
+    for (double r : resistors) {
+        if (r > 0.0) {
+            totalConductance += (1.0 / r);
+        }
+    }
+
+    result.conductance = totalConductance;
+    if (totalConductance > 0.0) {
+        result.equivalentResistance = 1.0 / totalConductance;
+    } else {
+        result.equivalentResistance = 0.0;
+    }
+
+    result.formattedEquivalentResistance = formatEngineeringValue(result.equivalentResistance, "Ω");
+    result.formattedConductance = formatEngineeringValue(result.conductance, "S");
+
+    if (appliedVoltage > 0.0 && result.equivalentResistance > 0.0) {
+        result.totalCurrent = appliedVoltage / result.equivalentResistance;
+        result.totalPower = appliedVoltage * result.totalCurrent;
+
+        result.formattedTotalCurrent = formatEngineeringValue(result.totalCurrent, "A");
+        result.formattedTotalPower = formatEngineeringValue(result.totalPower, "W");
+    }
+
+    for (double r : resistors) {
+        ParallelBranch b;
+        b.resistance = r;
+        b.formattedResistance = formatEngineeringValue(r, "Ω");
+        if (appliedVoltage > 0.0 && r > 0.0) {
+            b.current = appliedVoltage / r;
+            b.power = (appliedVoltage * appliedVoltage) / r;
+            b.formattedCurrent = formatEngineeringValue(b.current, "A");
+            b.formattedPower = formatEngineeringValue(b.power, "W");
+            if (result.totalCurrent > 0.0) {
+                b.currentRatio = (b.current / result.totalCurrent) * 100.0;
+            }
+        }
+        result.branches.append(b);
+    }
+
+    result.summary = QString("Equivalent Resistance: %1 (Conductance: %2)")
+        .arg(result.formattedEquivalentResistance, result.formattedConductance);
+
+    return result;
+}
+
+TwoParallelResult CircuitCalculator::calculateTwoParallel(double r1, double r2) {
+    TwoParallelResult result;
+    result.r1 = r1;
+    result.r2 = r2;
+
+    if (r1 <= 0.0 || r2 <= 0.0) {
+        result.summary = "Invalid resistor values (must be > 0)";
+        return result;
+    }
+
+    result.equivalentResistance = (r1 * r2) / (r1 + r2);
+    result.formattedR1 = formatEngineeringValue(r1, "Ω");
+    result.formattedR2 = formatEngineeringValue(r2, "Ω");
+    result.formattedEquivalent = formatEngineeringValue(result.equivalentResistance, "Ω");
+
+    result.summary = QString("%1 ∥ %2 = %3")
+        .arg(result.formattedR1, result.formattedR2, result.formattedEquivalent);
+
+    return result;
+}
+
+ReactanceResult CircuitCalculator::calculateReactance(double frequencyHz,
+                                                     double capacitanceF,
+                                                     double inductanceH) {
+    ReactanceResult result;
+    result.frequencyHz = frequencyHz;
+    result.capacitanceF = capacitanceF;
+    result.inductanceH = inductanceH;
+
+    result.formattedFrequency = formatEngineeringValue(frequencyHz, "Hz");
+    result.formattedCapacitance = formatEngineeringValue(capacitanceF, "F");
+    result.formattedInductance = formatEngineeringValue(inductanceH, "H");
+
+    double omega = 2.0 * M_PI * frequencyHz;
+
+    // X_L = omega * L
+    if (frequencyHz > 0.0 && inductanceH > 0.0) {
+        result.inductiveReactanceXl = omega * inductanceH;
+    } else {
+        result.inductiveReactanceXl = 0.0;
+    }
+
+    // X_C = 1 / (omega * C)
+    if (frequencyHz > 0.0 && capacitanceF > 0.0) {
+        result.capacitiveReactanceXc = 1.0 / (omega * capacitanceF);
+    } else {
+        result.capacitiveReactanceXc = 0.0;
+    }
+
+    result.netReactance = result.inductiveReactanceXl - result.capacitiveReactanceXc;
+
+    result.formattedXc = formatEngineeringValue(result.capacitiveReactanceXc, "Ω");
+    result.formattedXl = formatEngineeringValue(result.inductiveReactanceXl, "Ω");
+    result.formattedNetReactance = formatEngineeringValue(std::abs(result.netReactance), "Ω");
+
+    if (capacitanceF > 0.0 && inductanceH > 0.0) {
+        if (std::abs(result.netReactance) < 1e-9) {
+            result.nature = CircuitNature::Resonant;
+            result.natureDescription = "Resonant (谐振状态, X_L = X_C)";
+        } else if (result.netReactance > 0.0) {
+            result.nature = CircuitNature::Inductive;
+            result.natureDescription = "Inductive (感性状态, X_L > X_C)";
+        } else {
+            result.nature = CircuitNature::Capacitive;
+            result.natureDescription = "Capacitive (容性状态, X_C > X_L)";
+        }
+    } else if (inductanceH > 0.0) {
+        result.nature = CircuitNature::Inductive;
+        result.natureDescription = "Purely Inductive (纯感性)";
+    } else if (capacitanceF > 0.0) {
+        result.nature = CircuitNature::Capacitive;
+        result.natureDescription = "Purely Capacitive (纯容性)";
+    } else {
+        result.nature = CircuitNature::Resonant;
+        result.natureDescription = "Resistive / None";
+    }
+
+    result.summary = QString("X_C = %1, X_L = %2, Net X = %3 (%4)")
+        .arg(result.formattedXc, result.formattedXl, result.formattedNetReactance, result.natureDescription);
+
+    return result;
+}
+
+ResonanceResult CircuitCalculator::calculateResonance(std::optional<double> freqHz,
+                                                     std::optional<double> indH,
+                                                     std::optional<double> capF) {
+    ResonanceResult result;
+
+    if (indH && capF && (!freqHz || *freqHz <= 0.0)) {
+        // Solve for f_0 = 1 / (2 * pi * sqrt(L * C))
+        double l = *indH;
+        double c = *capF;
+        if (l > 0.0 && c > 0.0) {
+            result.frequencyHz = 1.0 / (2.0 * M_PI * std::sqrt(l * c));
+            result.inductanceH = l;
+            result.capacitanceF = c;
+            result.characteristicImpedanceZ0 = std::sqrt(l / c);
+        }
+    } else if (freqHz && capF && (!indH || *indH <= 0.0)) {
+        // Solve for L = 1 / ((2 * pi * f_0)^2 * C)
+        double f = *freqHz;
+        double c = *capF;
+        if (f > 0.0 && c > 0.0) {
+            double omega = 2.0 * M_PI * f;
+            result.inductanceH = 1.0 / (omega * omega * c);
+            result.frequencyHz = f;
+            result.capacitanceF = c;
+            result.characteristicImpedanceZ0 = std::sqrt(result.inductanceH / c);
+        }
+    } else if (freqHz && indH && (!capF || *capF <= 0.0)) {
+        // Solve for C = 1 / ((2 * pi * f_0)^2 * L)
+        double f = *freqHz;
+        double l = *indH;
+        if (f > 0.0 && l > 0.0) {
+            double omega = 2.0 * M_PI * f;
+            result.capacitanceF = 1.0 / (omega * omega * l);
+            result.frequencyHz = f;
+            result.inductanceH = l;
+            result.characteristicImpedanceZ0 = std::sqrt(l / result.capacitanceF);
+        }
+    }
+
+    result.formattedFrequency = formatEngineeringValue(result.frequencyHz, "Hz");
+    result.formattedInductance = formatEngineeringValue(result.inductanceH, "H");
+    result.formattedCapacitance = formatEngineeringValue(result.capacitanceF, "F");
+    result.formattedZ0 = formatEngineeringValue(result.characteristicImpedanceZ0, "Ω");
+
+    result.summary = QString("f_0 = %1, L = %2, C = %3, Z_0 = %4")
+        .arg(result.formattedFrequency, result.formattedInductance, result.formattedCapacitance, result.formattedZ0);
+
+    return result;
+}
+
+} // namespace circuit

@@ -1,0 +1,502 @@
+{
+  "schema_version": 1,
+  "metadata": {
+    "id": "kaomoji_frame",
+    "version": "1.0.0",
+    "name": {
+      "en": "Nickname & Frame Decor",
+      "zh_CN": "网名花边与装饰框",
+      "zh_TW": "網名花邊與裝飾框"
+    },
+    "description": {
+      "en": "Decorates lines with classic game/social nickname frames and symbolic accents.",
+      "zh_CN": "为游戏 ID、社交网名与签名档添加经典对称装饰框与符号点缀。",
+      "zh_TW": "為遊戲 ID、社交網名與簽名檔添加經典對稱裝飾框與符號點綴。"
+    },
+    "license": "CC0-1.0",
+    "sources": [
+      {
+        "label": "Classic Unicode & Kaomoji Frames",
+        "url": "",
+        "license": "CC0-1.0",
+        "notes": "Builtin style pack"
+      }
+    ]
+  },
+  "rule_groups": [
+    "core",
+    "expressive"
+  ],
+  "presets": {
+    "light": {
+      "rule_groups": [
+        "core"
+      ],
+      "replacement_rate_bp": 6000,
+      "decorator_rate_bp": 10000,
+      "decorator_ids": [
+        "bracket",
+        "petal",
+        "star"
+      ]
+    },
+    "medium": {
+      "rule_groups": [
+        "core",
+        "expressive"
+      ],
+      "replacement_rate_bp": 8500,
+      "decorator_rate_bp": 10000,
+      "decorator_ids": [
+        "wings",
+        "petal",
+        "diamond",
+        "heart"
+      ]
+    },
+    "heavy": {
+      "rule_groups": [
+        "core",
+        "expressive"
+      ],
+      "replacement_rate_bp": 10000,
+      "decorator_rate_bp": 10000,
+      "decorator_ids": [
+        "wings",
+        "tibet",
+        "sparkle_ribbon",
+        "crown"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "id": "kf_0",
+      "kind": "character",
+      "group": "core",
+      "source": "心",
+      "candidates": [
+        {
+          "text": "ღ",
+          "weight": 33
+        },
+        {
+          "text": "♡",
+          "weight": 33
+        },
+        {
+          "text": "♥",
+          "weight": 33
+        }
+      ]
+    },
+    {
+      "id": "kf_1",
+      "kind": "character",
+      "group": "core",
+      "source": "星",
+      "candidates": [
+        {
+          "text": "★",
+          "weight": 33
+        },
+        {
+          "text": "☆",
+          "weight": 33
+        },
+        {
+          "text": "✦",
+          "weight": 33
+        }
+      ]
+    },
+    {
+      "id": "kf_2",
+      "kind": "character",
+      "group": "core",
+      "source": "花",
+      "candidates": [
+        {
+          "text": "✿",
+          "weight": 33
+        },
+        {
+          "text": "❀",
+          "weight": 33
+        },
+        {
+          "text": "❁",
+          "weight": 33
+        }
+      ]
+    },
+    {
+      "id": "kf_3",
+      "kind": "character",
+      "group": "core",
+      "source": "雪",
+      "candidates": [
+        {
+          "text": "❄",
+          "weight": 33
+        },
+        {
+          "text": "❅",
+          "weight": 33
+        },
+        {
+          "text": "❆",
+          "weight": 33
+        }
+      ]
+    },
+    {
+      "id": "kf_4",
+      "kind": "character",
+      "group": "core",
+      "source": "云",
+      "candidates": [
+        {
+          "text": "☁",
+          "weight": 50
+        },
+        {
+          "text": "雲",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kf_5",
+      "kind": "character",
+      "group": "core",
+      "source": "月",
+      "candidates": [
+        {
+          "text": "☾",
+          "weight": 50
+        },
+        {
+          "text": "☽",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kf_6",
+      "kind": "character",
+      "group": "core",
+      "source": "爱",
+      "candidates": [
+        {
+          "text": "愛",
+          "weight": 50
+        },
+        {
+          "text": "ღ",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kf_7",
+      "kind": "character",
+      "group": "core",
+      "source": "梦",
+      "candidates": [
+        {
+          "text": "夢",
+          "weight": 50
+        },
+        {
+          "text": "☾",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kf_8",
+      "kind": "character",
+      "group": "core",
+      "source": "风",
+      "candidates": [
+        {
+          "text": "風",
+          "weight": 50
+        },
+        {
+          "text": "༵",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kf_9",
+      "kind": "character",
+      "group": "core",
+      "source": "泪",
+      "candidates": [
+        {
+          "text": "淚",
+          "weight": 50
+        },
+        {
+          "text": "💧",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kf_10",
+      "kind": "character",
+      "group": "core",
+      "source": "光",
+      "candidates": [
+        {
+          "text": "✦",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "kf_11",
+      "kind": "character",
+      "group": "core",
+      "source": "影",
+      "candidates": [
+        {
+          "text": "幻",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "kf_12",
+      "kind": "character",
+      "group": "core",
+      "source": "恋",
+      "candidates": [
+        {
+          "text": "戀",
+          "weight": 50
+        },
+        {
+          "text": "♡",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kf_13",
+      "kind": "character",
+      "group": "core",
+      "source": "夜",
+      "candidates": [
+        {
+          "text": "☽",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "kf_14",
+      "kind": "character",
+      "group": "core",
+      "source": "甜",
+      "candidates": [
+        {
+          "text": "🍬",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "kf_15",
+      "kind": "character",
+      "group": "core",
+      "source": "酷",
+      "candidates": [
+        {
+          "text": "⚡",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "kf_16",
+      "kind": "character",
+      "group": "core",
+      "source": "小",
+      "candidates": [
+        {
+          "text": "メ",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "kf_17",
+      "kind": "character",
+      "group": "core",
+      "source": "の",
+      "candidates": [
+        {
+          "text": "之",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "kf_18",
+      "kind": "character",
+      "group": "core",
+      "source": "的",
+      "candidates": [
+        {
+          "text": "の",
+          "weight": 50
+        },
+        {
+          "text": "dě",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kfp_0",
+      "kind": "phrase",
+      "group": "expressive",
+      "source": "宝宝",
+      "candidates": [
+        {
+          "text": "寶寶",
+          "weight": 50
+        },
+        {
+          "text": "Baby♡",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kfp_1",
+      "kind": "phrase",
+      "group": "expressive",
+      "source": "先生",
+      "candidates": [
+        {
+          "text": "Mr.",
+          "weight": 50
+        },
+        {
+          "text": "先生✦",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kfp_2",
+      "kind": "phrase",
+      "group": "expressive",
+      "source": "小姐",
+      "candidates": [
+        {
+          "text": "Miss♡",
+          "weight": 50
+        },
+        {
+          "text": "小姐✿",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kfp_3",
+      "kind": "phrase",
+      "group": "expressive",
+      "source": "公主",
+      "candidates": [
+        {
+          "text": "Princess♛",
+          "weight": 50
+        },
+        {
+          "text": "公主✿",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "id": "kfp_4",
+      "kind": "phrase",
+      "group": "expressive",
+      "source": "少年",
+      "candidates": [
+        {
+          "text": "Boy✦",
+          "weight": 50
+        },
+        {
+          "text": "少年⚡",
+          "weight": 50
+        }
+      ]
+    }
+  ],
+  "decorators": [
+    {
+      "id": "bracket",
+      "prefix": "『 ",
+      "suffix": " 』",
+      "weight": 30
+    },
+    {
+      "id": "petal",
+      "prefix": "✿ ",
+      "suffix": " ✿",
+      "weight": 30
+    },
+    {
+      "id": "star",
+      "prefix": "★~",
+      "suffix": "~★",
+      "weight": 30
+    },
+    {
+      "id": "wings",
+      "prefix": "꧁༺ ",
+      "suffix": " ༻꧂",
+      "weight": 40
+    },
+    {
+      "id": "tibet",
+      "prefix": "༺ ",
+      "suffix": " ༻",
+      "weight": 30
+    },
+    {
+      "id": "diamond",
+      "prefix": "❖ ",
+      "suffix": " ❖",
+      "weight": 25
+    },
+    {
+      "id": "heart",
+      "prefix": "ღ ",
+      "suffix": " ღ",
+      "weight": 25
+    },
+    {
+      "id": "sparkle_ribbon",
+      "prefix": "✧･ﾟ: *✧･ﾟ ",
+      "suffix": " ･ﾟ✧*:･ﾟ✧",
+      "weight": 20
+    },
+    {
+      "id": "crown",
+      "prefix": "♛ ",
+      "suffix": " ♛",
+      "weight": 20
+    }
+  ]
+}

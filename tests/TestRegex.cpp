@@ -1,0 +1,191 @@
+#include "RegexEngine.h"
+#include <QTest>
+
+using namespace regex_tool;
+
+class TestRegex : public QObject {
+    Q_OBJECT
+private slots:
+    void testBasicMatch();
+    void testCaptureGroups();
+    void testReplacement();
+    void testPatternOptions();
+    void testInvalidRegex();
+    void testBlockBuilder();
+    void testBetweenDelimiters();
+    void testPrefixNumberSuffix();
+    void testExplainer();
+    void testBuiltinTemplates();
+};
+
+void TestRegex::testBasicMatch()
+{
+    QString pattern = "\\d+";
+    QString text = "Order 1001 was completed in 42 seconds.";
+    RegexResult res = RegexEngine::test(pattern, text);
+
+    QVERIFY(res.isValid);
+    QCOMPARE(res.matchCount, 2);
+    QCOMPARE(res.matches[0].value, QString("1001"));
+    QCOMPARE(res.matches[0].start, 6);
+    QCOMPARE(res.matches[0].length, 4);
+    QCOMPARE(res.matches[1].value, QString("42"));
+}
+
+void TestRegex::testCaptureGroups()
+{
+    QString pattern = "([a-zA-Z0-9._%+-]+)@([a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})";
+    QString text = "Contact us at support@example.com for help.";
+    RegexResult res = RegexEngine::test(pattern, text);
+
+    QVERIFY(res.isValid);
+    QCOMPARE(res.matchCount, 1);
+    QCOMPARE(res.matches[0].groups.size(), 2);
+    QCOMPARE(res.matches[0].groups[0], QString("support"));
+    QCOMPARE(res.matches[0].groups[1], QString("example.com"));
+}
+
+void TestRegex::testReplacement()
+{
+    QString pattern = "\\d+";
+    QString text = "Item 1, Item 2, Item 3";
+    QString replacement = "#";
+    RegexResult res = RegexEngine::test(pattern, text, replacement);
+
+    QVERIFY(res.isValid);
+    QCOMPARE(res.replacedText, QString("Item #, Item #, Item #"));
+}
+
+void TestRegex::testPatternOptions()
+{
+    // Case insensitive test
+    QString pattern = "hello";
+    QString text = "HELLO world";
+    RegexResult resSensitive = RegexEngine::test(pattern, text, "", false);
+    QCOMPARE(resSensitive.matchCount, 0);
+
+    RegexResult resInsensitive = RegexEngine::test(pattern, text, "", true);
+    QCOMPARE(resInsensitive.matchCount, 1);
+
+    // Multiline test
+    QString mlPattern = "^second";
+    QString mlText = "first line\nsecond line";
+    RegexResult resNoMl = RegexEngine::test(mlPattern, mlText, "", false, false);
+    QCOMPARE(resNoMl.matchCount, 0);
+
+    RegexResult resMl = RegexEngine::test(mlPattern, mlText, "", false, true);
+    QCOMPARE(resMl.matchCount, 1);
+}
+
+void TestRegex::testInvalidRegex()
+{
+    QString pattern = "[a-z"; // unclosed character class
+    RegexResult res = RegexEngine::test(pattern, "sample text");
+    QVERIFY(!res.isValid);
+    QVERIFY(!res.errorString.isEmpty());
+    QVERIFY(res.errorOffset >= 0);
+}
+
+void TestRegex::testBlockBuilder()
+{
+    QList<RegexBlock> blocks;
+
+    // Block 1: letters (1 or more)
+    RegexBlock b1;
+    b1.type = BlockType::Letters;
+    b1.quantifier = QuantifierType::OneOrMore;
+    blocks.append(b1);
+
+    // Block 2: digits (exactly 4)
+    RegexBlock b2;
+    b2.type = BlockType::Digits;
+    b2.quantifier = QuantifierType::ExactCount;
+    b2.minCount = 4;
+    blocks.append(b2);
+
+    QString pattern = RegexEngine::buildFromBlocks(blocks, true, true);
+    QCOMPARE(pattern, QString("^[a-zA-Z]+\\d{4}$"));
+
+    RegexResult resMatch = RegexEngine::test(pattern, "USER2026");
+    QCOMPARE(resMatch.matchCount, 1);
+
+    RegexResult resFail = RegexEngine::test(pattern, "USER202");
+    QCOMPARE(resFail.matchCount, 0);
+}
+
+void TestRegex::testBetweenDelimiters()
+{
+    // Excluding delimiters
+    QString patternExclude = RegexEngine::buildBetweenDelimiter("【", "】", false);
+    QString text = "公告：请查看【核心配置项】以继续。";
+    RegexResult resExclude = RegexEngine::test(patternExclude, text);
+
+    QVERIFY(resExclude.isValid);
+    QCOMPARE(resExclude.matchCount, 1);
+    QCOMPARE(resExclude.matches[0].value, QString("核心配置项"));
+
+    // Including delimiters
+    QString patternInclude = RegexEngine::buildBetweenDelimiter("【", "】", true);
+    RegexResult resInclude = RegexEngine::test(patternInclude, text);
+    QCOMPARE(resInclude.matchCount, 1);
+    QCOMPARE(resInclude.matches[0].value, QString("【核心配置项】"));
+    QCOMPARE(resInclude.matches[0].groups[0], QString("核心配置项"));
+}
+
+void TestRegex::testPrefixNumberSuffix()
+{
+    QString pattern = RegexEngine::buildPrefixNumberSuffix("LOG-", 4, 6, ".txt");
+    QCOMPARE(pattern, QString("LOG\\-\\d{4,6}\\.txt"));
+
+    RegexResult res1 = RegexEngine::test(pattern, "File: LOG-12345.txt");
+    QCOMPARE(res1.matchCount, 1);
+
+    RegexResult res2 = RegexEngine::test(pattern, "File: LOG-12.txt");
+    QCOMPARE(res2.matchCount, 0);
+}
+
+void TestRegex::testExplainer()
+{
+    QString pattern = "^\\d{3}-[a-zA-Z]+$";
+    QList<RegexExplanationItem> items = RegexEngine::explain(pattern);
+
+    QVERIFY(!items.isEmpty());
+    bool foundCaret = false;
+    bool foundDigit = false;
+    bool foundDollar = false;
+
+    for (const auto& item : items) {
+        if (item.token == "^") foundCaret = true;
+        if (item.token == "\\d") foundDigit = true;
+        if (item.token == "$") foundDollar = true;
+    }
+
+    QVERIFY(foundCaret);
+    QVERIFY(foundDigit);
+    QVERIFY(foundDollar);
+
+    QString complexPattern = "(?<orderId>\\d{2,4}?)\\x{4e00}";
+    QList<RegexExplanationItem> complexItems = RegexEngine::explain(complexPattern);
+    bool foundNamedGroup = false;
+    bool foundUnicode = false;
+    for (const auto& item : complexItems) {
+        if (item.explanation.contains("Named capture group") || item.explanation.contains("命名捕获组")) foundNamedGroup = true;
+        if (item.explanation.contains("Unicode")) foundUnicode = true;
+    }
+    QVERIFY(foundNamedGroup);
+    QVERIFY(foundUnicode);
+}
+
+void TestRegex::testBuiltinTemplates()
+{
+    QList<RegexTemplate> templates = RegexEngine::getBuiltinTemplates();
+    QVERIFY(!templates.isEmpty());
+
+    for (const RegexTemplate& tmpl : templates) {
+        QRegularExpression re(tmpl.pattern);
+        QVERIFY2(re.isValid(), qPrintable(QString("Template '%1' has invalid pattern: %2").arg(tmpl.name, tmpl.pattern)));
+    }
+}
+
+QTEST_MAIN(TestRegex)
+#include "TestRegex.moc"

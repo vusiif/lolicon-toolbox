@@ -1,0 +1,650 @@
+#include "RenamePage.h"
+#include "RenameEngine.h"
+#include "UiTheme.h"
+
+#include <ElaCheckBox.h>
+#include <ElaComboBox.h>
+#include <ElaLineEdit.h>
+#include <ElaPushButton.h>
+#include <ElaScrollArea.h>
+#include <ElaSpinBox.h>
+#include <ElaTabWidget.h>
+#include <ElaFlowLayout.h>
+
+#include <QApplication>
+#include <QColor>
+#include <QDir>
+#include <QDirIterator>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFrame>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QMimeData>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QUrl>
+#include <QVBoxLayout>
+
+namespace batch_rename {
+
+namespace {
+
+QString formatBytes(qint64 bytes) {
+    if (bytes < 1024) return QString("%1 B").arg(bytes);
+    if (bytes < 1024 * 1024) return QString("%1 KB").arg(bytes / 1024.0, 0, 'f', 1);
+    if (bytes < 1024 * 1024 * 1024) return QString("%1 MB").arg(bytes / (1024.0 * 1024.0), 0, 'f', 2);
+    return QString("%1 GB").arg(bytes / (1024.0 * 1024.0 * 1024.0), 0, 'f', 2);
+}
+
+} // namespace
+
+RenamePage::RenamePage(QWidget* parent)
+    : ToolPage(parent) {
+    setObjectName("batchRenamePage");
+    setAcceptDrops(true);
+    setupUi();
+    retranslateUi();
+}
+
+void RenamePage::setupUi() {
+    auto* outerLayout = new QVBoxLayout(this);
+    outerLayout->setContentsMargins(0, 0, 0, 0);
+
+    auto* scrollArea = new ElaScrollArea(this);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    outerLayout->addWidget(scrollArea);
+
+    auto* contentWidget = new QWidget(scrollArea);
+    scrollArea->setWidget(contentWidget);
+    contentWidget->setAutoFillBackground(false);
+    scrollArea->viewport()->setAutoFillBackground(false);
+
+    auto* mainLayout = new QVBoxLayout(contentWidget);
+    mainLayout->setContentsMargins(20, 20, 20, 20);
+    mainLayout->setSpacing(14);
+
+    // Title & Hint
+    m_titleLabel = ui::label({}, 18, ui::Tone::Primary, contentWidget);
+    m_titleLabel->setWordWrap(true);
+    m_hintLabel = ui::label({}, 10, ui::Tone::Secondary, contentWidget);
+    m_hintLabel->setWordWrap(true);
+    mainLayout->addWidget(m_titleLabel);
+    mainLayout->addWidget(m_hintLabel);
+
+    // Rule Tabs
+    m_ruleTabs = new ElaTabWidget(contentWidget);
+    ui::styleTabWidget(m_ruleTabs);
+
+    // ----------------------------------------------------
+    // Tab 1: Replace & Regex
+    // ----------------------------------------------------
+    auto* replaceTabWidget = new QWidget(m_ruleTabs);
+    auto* replaceLayout = new QVBoxLayout(replaceTabWidget);
+    replaceLayout->setContentsMargins(12, 12, 12, 12);
+    replaceLayout->setSpacing(10);
+
+    auto* replaceInputsLayout = new QGridLayout();
+    replaceInputsLayout->setHorizontalSpacing(10);
+    replaceInputsLayout->setVerticalSpacing(8);
+
+    auto* findLabel = new QLabel(replaceTabWidget);
+    findLabel->setText(tr("Find:"));
+    m_findEdit = new ElaLineEdit(replaceTabWidget);
+    replaceInputsLayout->addWidget(findLabel, 0, 0);
+    replaceInputsLayout->addWidget(m_findEdit, 0, 1);
+
+    auto* replaceLabel = new QLabel(replaceTabWidget);
+    replaceLabel->setText(tr("Replace with:"));
+    m_replaceEdit = new ElaLineEdit(replaceTabWidget);
+    replaceInputsLayout->addWidget(replaceLabel, 1, 0);
+    replaceInputsLayout->addWidget(m_replaceEdit, 1, 1);
+
+    replaceLayout->addLayout(replaceInputsLayout);
+
+    auto* replaceOptionsLayout = new ElaFlowLayout(0, 12, 8);
+    replaceOptionsLayout->setIsAnimation(false);
+    m_caseSensitiveCheck = new ElaCheckBox(tr("Case sensitive"), replaceTabWidget);
+    m_regexCheck = new ElaCheckBox(tr("Use regular expression (supports $1, $2)"), replaceTabWidget);
+    m_applyExtCheck = new ElaCheckBox(tr("Apply to extension"), replaceTabWidget);
+    replaceOptionsLayout->addWidget(m_caseSensitiveCheck);
+    replaceOptionsLayout->addWidget(m_regexCheck);
+    replaceOptionsLayout->addWidget(m_applyExtCheck);
+    replaceLayout->addLayout(replaceOptionsLayout);
+
+    m_ruleTabs->addTab(replaceTabWidget, QString());
+
+    // ----------------------------------------------------
+    // Tab 2: Insert Prefix / Suffix
+    // ----------------------------------------------------
+    auto* insertTabWidget = new QWidget(m_ruleTabs);
+    auto* insertLayout = new QGridLayout(insertTabWidget);
+    insertLayout->setContentsMargins(12, 12, 12, 12);
+    insertLayout->setHorizontalSpacing(10);
+    insertLayout->setVerticalSpacing(8);
+
+    auto* prefixLabel = new QLabel(insertTabWidget);
+    prefixLabel->setText(tr("Add Prefix:"));
+    m_prefixEdit = new ElaLineEdit(insertTabWidget);
+    insertLayout->addWidget(prefixLabel, 0, 0);
+    insertLayout->addWidget(m_prefixEdit, 0, 1);
+
+    auto* suffixLabel = new QLabel(insertTabWidget);
+    suffixLabel->setText(tr("Add Suffix:"));
+    m_suffixEdit = new ElaLineEdit(insertTabWidget);
+    insertLayout->addWidget(suffixLabel, 1, 0);
+    insertLayout->addWidget(m_suffixEdit, 1, 1);
+
+    m_ruleTabs->addTab(insertTabWidget, QString());
+
+    // ----------------------------------------------------
+    // Tab 3: Numbering
+    // ----------------------------------------------------
+    auto* numTabWidget = new QWidget(m_ruleTabs);
+    auto* numLayout = new QGridLayout(numTabWidget);
+    numLayout->setContentsMargins(12, 12, 12, 12);
+    numLayout->setHorizontalSpacing(10);
+    numLayout->setVerticalSpacing(8);
+
+    auto* startLabel = new QLabel(numTabWidget);
+    startLabel->setText(tr("Start Number:"));
+    m_startSpinBox = new ElaSpinBox(numTabWidget);
+    m_startSpinBox->setRange(0, 999999);
+    m_startSpinBox->setValue(1);
+    numLayout->addWidget(startLabel, 0, 0);
+    numLayout->addWidget(m_startSpinBox, 0, 1);
+
+    auto* stepLabel = new QLabel(numTabWidget);
+    stepLabel->setText(tr("Step:"));
+    m_stepSpinBox = new ElaSpinBox(numTabWidget);
+    m_stepSpinBox->setRange(1, 1000);
+    m_stepSpinBox->setValue(1);
+    numLayout->addWidget(stepLabel, 0, 2);
+    numLayout->addWidget(m_stepSpinBox, 0, 3);
+
+    auto* digitsLabel = new QLabel(numTabWidget);
+    digitsLabel->setText(tr("Padding Digits:"));
+    m_digitsSpinBox = new ElaSpinBox(numTabWidget);
+    m_digitsSpinBox->setRange(1, 10);
+    m_digitsSpinBox->setValue(3);
+    numLayout->addWidget(digitsLabel, 1, 0);
+    numLayout->addWidget(m_digitsSpinBox, 1, 1);
+
+    auto* posLabel = new QLabel(numTabWidget);
+    posLabel->setText(tr("Position:"));
+    m_numberPosCombo = new ElaComboBox(numTabWidget);
+    m_numberPosCombo->addItems({tr("Prefix (e.g. 001_name)"), tr("Suffix (e.g. name_001)"), tr("Replace Name (e.g. 001)")});
+    numLayout->addWidget(posLabel, 1, 2);
+    numLayout->addWidget(m_numberPosCombo, 1, 3);
+
+    auto* sepLabel = new QLabel(numTabWidget);
+    sepLabel->setText(tr("Separator:"));
+    m_numberSeparatorEdit = new ElaLineEdit(numTabWidget);
+    m_numberSeparatorEdit->setText("_");
+    numLayout->addWidget(sepLabel, 2, 0);
+    numLayout->addWidget(m_numberSeparatorEdit, 2, 1);
+
+    m_ruleTabs->addTab(numTabWidget, QString());
+
+    // ----------------------------------------------------
+    // Tab 4: Change Case
+    // ----------------------------------------------------
+    auto* caseTabWidget = new QWidget(m_ruleTabs);
+    auto* caseLayout = new QGridLayout(caseTabWidget);
+    caseLayout->setContentsMargins(12, 12, 12, 12);
+    caseLayout->setHorizontalSpacing(10);
+    caseLayout->setVerticalSpacing(8);
+
+    auto* caseFormatLabel = new QLabel(caseTabWidget);
+    caseFormatLabel->setText(tr("Format:"));
+    m_caseTypeCombo = new ElaComboBox(caseTabWidget);
+    m_caseTypeCombo->addItems({
+        tr("lowercase (e.g. hello world)"),
+        tr("UPPERCASE (e.g. HELLO WORLD)"),
+        tr("Title Case (e.g. Hello World)"),
+        tr("camelCase (e.g. helloWorld)"),
+        tr("snake_case (e.g. hello_world)"),
+        tr("kebab-case (e.g. hello-world)")
+    });
+    caseLayout->addWidget(caseFormatLabel, 0, 0);
+    caseLayout->addWidget(m_caseTypeCombo, 0, 1);
+
+    auto* caseScopeLabel = new QLabel(caseTabWidget);
+    caseScopeLabel->setText(tr("Scope:"));
+    m_caseScopeCombo = new ElaComboBox(caseTabWidget);
+    m_caseScopeCombo->addItems({
+        tr("File Name Only (preserve extension)"),
+        tr("Extension Only"),
+        tr("Full Name (including extension)")
+    });
+    caseLayout->addWidget(caseScopeLabel, 0, 2);
+    caseLayout->addWidget(m_caseScopeCombo, 0, 3);
+
+    m_ruleTabs->addTab(caseTabWidget, QString());
+
+    mainLayout->addWidget(m_ruleTabs);
+
+    // ----------------------------------------------------
+    // Action Buttons Bar (Flow Layout for narrow windows)
+    // ----------------------------------------------------
+    auto* actionBar = new ElaFlowLayout(0, 8, 8);
+    actionBar->setIsAnimation(false);
+
+    m_addFilesBtn = new ElaPushButton(contentWidget);
+    m_addFolderBtn = new ElaPushButton(contentWidget);
+    m_clearBtn = new ElaPushButton(contentWidget);
+    m_removeSelectedBtn = new ElaPushButton(contentWidget);
+    m_moveUpBtn = new ElaPushButton(contentWidget);
+    m_moveDownBtn = new ElaPushButton(contentWidget);
+
+    actionBar->addWidget(m_addFilesBtn);
+    actionBar->addWidget(m_addFolderBtn);
+    actionBar->addWidget(m_removeSelectedBtn);
+    actionBar->addWidget(m_moveUpBtn);
+    actionBar->addWidget(m_moveDownBtn);
+    actionBar->addWidget(m_clearBtn);
+
+    m_undoBtn = new ElaPushButton(contentWidget);
+    m_undoBtn->setEnabled(false);
+    m_executeBtn = new ElaPushButton(contentWidget);
+    ui::primaryButton(m_executeBtn);
+    m_executeBtn->setEnabled(false);
+
+    actionBar->addWidget(m_undoBtn);
+    actionBar->addWidget(m_executeBtn);
+    mainLayout->addLayout(actionBar);
+
+    // Status summary label
+    m_statusSummaryLabel = ui::label({}, 9, ui::Tone::Secondary, contentWidget);
+    m_statusSummaryLabel->setWordWrap(true);
+    mainLayout->addWidget(m_statusSummaryLabel);
+
+    // ----------------------------------------------------
+    // Preview Table
+    // ----------------------------------------------------
+    m_previewTable = new QTableWidget(contentWidget);
+    m_previewTable->setColumnCount(6);
+    ui::styleTableWidget(m_previewTable);
+    m_previewTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_previewTable->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_previewTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_previewTable->horizontalHeader()->setStretchLastSection(false);
+    m_previewTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_previewTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
+    m_previewTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
+    m_previewTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    m_previewTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
+    m_previewTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+    m_previewTable->setMinimumHeight(320);
+
+    mainLayout->addWidget(m_previewTable);
+
+    // ----------------------------------------------------
+    // Signal Connections
+    // ----------------------------------------------------
+    connect(m_ruleTabs, &ElaTabWidget::currentChanged, this, &RenamePage::onRuleChanged);
+
+    connect(m_findEdit, &ElaLineEdit::textChanged, this, &RenamePage::onRuleChanged);
+    connect(m_replaceEdit, &ElaLineEdit::textChanged, this, &RenamePage::onRuleChanged);
+    connect(m_caseSensitiveCheck, &ElaCheckBox::toggled, this, &RenamePage::onRuleChanged);
+    connect(m_regexCheck, &ElaCheckBox::toggled, this, &RenamePage::onRuleChanged);
+    connect(m_applyExtCheck, &ElaCheckBox::toggled, this, &RenamePage::onRuleChanged);
+
+    connect(m_prefixEdit, &ElaLineEdit::textChanged, this, &RenamePage::onRuleChanged);
+    connect(m_suffixEdit, &ElaLineEdit::textChanged, this, &RenamePage::onRuleChanged);
+
+    connect(m_startSpinBox, QOverload<int>::of(&ElaSpinBox::valueChanged), this, &RenamePage::onRuleChanged);
+    connect(m_stepSpinBox, QOverload<int>::of(&ElaSpinBox::valueChanged), this, &RenamePage::onRuleChanged);
+    connect(m_digitsSpinBox, QOverload<int>::of(&ElaSpinBox::valueChanged), this, &RenamePage::onRuleChanged);
+    connect(m_numberPosCombo, &ElaComboBox::currentIndexChanged, this, &RenamePage::onRuleChanged);
+    connect(m_numberSeparatorEdit, &ElaLineEdit::textChanged, this, &RenamePage::onRuleChanged);
+
+    connect(m_caseTypeCombo, &ElaComboBox::currentIndexChanged, this, &RenamePage::onRuleChanged);
+    connect(m_caseScopeCombo, &ElaComboBox::currentIndexChanged, this, &RenamePage::onRuleChanged);
+
+    connect(m_addFilesBtn, &ElaPushButton::clicked, this, &RenamePage::onAddFilesClicked);
+    connect(m_addFolderBtn, &ElaPushButton::clicked, this, &RenamePage::onAddFolderClicked);
+    connect(m_clearBtn, &ElaPushButton::clicked, this, &RenamePage::onClearClicked);
+    connect(m_removeSelectedBtn, &ElaPushButton::clicked, this, &RenamePage::onRemoveSelectedClicked);
+    connect(m_moveUpBtn, &ElaPushButton::clicked, this, &RenamePage::onMoveUpClicked);
+    connect(m_moveDownBtn, &ElaPushButton::clicked, this, &RenamePage::onMoveDownClicked);
+
+    connect(m_executeBtn, &ElaPushButton::clicked, this, &RenamePage::onExecuteClicked);
+    connect(m_undoBtn, &ElaPushButton::clicked, this, &RenamePage::onUndoClicked);
+}
+
+void RenamePage::retranslateUi() {
+    m_titleLabel->setText(tr("Batch File Rename & Pattern Transform"));
+    m_hintLabel->setText(tr("Batch rename files using text replacement, regular expressions, numbering sequences, prefixes/suffixes, and case conversions with zero-loss rollback and collision safety."));
+
+    m_ruleTabs->setTabText(0, tr("Replace & Regex"));
+    m_ruleTabs->setTabText(1, tr("Insert"));
+    m_ruleTabs->setTabText(2, tr("Numbering"));
+    m_ruleTabs->setTabText(3, tr("Change Case"));
+
+    m_findEdit->setPlaceholderText(tr("Text to find or regex pattern..."));
+    m_replaceEdit->setPlaceholderText(tr("Replacement text (supports $1, $2 for regex groups)..."));
+    m_caseSensitiveCheck->setText(tr("Case sensitive"));
+    m_regexCheck->setText(tr("Use regular expression (supports $1, $2)"));
+    m_applyExtCheck->setText(tr("Apply to extension"));
+
+    m_prefixEdit->setPlaceholderText(tr("Prefix to prepend..."));
+    m_suffixEdit->setPlaceholderText(tr("Suffix to append before extension..."));
+
+    m_addFilesBtn->setText(tr("Add Files..."));
+    m_addFolderBtn->setText(tr("Add Folder..."));
+    m_removeSelectedBtn->setText(tr("Remove Selected"));
+    m_moveUpBtn->setText(tr("Move Up"));
+    m_moveDownBtn->setText(tr("Move Down"));
+    m_clearBtn->setText(tr("Clear All"));
+
+    m_executeBtn->setText(tr("Rename All"));
+    m_undoBtn->setText(tr("Undo Rename"));
+
+    QStringList headers = {
+        tr("#"),
+        tr("Original Name"),
+        tr("➔ New Name"),
+        tr("Status"),
+        tr("Directory"),
+        tr("Size")
+    };
+    m_previewTable->setHorizontalHeaderLabels(headers);
+
+    refreshPreview();
+}
+
+void RenamePage::changeEvent(QEvent* event) {
+    ToolPage::changeEvent(event);
+    if (event->type() == QEvent::LanguageChange) {
+        retranslateUi();
+    }
+}
+
+RenameRule RenamePage::currentRule() const {
+    RenameRule rule;
+    const int currentTab = m_ruleTabs->currentIndex();
+
+    if (currentTab == 0) {
+        rule.mode = m_regexCheck->isChecked() ? RenameMode::Regex : RenameMode::Replace;
+        rule.findText = m_findEdit->text();
+        rule.replaceText = m_replaceEdit->text();
+        rule.caseSensitive = m_caseSensitiveCheck->isChecked();
+        rule.isRegex = m_regexCheck->isChecked();
+        rule.applyToExtension = m_applyExtCheck->isChecked();
+    } else if (currentTab == 1) {
+        rule.mode = RenameMode::Insert;
+        rule.prefix = m_prefixEdit->text();
+        rule.suffix = m_suffixEdit->text();
+    } else if (currentTab == 2) {
+        rule.mode = RenameMode::Numbering;
+        rule.startNumber = m_startSpinBox->value();
+        rule.step = m_stepSpinBox->value();
+        rule.paddingDigits = m_digitsSpinBox->value();
+        rule.numberPosition = static_cast<NumberPosition>(m_numberPosCombo->currentIndex());
+        rule.separator = m_numberSeparatorEdit->text();
+    } else if (currentTab == 3) {
+        rule.mode = RenameMode::ChangeCase;
+        rule.caseTransform = static_cast<CaseTransformType>(m_caseTypeCombo->currentIndex());
+        rule.caseScope = static_cast<CaseScope>(m_caseScopeCombo->currentIndex());
+    }
+
+    return rule;
+}
+
+void RenamePage::onRuleChanged() {
+    refreshPreview();
+}
+
+void RenamePage::onAddFilesClicked() {
+    const QStringList files = QFileDialog::getOpenFileNames(
+        this, tr("Select Files to Rename"), {}, tr("All Files (*.*)"));
+    if (!files.isEmpty()) {
+        addFilesToList(files);
+    }
+}
+
+void RenamePage::onAddFolderClicked() {
+    const QString dir = QFileDialog::getExistingDirectory(
+        this, tr("Select Folder to Add"), {}, QFileDialog::ShowDirsOnly);
+    if (!dir.isEmpty()) {
+        QStringList foundFiles;
+        QDirIterator it(dir, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            foundFiles.append(it.next());
+        }
+        if (!foundFiles.isEmpty()) {
+            addFilesToList(foundFiles);
+        }
+    }
+}
+
+void RenamePage::addFilesToList(const QStringList& paths) {
+    for (const auto& path : paths) {
+        const QString clean = QDir::toNativeSeparators(path);
+        if (!m_filePaths.contains(clean)) {
+            m_filePaths.append(clean);
+        }
+    }
+    refreshPreview();
+}
+
+void RenamePage::onClearClicked() {
+    m_filePaths.clear();
+    m_previewItems.clear();
+    updateTableDisplay();
+}
+
+void RenamePage::onRemoveSelectedClicked() {
+    auto selectedItems = m_previewTable->selectionModel()->selectedRows();
+    if (selectedItems.isEmpty()) return;
+
+    // Remove in descending index order
+    QList<int> rows;
+    for (const auto& index : selectedItems) {
+        rows.append(index.row());
+    }
+    std::sort(rows.begin(), rows.end(), std::greater<int>());
+
+    for (int row : rows) {
+        if (row >= 0 && row < m_filePaths.size()) {
+            m_filePaths.removeAt(row);
+        }
+    }
+    refreshPreview();
+}
+
+void RenamePage::onMoveUpClicked() {
+    auto selectedItems = m_previewTable->selectionModel()->selectedRows();
+    if (selectedItems.size() != 1) return;
+
+    int row = selectedItems.first().row();
+    if (row > 0 && row < m_filePaths.size()) {
+        m_filePaths.swapItemsAt(row, row - 1);
+        refreshPreview();
+        m_previewTable->selectRow(row - 1);
+    }
+}
+
+void RenamePage::onMoveDownClicked() {
+    auto selectedItems = m_previewTable->selectionModel()->selectedRows();
+    if (selectedItems.size() != 1) return;
+
+    int row = selectedItems.first().row();
+    if (row >= 0 && row < m_filePaths.size() - 1) {
+        m_filePaths.swapItemsAt(row, row + 1);
+        refreshPreview();
+        m_previewTable->selectRow(row + 1);
+    }
+}
+
+void RenamePage::dragEnterEvent(QDragEnterEvent* event) {
+    if (event->mimeData()->hasUrls()) {
+        event->acceptProposedAction();
+    }
+}
+
+void RenamePage::dropEvent(QDropEvent* event) {
+    const auto urls = event->mimeData()->urls();
+    QStringList paths;
+    for (const auto& url : urls) {
+        if (url.isLocalFile()) {
+            const QString localPath = url.toLocalFile();
+            const QFileInfo fi(localPath);
+            if (fi.isDir()) {
+                QDirIterator it(localPath, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+                while (it.hasNext()) {
+                    paths.append(it.next());
+                }
+            } else if (fi.isFile()) {
+                paths.append(localPath);
+            }
+        }
+    }
+    if (!paths.isEmpty()) {
+        addFilesToList(paths);
+    }
+}
+
+void RenamePage::refreshPreview() {
+    if (m_filePaths.isEmpty()) {
+        m_previewItems.clear();
+        updateTableDisplay();
+        return;
+    }
+
+    const RenameRule rule = currentRule();
+    m_previewItems = RenameEngine::generatePreview(m_filePaths, rule);
+    updateTableDisplay();
+}
+
+void RenamePage::updateTableDisplay() {
+    m_previewTable->setRowCount(m_previewItems.size());
+
+    int conflictCount = 0;
+    int invalidCount = 0;
+    int readyCount = 0;
+
+    for (int i = 0; i < m_previewItems.size(); ++i) {
+        const auto& item = m_previewItems.at(i);
+
+        auto* numItem = new QTableWidgetItem(QString::number(i + 1));
+        numItem->setTextAlignment(Qt::AlignCenter);
+        m_previewTable->setItem(i, 0, numItem);
+
+        auto* origItem = new QTableWidgetItem(item.originalName);
+        m_previewTable->setItem(i, 1, origItem);
+
+        auto* newItem = new QTableWidgetItem(item.newName);
+        m_previewTable->setItem(i, 2, newItem);
+
+        auto* statusItem = new QTableWidgetItem();
+        if (item.status == RenameItemStatus::Conflict) {
+            statusItem->setText(tr("Conflict: %1").arg(item.statusMessage));
+            statusItem->setForeground(QBrush(QColor(230, 70, 70)));
+            conflictCount++;
+        } else if (item.status == RenameItemStatus::InvalidChars) {
+            statusItem->setText(tr("Invalid Name: %1").arg(item.statusMessage));
+            statusItem->setForeground(QBrush(QColor(230, 70, 70)));
+            invalidCount++;
+        } else if (item.status == RenameItemStatus::Success) {
+            statusItem->setText(tr("Success"));
+            statusItem->setForeground(QBrush(QColor(40, 180, 80)));
+        } else if (item.status == RenameItemStatus::Reverted) {
+            statusItem->setText(tr("Reverted"));
+            statusItem->setForeground(QBrush(QColor(100, 160, 240)));
+        } else {
+            statusItem->setText(tr("Ready"));
+            readyCount++;
+        }
+        m_previewTable->setItem(i, 3, statusItem);
+
+        auto* dirItem = new QTableWidgetItem(QDir::toNativeSeparators(item.originalDir));
+        m_previewTable->setItem(i, 4, dirItem);
+
+        auto* sizeItem = new QTableWidgetItem(formatBytes(item.fileSizeBytes));
+        sizeItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        m_previewTable->setItem(i, 5, sizeItem);
+    }
+
+    // Enable execution only if there are items and no conflicts/invalid chars
+    const bool canExecute = !m_previewItems.isEmpty() && conflictCount == 0 && invalidCount == 0;
+    m_executeBtn->setEnabled(canExecute);
+
+    if (m_previewItems.isEmpty()) {
+        m_statusSummaryLabel->setText(tr("No files added. Click 'Add Files' or drag and drop files/folders here."));
+        ui::setTone(m_statusSummaryLabel, ui::Tone::Secondary);
+    } else if (conflictCount > 0 || invalidCount > 0) {
+        m_statusSummaryLabel->setText(tr("Warning: Found %1 conflict(s) and %2 invalid file name(s). Please resolve before renaming.")
+                                          .arg(conflictCount)
+                                          .arg(invalidCount));
+        ui::setTone(m_statusSummaryLabel, ui::Tone::Danger);
+    } else {
+        m_statusSummaryLabel->setText(tr("%1 file(s) ready to rename. No conflicts detected.")
+                                          .arg(m_previewItems.size()));
+        ui::setTone(m_statusSummaryLabel, ui::Tone::Success);
+    }
+}
+
+void RenamePage::onExecuteClicked() {
+    if (m_previewItems.isEmpty()) return;
+
+    auto result = RenameEngine::execute(m_previewItems);
+    m_lastHistory = result.history;
+    m_undoBtn->setEnabled(!m_lastHistory.isEmpty());
+
+    // Update paths to new paths for any further operations
+    QStringList newPaths;
+    for (const auto& item : m_previewItems) {
+        newPaths.append(item.targetPath);
+    }
+    m_filePaths = newPaths;
+
+    m_previewTable->setRowCount(m_previewItems.size());
+    for (int i = 0; i < m_previewItems.size(); ++i) {
+        const auto& item = m_previewItems.at(i);
+        auto* statusItem = m_previewTable->item(i, 3);
+        if (statusItem) {
+            if (item.status == RenameItemStatus::Success) {
+                statusItem->setText(tr("Success"));
+                statusItem->setForeground(QBrush(QColor(40, 180, 80)));
+            } else {
+                statusItem->setText(tr("Error: %1").arg(item.statusMessage));
+                statusItem->setForeground(QBrush(QColor(230, 70, 70)));
+            }
+        }
+    }
+
+    m_statusSummaryLabel->setText(tr("Batch rename completed! Successfully renamed: %1 / %2 file(s).")
+                                      .arg(result.successCount)
+                                      .arg(result.totalCount));
+    ui::setTone(m_statusSummaryLabel, result.failCount == 0 ? ui::Tone::Success : ui::Tone::Danger);
+    m_executeBtn->setEnabled(false);
+}
+
+void RenamePage::onUndoClicked() {
+    if (m_lastHistory.isEmpty()) return;
+
+    int revertedCount = RenameEngine::rollback(m_lastHistory);
+    m_undoBtn->setEnabled(false);
+
+    // Revert paths
+    QStringList revertedPaths;
+    for (const auto& entry : m_lastHistory) {
+        revertedPaths.append(entry.oldPath);
+    }
+    m_filePaths = revertedPaths;
+    m_lastHistory.clear();
+
+    m_statusSummaryLabel->setText(tr("Rollback completed! Restored %1 file(s) to original names.").arg(revertedCount));
+    ui::setTone(m_statusSummaryLabel, ui::Tone::Success);
+
+    refreshPreview();
+}
+
+} // namespace batch_rename

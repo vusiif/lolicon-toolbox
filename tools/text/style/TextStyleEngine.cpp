@@ -52,10 +52,21 @@ Result Engine::transform(const QString& input, std::shared_ptr<const Definition>
         if (input.size() > MaxInputUnits) throw Error::InputTooLarge; if (!input.isValidUtf16()) throw Error::InvalidUnicodeInput;
         const auto text = normalize(input); const auto utf8 = text.toUtf8(); if (utf8.size() > MaxInputBytes) throw Error::InputTooLarge; check();
         const auto preset = style->presets[presetID]; QHash<char32_t, QList<const Rule*>> index;
-        for (const auto& rule : style->rules) { check(); if (preset.groups.contains(rule.group)) index[rule.source.toUcs4().first()].append(&rule); }
+        const bool filterGroups = !control.allowedGroups.isEmpty();
+        for (const auto& rule : style->rules) {
+            check();
+            if (filterGroups ? control.allowedGroups.contains(rule.group) : preset.groups.contains(rule.group))
+                index[rule.source.toUcs4().first()].append(&rule);
+        }
         for (auto it = index.begin(); it != index.end(); ++it) std::sort(it->begin(), it->end(), [](auto a, auto b) { return a->source.size() > b->source.size(); });
         QList<const Decorator*> wrappers; QList<uint64_t> wrapperWeights;
-        for (const auto& id : preset.decorators) for (const auto& d : style->decorators) if (d.id == id) { wrappers.append(&d); wrapperWeights.append(d.weight); break; }
+        const int decorateRate = control.overrideDecorateRate >= 0 ? std::clamp(control.overrideDecorateRate, 0, 10000) : preset.decorateRate;
+        const auto& decoratorIds = preset.decorators;
+        for (const auto& id : decoratorIds) for (const auto& d : style->decorators) if (d.id == id) { wrappers.append(&d); wrapperWeights.append(d.weight); break; }
+        if (wrappers.isEmpty() && decorateRate > 0) for (const auto& d : style->decorators) { wrappers.append(&d); wrapperWeights.append(d.weight); }
+        QStringList sortedProtected;
+        for (const auto& w : control.protectedWords) { const auto trimmed = w.trimmed(); if (!trimmed.isEmpty() && !sortedProtected.contains(trimmed)) sortedProtected.append(trimmed); }
+        std::sort(sortedProtected.begin(), sortedProtected.end(), [](const QString& a, const QString& b) { return a.size() > b.size(); });
         Random random(seedValue, check); Result result; result.stats.inputBytes = utf8.size(); qsizetype outBytes = 0, outUnits = 0;
         auto append = [&](QString& buffer, const QStringView chunk) { const auto bytes = chunk.toUtf8().size(); if (outBytes + bytes > MaxOutputBytes || outUnits + chunk.size() > MaxOutputUnits) throw Error::OutputTooLarge; buffer.append(chunk); outBytes += bytes; outUnits += chunk.size(); };
         qsizetype start = 0;
@@ -69,7 +80,20 @@ Result Engine::transform(const QString& input, std::shared_ptr<const Definition>
             append(leading, QStringView(line).left(bodyStart));
             int token = first;
             while (token < last) {
-                check(); const auto pos = boundaries[token]; const auto scalar = QChar::isHighSurrogate(line[pos].unicode()) ? QChar::surrogateToUcs4(line[pos], line[pos + 1]) : static_cast<char32_t>(line[pos].unicode());
+                check(); const auto pos = boundaries[token];
+                qsizetype protectedEnd = -1;
+                for (const auto& pw : sortedProtected) {
+                    if (const auto stop = pos + pw.size(); stop <= bodyEnd && ends.contains(stop) && QStringView(line).mid(pos, pw.size()) == pw) {
+                        protectedEnd = stop;
+                        break;
+                    }
+                }
+                if (protectedEnd > pos) {
+                    append(body, QStringView(line).mid(pos, protectedEnd - pos));
+                    while (boundaries[token] < protectedEnd) ++token;
+                    continue;
+                }
+                const auto scalar = QChar::isHighSurrogate(line[pos].unicode()) ? QChar::surrogateToUcs4(line[pos], line[pos + 1]) : static_cast<char32_t>(line[pos].unicode());
                 const Rule* match = nullptr;
                 if (const auto rules = index.constFind(scalar); rules != index.cend()) for (auto* rule : *rules) { check(); if (const auto stop = pos + rule->source.size(); stop <= bodyEnd && ends.contains(stop) && QStringView(line).mid(pos, rule->source.size()) == rule->source) { match = rule; break; } }
                 if (!match) { append(body, QStringView(line).mid(pos, boundaries[token + 1] - pos)); ++token; continue; }
@@ -80,7 +104,7 @@ Result Engine::transform(const QString& input, std::shared_ptr<const Definition>
             }
             append(trailing, QStringView(line).mid(bodyEnd));
             QString prefix, suffix;
-            if (first < last && random.gate(preset.decorateRate)) { const auto* wrapper = wrappers[random.choose(wrapperWeights)]; append(prefix, wrapper->prefix); append(suffix, wrapper->suffix); ++result.stats.decorated; }
+            if (first < last && !wrappers.isEmpty() && random.gate(decorateRate)) { const auto* wrapper = wrappers[random.choose(wrapperWeights)]; append(prefix, wrapper->prefix); append(suffix, wrapper->suffix); ++result.stats.decorated; }
             result.output += leading; result.output += prefix; result.output += body; result.output += suffix; result.output += trailing;
             if (newline >= 0) append(result.output, QStringView(u"\n")); start = end + 1;
         } while (start <= text.size());

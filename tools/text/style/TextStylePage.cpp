@@ -8,6 +8,7 @@
 #include <ElaComboBox.h>
 #include <ElaPushButton.h>
 #include <ElaIconButton.h>
+#include <ElaFlowLayout.h>
 #include <QValidator>
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -24,6 +25,8 @@
 #include <QCheckBox>
 #include <QJsonArray>
 #include <QGridLayout>
+#include <QRegularExpression>
+#include <QSet>
 #include <QtConcurrentRun>
 using namespace textstyle;
 namespace {
@@ -49,8 +52,13 @@ public:
         input = input.toLower(); return Acceptable;
     }
 };
+QString compactPreview(QString text) {
+    text.replace('\n', QChar(0x23CE));
+    return text.size() > 28 ? text.left(26) + QStringLiteral("…") : text;
 }
-TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings) : ToolPage(parent), m_settings(settings), m_loaded(Loader::builtin()), m_aiService(new ai::AiService(this)), m_runner(Engine::transform) {
+}
+TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
+    : ToolPage(parent), m_settings(settings), m_loaded(Loader::builtin()), m_builtins(Loader::builtins()), m_aiService(new ai::AiService(this)), m_runner(Engine::transform) {
     setObjectName("textStylePage");
     m_clipboardWriter = [](const QString& text) { auto* clipboard = QApplication::clipboard(); clipboard->setText(text); return clipboard->ownsClipboard(); };
     auto* outer = new QVBoxLayout(this); outer->setContentsMargins(0, 0, 0, 0);
@@ -64,12 +72,17 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings) : ToolPage(
     };
     connect(eTheme, &ElaTheme::themeModeChanged, this, backdrop); backdrop();
     auto* layout = new QVBoxLayout(content); layout->setContentsMargins(32, 28, 32, 28); layout->setSpacing(12);
-    layout->setSizeConstraint(QLayout::SetMinAndMaxSize);
-    m_title = ui::label({}, 18, ui::Tone::Primary, content); m_description = ui::label({}, 10, ui::Tone::Secondary, content);
+    m_title = ui::label({}, 18, ui::Tone::Primary, content); m_title->setWordWrap(true);
+    m_description = ui::label({}, 10, ui::Tone::Secondary, content); m_description->setWordWrap(true);
     m_styleLabel = ui::label({}, 10, ui::Tone::Secondary, content); m_presetLabel = ui::label({}, 10, ui::Tone::Secondary, content);
     m_inputLabel = ui::label({}, 10, ui::Tone::Secondary, content); m_outputLabel = ui::label({}, 10, ui::Tone::Secondary, content);
-    m_status = ui::label({}, 10, ui::Tone::Secondary, content); m_status->setTextFormat(Qt::PlainText); m_status->setObjectName("textStyleStatus");
-    m_styles = new ElaComboBox(content); m_styles->setObjectName("textStyleStyle"); if (m_loaded.style) m_styles->addItem({}, m_loaded.style->id);
+    m_status = ui::label({}, 10, ui::Tone::Secondary, content); m_status->setTextFormat(Qt::PlainText); m_status->setWordWrap(true); m_status->setObjectName("textStyleStatus");
+    m_styles = new ElaComboBox(content); m_styles->setObjectName("textStyleStyle");
+    if (!m_builtins.isEmpty()) {
+        for (const auto& item : m_builtins) if (item.style) m_styles->addItem({}, item.style->id);
+    } else if (m_loaded.style) {
+        m_styles->addItem({}, m_loaded.style->id);
+    }
     m_presets = new ElaComboBox(content); m_presets->setObjectName("textStylePreset");
     for (const auto* preset : {"light", "medium", "heavy"}) m_presets->addItem(QString(), QString::fromLatin1(preset));
     m_presets->setCurrentIndex(m_presets->findData(settings ? settings->textStylePreset() : "medium"));
@@ -88,7 +101,10 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings) : ToolPage(
     auto button = [content](const char* name) { auto* w = new ElaPushButton(content); w->setObjectName(name); return w; };
     m_encodeMode=button("textStyleEncodeMode"); m_restoreMode=button("textStyleRestoreMode");
     m_encodeMode->setCheckable(true); m_restoreMode->setCheckable(true); m_encodeMode->setChecked(true);
-    auto* modes=new QHBoxLayout; modes->addWidget(m_encodeMode); modes->addWidget(m_restoreMode); modes->addStretch();
+    m_liveConvert = new QCheckBox(content); m_liveConvert->setObjectName("textStyleLiveConvert");
+    m_useCustomRules = new QCheckBox(content); m_useCustomRules->setObjectName("textStyleUseCustomRules");
+    auto* modes=new ElaFlowLayout(0, 8, 6); modes->setIsAnimation(false);
+    modes->addWidget(m_encodeMode); modes->addWidget(m_restoreMode); modes->addWidget(m_liveConvert); modes->addWidget(m_useCustomRules);
     m_convert = button("textStyleConvert"); ui::primaryButton(m_convert); m_randomConvert = button("textStyleRandomConvert"); m_cancel = button("textStyleCancel"); m_clear = button("textStyleClear"); m_copy = button("textStyleCopy");
     auto* actions = new QHBoxLayout; actions->addWidget(m_convert); actions->addWidget(m_randomConvert); actions->addWidget(m_cancel); actions->addWidget(m_clear); actions->addStretch();
     auto* outputActions = new QHBoxLayout; outputActions->addWidget(m_copy); outputActions->addStretch();
@@ -101,12 +117,53 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings) : ToolPage(
     m_copySeed = button("textStyleCopySeed");
     m_seedArea=new QWidget(content); auto* seedRow = new QHBoxLayout(m_seedArea); seedRow->setContentsMargins(0,0,0,0); seedRow->addWidget(m_seed, 1); seedRow->addWidget(m_randomSeed); seedRow->addWidget(m_copySeed);
     form->addRow(m_seedLabel, m_seedArea);
+
+    m_customArea = new QWidget(content);
+    auto* customLayout = new QVBoxLayout(m_customArea); customLayout->setContentsMargins(0, 0, 0, 0); customLayout->setSpacing(6);
+    auto* groupRow = new ElaFlowLayout(0, 10, 6); groupRow->setIsAnimation(false);
+    m_groupCore = new QCheckBox(m_customArea); m_groupCore->setChecked(true);
+    m_groupExtended = new QCheckBox(m_customArea); m_groupExtended->setChecked(true);
+    m_groupExpressive = new QCheckBox(m_customArea); m_groupExpressive->setChecked(true);
+    m_groupDictionary = new QCheckBox(m_customArea); m_groupDictionary->setChecked(true);
+    m_decorationsCheck = new QCheckBox(m_customArea); m_decorationsCheck->setChecked(false);
+    groupRow->addWidget(m_groupCore); groupRow->addWidget(m_groupExtended); groupRow->addWidget(m_groupExpressive); groupRow->addWidget(m_groupDictionary); groupRow->addWidget(m_decorationsCheck);
+    auto* protectedRow = new QHBoxLayout;
+    m_protectedLabel = ui::label({}, 10, ui::Tone::Secondary, m_customArea);
+    m_protectedWords = new ElaLineEdit(m_customArea); m_protectedWords->setObjectName("textStyleProtectedWords");
+    protectedRow->addWidget(m_protectedLabel); protectedRow->addWidget(m_protectedWords, 1);
+    customLayout->addLayout(groupRow); customLayout->addLayout(protectedRow);
+    m_customArea->setVisible(false);
+
     m_restoreArea=new QWidget(content); auto* restoration=new QVBoxLayout(m_restoreArea); restoration->setContentsMargins(0,0,0,0);
     m_removeWrappers=new QCheckBox(m_restoreArea); m_removeWrappers->setObjectName("textStyleRemoveWrappers"); m_removeWrappers->setChecked(true); restoration->addWidget(m_removeWrappers);
     auto* choices=new QGridLayout; m_restoreChoiceLayout=choices;
     for(int i=0;i<5;++i) { auto* b=button(qPrintable(QString("textStyleRestoreCandidate%1").arg(i))); b->setCheckable(true); m_restoreChoices[i]=b; choices->addWidget(b,0,i);
         connect(b,&ElaPushButton::clicked,this,[this,i] { if(i<m_restored.candidates.size()) { m_selectedRestore=i; m_showAi=false; m_copied=false; showOutput(); refresh(); } }); }
     restoration->addLayout(choices);
+
+    m_variantArea = new QWidget(content);
+    auto* variantBox = new QVBoxLayout(m_variantArea); variantBox->setContentsMargins(0, 0, 0, 0); variantBox->setSpacing(4);
+    m_variantLabel = ui::label({}, 9, ui::Tone::Secondary, m_variantArea);
+    m_variantLayout = new QGridLayout; m_variantLayout->setSpacing(6);
+    for (int i = 0; i < 4; ++i) {
+        auto* vb = button(qPrintable(QString("textStyleVariant%1").arg(i)));
+        vb->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        m_variantButtons[i] = vb;
+        m_variantLayout->addWidget(vb, 0, i);
+        connect(vb, &ElaPushButton::clicked, this, [this, i] {
+            if (i < m_variants.size()) {
+                m_showAi = false;
+                m_result.output = m_variants[i];
+                showOutput();
+                m_copied = m_clipboardWriter(Engine::normalize(m_variants[i]));
+                m_clipboardFailed = !m_copied;
+                refresh();
+            }
+        });
+    }
+    variantBox->addWidget(m_variantLabel); variantBox->addLayout(m_variantLayout);
+    m_variantArea->setVisible(false);
+
     auto* views=new QHBoxLayout; m_localView=button("textStyleLocalView"); m_aiView=button("textStyleAiView");
     views->addWidget(m_localView); views->addWidget(m_aiView); views->addStretch(); right->insertLayout(1,views);
     m_localView->setCheckable(true); m_aiView->setCheckable(true);
@@ -115,32 +172,56 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings) : ToolPage(
     m_aiRun=button("textStyleAiRun"); m_aiCancel=button("textStyleAiCancel");
     auto* aiActions=new QHBoxLayout; aiActions->addWidget(m_aiRun); aiActions->addWidget(m_aiCancel); aiActions->addStretch();
     m_aiHint=ui::label({},9,ui::Tone::Secondary,content); m_aiStatus=ui::label({},9,ui::Tone::Secondary,content);
-    m_aiHint->setTextFormat(Qt::PlainText); m_aiStatus->setTextFormat(Qt::PlainText); m_aiStatus->setObjectName("textStyleAiStatus");
-    layout->addWidget(m_title); layout->addWidget(m_description); layout->addLayout(modes); layout->addLayout(options); layout->addLayout(form); layout->addWidget(m_restoreArea); layout->addLayout(columns); layout->addWidget(m_status);
+    m_aiHint->setTextFormat(Qt::PlainText); m_aiHint->setWordWrap(true);
+    m_aiStatus->setTextFormat(Qt::PlainText); m_aiStatus->setWordWrap(true); m_aiStatus->setObjectName("textStyleAiStatus");
+    layout->addWidget(m_title); layout->addWidget(m_description); layout->addLayout(modes); layout->addLayout(options); layout->addLayout(form); layout->addWidget(m_customArea); layout->addWidget(m_restoreArea); layout->addLayout(columns); layout->addWidget(m_variantArea); layout->addWidget(m_status);
     layout->addLayout(aiActions); layout->addWidget(m_aiHint); layout->addWidget(m_aiStatus);
     layout->addStretch();
-    connect(m_input, &ElaPlainTextEdit::textChanged, this, &TextStylePage::invalidate);
-    connect(m_seed, &QLineEdit::textChanged, this, &TextStylePage::invalidate);
-    connect(m_styles, &QComboBox::currentIndexChanged, this, &TextStylePage::invalidate);
-    connect(m_presets, &QComboBox::currentIndexChanged, this, [this] { invalidate(); savePreferences(); });
-    auto selectMode=[this](const bool reverse) { m_encodeMode->setChecked(!reverse); m_restoreMode->setChecked(reverse); invalidate(); retranslate(); };
+
+    m_liveTimer.setSingleShot(true);
+    m_liveTimer.setInterval(180);
+    connect(&m_liveTimer, &QTimer::timeout, this, [this] {
+        if (!busy() && !restoring() && !inputText().isEmpty()) run();
+    });
+
+    auto onRuleParamChanged = [this] { invalidate(); scheduleLiveConvert(); };
+    connect(m_input, &ElaPlainTextEdit::textChanged, this, onRuleParamChanged);
+    connect(m_seed, &QLineEdit::textChanged, this, onRuleParamChanged);
+    connect(m_styles, &QComboBox::currentIndexChanged, this, [this] { syncGroupCheckboxes(); invalidate(); scheduleLiveConvert(); });
+    connect(m_presets, &QComboBox::currentIndexChanged, this, [this] { syncGroupCheckboxes(); invalidate(); savePreferences(); scheduleLiveConvert(); });
+    connect(m_liveConvert, &QCheckBox::toggled, this, [this](bool on) { if (on && !restoring() && !inputText().isEmpty() && !busy()) run(); });
+    connect(m_useCustomRules, &QCheckBox::toggled, this, [this](bool) { syncGroupCheckboxes(); invalidate(); scheduleLiveConvert(); });
+    for (auto* cb : {m_groupCore, m_groupExtended, m_groupExpressive, m_groupDictionary, m_decorationsCheck})
+        connect(cb, &QCheckBox::toggled, this, onRuleParamChanged);
+    connect(m_protectedWords, &QLineEdit::textChanged, this, onRuleParamChanged);
+
+    auto selectMode=[this](const bool reverse) { m_encodeMode->setChecked(!reverse); m_restoreMode->setChecked(reverse); m_liveTimer.stop(); invalidate(); retranslate(); };
     connect(m_encodeMode,&ElaPushButton::clicked,this,[selectMode] { selectMode(false); });
     connect(m_restoreMode,&ElaPushButton::clicked,this,[selectMode] { selectMode(true); });
     connect(m_removeWrappers,&QCheckBox::toggled,this,&TextStylePage::invalidate);
     connect(m_convert, &ElaPushButton::clicked, this, &TextStylePage::run);
     connect(m_randomConvert, &ElaPushButton::clicked, this, [this] {
-        if (busy() || inputText().isEmpty() || !m_loaded.style || restoring()) return;
+        if (busy() || inputText().isEmpty() || !currentStyle().style || restoring()) return;
         randomizeSeed(); run();
     });
     connect(m_randomSeed, &ElaIconButton::clicked, this, &TextStylePage::randomizeSeed);
-    connect(m_cancel, &ElaPushButton::clicked, this, [this] { invalidate(); m_error = Error::Cancelled; refresh(); });
-    connect(m_clear, &ElaPushButton::clicked, this, [this] { m_input->clear(); invalidate(); });
+    connect(m_cancel, &ElaPushButton::clicked, this, [this] { m_liveTimer.stop(); invalidate(); m_error = Error::Cancelled; refresh(); });
+    connect(m_clear, &ElaPushButton::clicked, this, [this] { m_liveTimer.stop(); m_input->clear(); invalidate(); });
     connect(m_copy, &ElaPushButton::clicked, this, [this] { if (m_copy->isEnabled()) { m_copied = m_clipboardWriter(Engine::normalize(m_output->document()->toRawText())); m_clipboardFailed = !m_copied; refresh(); } });
     connect(m_copySeed, &ElaPushButton::clicked, this, [this] { if (UserSeed seed; Engine::userSeed(m_seed->text(), seed)) { m_copied = m_clipboardWriter(seed.text); m_clipboardFailed = !m_copied; refresh(); } });
     connect(&m_worker, &QFutureWatcher<Result>::finished, this, [this] {
         if (m_submittedRevision != m_revision) { refresh(); return; }
         auto result = m_worker.result(); m_error = result.error; m_success = result.success();
-        if (m_success) { m_result = std::move(result); const QSignalBlocker block(m_seed); m_seed->setText(m_result.metadata["seed_text"].toString()); showOutput(); }
+        if (m_success) {
+            m_result = std::move(result);
+            const QSignalBlocker block(m_seed);
+            m_seed->setText(m_result.metadata["seed_text"].toString());
+            showOutput();
+            UserSeed seed;
+            if (Engine::userSeed(m_seed->text(), seed) && inputText().toUtf8().size() <= 4096) {
+                generateVariants(inputText(), m_presets->currentData().toString(), seed.value);
+            }
+        }
         refresh();
     });
     connect(&m_restoreWorker,&QFutureWatcher<Restoration>::finished,this,[this] {
@@ -162,15 +243,82 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings) : ToolPage(
     connect(m_aiService,&ai::AiService::progress,this,[this](const bool thinking,const int characters) { m_aiThinking=thinking; m_aiCharacters=characters; refreshAi(); });
     m_aiTimer.setInterval(500); connect(&m_aiTimer,&QTimer::timeout,this,&TextStylePage::refreshAi);
     if(m_settings) connect(m_settings,&AppSettings::aiConfigurationChanged,this,[this] { invalidate(); });
+    syncGroupCheckboxes();
     retranslate();
 }
-TextStylePage::~TextStylePage() { if (m_cancelToken) m_cancelToken->store(true); static_cast<void>(m_aiService->disconnect(this)); m_aiService->cancel(); }
+TextStylePage::~TextStylePage() { m_liveTimer.stop(); if (m_cancelToken) m_cancelToken->store(true); static_cast<void>(m_aiService->disconnect(this)); m_aiService->cancel(); }
 bool TextStylePage::restoring() const { return m_restoreMode->isChecked(); }
 bool TextStylePage::busy() const { return m_worker.isRunning() || m_restoreWorker.isRunning() || m_aiService->isBusy(); }
 QString TextStylePage::inputText() const { return m_input->document()->toRawText(); }
+const Loaded& TextStylePage::currentStyle() const {
+    const int idx = m_styles ? m_styles->currentIndex() : 0;
+    if (idx >= 0 && idx < m_builtins.size()) return m_builtins[idx];
+    return m_loaded;
+}
+Control TextStylePage::buildControl(const std::shared_ptr<std::atomic_bool>& token) const {
+    Control control{.cancelled = token};
+    if (m_useCustomRules && m_useCustomRules->isChecked()) {
+        QStringList groups;
+        if (m_groupCore->isVisible() && m_groupCore->isChecked()) groups << "core";
+        if (m_groupExtended->isVisible() && m_groupExtended->isChecked()) groups << "extended";
+        if (m_groupExpressive->isVisible() && m_groupExpressive->isChecked()) groups << "expressive";
+        if (m_groupDictionary->isVisible() && m_groupDictionary->isChecked()) groups << "dictionary";
+        if (!groups.isEmpty()) control.allowedGroups = groups;
+        else control.allowedGroups = QStringList{"__none__"};
+        control.overrideDecorateRate = (m_decorationsCheck->isVisible() && m_decorationsCheck->isChecked()) ? 10000 : 0;
+        const auto rawWords = m_protectedWords->text().split(QRegularExpression("[,，\\s]+"), Qt::SkipEmptyParts);
+        control.protectedWords = rawWords;
+    }
+    return control;
+}
+void TextStylePage::syncGroupCheckboxes() {
+    const auto style = currentStyle().style;
+    if (!style) return;
+    QSet<QString> available;
+    for (const auto& r : style->rules) available.insert(r.group);
+    m_groupCore->setVisible(available.contains("core"));
+    m_groupExtended->setVisible(available.contains("extended"));
+    m_groupExpressive->setVisible(available.contains("expressive"));
+    m_groupDictionary->setVisible(available.contains("dictionary"));
+    m_decorationsCheck->setVisible(!style->decorators.isEmpty());
+    if (!m_useCustomRules->isChecked()) {
+        const auto presetId = m_presets->currentData().toString();
+        if (style->presets.contains(presetId)) {
+            const auto& preset = style->presets[presetId];
+            const QSignalBlocker b1(m_groupCore), b2(m_groupExtended), b3(m_groupExpressive), b4(m_groupDictionary), b5(m_decorationsCheck);
+            m_groupCore->setChecked(preset.groups.contains("core"));
+            m_groupExtended->setChecked(preset.groups.contains("extended"));
+            m_groupExpressive->setChecked(preset.groups.contains("expressive"));
+            m_groupDictionary->setChecked(preset.groups.contains("dictionary"));
+            m_decorationsCheck->setChecked(preset.decorateRate > 0);
+        }
+    }
+}
+void TextStylePage::scheduleLiveConvert() {
+    if (m_liveConvert && m_liveConvert->isChecked() && !restoring() && !inputText().isEmpty() && inputText().toUtf8().size() <= 16 * 1024) {
+        m_liveTimer.start();
+    } else {
+        m_liveTimer.stop();
+    }
+}
+void TextStylePage::generateVariants(const QString& input, const QString& preset, uint64_t baseSeed) {
+    m_variants.clear();
+    const auto style = currentStyle().style;
+    if (!style) return;
+    const auto control = buildControl({});
+    QSet<QString> seen;
+    seen.insert(m_result.output);
+    for (uint64_t offset = 1; offset <= 8 && m_variants.size() < 4; ++offset) {
+        const auto r = m_runner(input, style, preset, baseSeed + offset, control);
+        if (r.success() && !r.output.isEmpty() && !seen.contains(r.output)) {
+            seen.insert(r.output);
+            m_variants.append(r.output);
+        }
+    }
+}
 void TextStylePage::savePreferences() { if (m_settings) m_settings->setTextStylePreset(m_presets->currentData().toString()); }
 void TextStylePage::invalidate() {
-    ++m_revision; if (m_cancelToken) m_cancelToken->store(true); m_success = false; m_result = {}; m_error = Error::None; m_copied = false; m_clipboardFailed = false; m_output->clear(); refresh();
+    ++m_revision; if (m_cancelToken) m_cancelToken->store(true); m_success = false; m_result = {}; m_error = Error::None; m_copied = false; m_clipboardFailed = false; m_variants.clear(); m_output->clear(); refresh();
     m_aiRevision=UINT64_MAX; m_aiTimer.stop(); m_aiService->cancel(); m_aiReply={}; m_showAi=false; m_aiMessage.clear(); m_restored={}; m_selectedRestore=0; refresh();
 }
 void TextStylePage::randomizeSeed() {
@@ -181,18 +329,20 @@ void TextStylePage::randomizeSeed() {
 }
 void TextStylePage::run() {
     if (busy() || inputText().isEmpty()) return;
+    const auto& loaded = currentStyle();
     if(restoring()) {
         invalidate(); m_submittedRevision=m_revision; m_cancelToken=std::make_shared<std::atomic_bool>(false);
-        const auto input=inputText(); const auto style=m_loaded.style; const auto token=m_cancelToken; const bool wrappers=m_removeWrappers->isChecked();
+        const auto input=inputText(); const auto style=loaded.style; const auto token=m_cancelToken; const bool wrappers=m_removeWrappers->isChecked();
         m_restoreWorker.setFuture(QtConcurrent::run([input,style,token,wrappers] { return Restore::run(input,style,wrappers,Control{.cancelled = token}); })); refresh(); return;
     }
     UserSeed seed;
     if (!Engine::userSeed(m_seed->text(), seed)) { invalidate(); m_error = Error::InvalidSeed; refresh(); return; }
-    if (!m_loaded.style) { m_error = m_loaded.error; refresh(); return; }
+    if (!loaded.style) { m_error = loaded.error; refresh(); return; }
     invalidate(); m_submittedRevision = m_revision; m_cancelToken = std::make_shared<std::atomic_bool>(false);
-    const auto input = inputText(), preset = m_presets->currentData().toString(); const auto style = m_loaded.style; const auto token = m_cancelToken; const auto runner = m_runner;
-    m_worker.setFuture(QtConcurrent::run([input, preset, style, seed, token, runner] {
-        auto result = runner(input, style, preset, seed.value, Control{.cancelled = token});
+    const auto input = inputText(), preset = m_presets->currentData().toString(); const auto style = loaded.style; const auto token = m_cancelToken; const auto runner = m_runner;
+    const auto control = buildControl(token);
+    m_worker.setFuture(QtConcurrent::run([input, preset, style, seed, control, runner] {
+        auto result = runner(input, style, preset, seed.value, control);
         if (result.success()) {
             result.metadata["reproduction_schema_version"] = 2;
             result.metadata["seed_text"] = seed.text; result.metadata["seed_mapping_id"] = seed.mapping;
@@ -203,10 +353,24 @@ void TextStylePage::run() {
 void TextStylePage::refresh() {
     const bool running = m_worker.isRunning() || m_restoreWorker.isRunning(); const auto input = inputText(); UserSeed seed;
     const bool validSeed = Engine::userSeed(m_seed->text(), seed);
-    m_convert->setEnabled(!busy() && !input.isEmpty() && (restoring() || validSeed) && static_cast<bool>(m_loaded.style)); m_cancel->setVisible(running);
-    m_randomConvert->setEnabled(!busy() && !input.isEmpty() && static_cast<bool>(m_loaded.style)); m_randomConvert->setVisible(!restoring());
+    const auto& loaded = currentStyle();
+    m_convert->setEnabled(!busy() && !input.isEmpty() && (restoring() || validSeed) && static_cast<bool>(loaded.style)); m_cancel->setVisible(running);
+    m_randomConvert->setEnabled(!busy() && !input.isEmpty() && static_cast<bool>(loaded.style)); m_randomConvert->setVisible(!restoring());
     m_copy->setEnabled((m_showAi ? !m_aiReply.text.isEmpty() : m_success) && !busy()); m_copySeed->setEnabled(validSeed);
-    m_seedArea->setVisible(!restoring()); m_seedLabel->setVisible(!restoring()); m_presets->setVisible(!restoring()); m_presetLabel->setVisible(!restoring()); m_restoreArea->setVisible(restoring());
+    m_seedArea->setVisible(!restoring()); m_seedLabel->setVisible(!restoring()); m_presets->setVisible(!restoring()); m_presetLabel->setVisible(!restoring());
+    m_liveConvert->setVisible(!restoring()); m_useCustomRules->setVisible(!restoring());
+    m_customArea->setVisible(!restoring() && m_useCustomRules->isChecked());
+    m_restoreArea->setVisible(restoring());
+    m_variantArea->setVisible(!restoring() && m_success && !m_variants.isEmpty() && !m_showAi);
+    for (int i = 0; i < 4; ++i) {
+        auto* vb = m_variantButtons[i];
+        const bool has = i < m_variants.size();
+        vb->setVisible(has);
+        if (has) {
+            vb->setText(compactPreview(m_variants[i]));
+            vb->setToolTip(m_variants[i]);
+        }
+    }
     selection(m_encodeMode,!restoring()); selection(m_restoreMode,restoring());
     for(int i=0;i<5;++i) { auto* b=m_restoreChoices[i]; b->setEnabled(m_success && i<m_restored.candidates.size()); selection(b,!m_showAi && i==m_selectedRestore && m_success);
         b->setVisible(i==0 || (m_success && i<m_restored.candidates.size()));
@@ -217,7 +381,7 @@ void TextStylePage::refresh() {
     m_localView->setEnabled(m_success); m_aiView->setEnabled(!m_aiReply.text.isEmpty());
     selection(m_localView,m_success && !m_showAi); selection(m_aiView,m_showAi && !m_aiReply.text.isEmpty());
     m_outputLabel->setText(m_showAi ? tr("AI suggestion") : restoring() ? tr("Restoration candidate") : tr("Styled text"));
-    if (!m_loaded.style) m_status->setText(tr("Style unavailable: %1").arg(m_loaded.detail));
+    if (!loaded.style) m_status->setText(tr("Style unavailable: %1").arg(loaded.detail));
     else if (running) m_status->setText(tr("Converting locally… Editing input or options cancels this snapshot."));
     else if ((!restoring() && !validSeed) || m_error == Error::InvalidSeed) m_status->setText(tr("Enter a seed or use the dice button."));
     else if (m_error != Error::None) {
@@ -241,10 +405,30 @@ void TextStylePage::refresh() {
 void TextStylePage::retranslate() {
     m_title->setText(tr("Text Style Converter")); m_description->setText(tr("Local styling and restoration candidates. AI assistance sends text only when you click its button."));
     m_encodeMode->setText(tr("Style text")); m_restoreMode->setText(tr("Restore text"));
+    m_liveConvert->setText(tr("Live convert"));
+    m_useCustomRules->setText(tr("Custom rules"));
+    m_groupCore->setText(tr("Core"));
+    m_groupExtended->setText(tr("Extended"));
+    m_groupExpressive->setText(tr("Expressive"));
+    m_groupDictionary->setText(tr("Dictionary"));
+    m_decorationsCheck->setText(tr("Line decorations"));
+    m_protectedLabel->setText(tr("Keep untouched"));
+    m_protectedWords->setPlaceholderText(tr("Words separated by spaces or commas..."));
+    m_variantLabel->setText(tr("More variants (click to apply & copy):"));
     m_removeWrappers->setText(tr("Remove recognized paired line decorations"));
     m_styleLabel->setText(tr("Style")); m_presetLabel->setText(tr("Intensity")); m_inputLabel->setText(tr("Input text")); m_outputLabel->setText(tr("Result"));
     const auto locale = m_settings ? m_settings->locale() : "en";
-    if (m_loaded.style) { QSignalBlocker block(m_styles); m_styles->setItemText(0, m_loaded.style->names.value(locale).toString(m_loaded.style->names["en"].toString())); }
+    if (!m_builtins.isEmpty()) {
+        const QSignalBlocker block(m_styles);
+        for (int i = 0; i < m_builtins.size(); ++i) {
+            if (m_builtins[i].style) {
+                m_styles->setItemText(i, m_builtins[i].style->names.value(locale).toString(m_builtins[i].style->names["en"].toString()));
+            }
+        }
+    } else if (m_loaded.style) {
+        QSignalBlocker block(m_styles);
+        m_styles->setItemText(0, m_loaded.style->names.value(locale).toString(m_loaded.style->names["en"].toString()));
+    }
     { QSignalBlocker block(m_presets); m_presets->setItemText(0, tr("Light")); m_presets->setItemText(1, tr("Medium")); m_presets->setItemText(2, tr("Heavy")); }
     m_convert->setText(restoring() ? tr("Restore locally") : tr("Convert")); m_randomConvert->setText(tr("Random convert"));
     m_randomConvert->setToolTip(tr("Choose a new seed and convert immediately"));
@@ -260,6 +444,7 @@ void TextStylePage::showOutput() {
 }
 void TextStylePage::runAi() {
     if(busy() || !m_settings || inputText().isEmpty()) return;
+    const auto& loaded = currentStyle();
     m_aiReply={}; m_showAi=false; m_aiMessage.clear(); showOutput(); m_aiRevision=m_revision;
     QJsonArray candidates;
     if(m_success && restoring()) for(const auto& text:m_restored.candidates) candidates.append(QJsonObject{{"text",text}});
@@ -268,13 +453,14 @@ void TextStylePage::runAi() {
     UserSeed seed; Engine::userSeed(m_seed->text(),seed);
     const auto original=Engine::normalize(inputText());
     QJsonArray hints;
-    if(!restoring() && m_loaded.style) for(const auto& rule:m_loaded.style->rules) {
+    if(!restoring() && loaded.style) for(const auto& rule:loaded.style->rules) {
         if(!original.contains(rule.source)) continue;
         QJsonArray alternatives; for(const auto& choice:rule.choices) alternatives.append(choice.text);
         hints.append(QJsonObject{{"source",rule.source},{"alternatives",alternatives}}); if(hints.size()==32) break;
     }
+    const QString styleId = loaded.style ? loaded.style->id : QStringLiteral("mars_classic");
     const QJsonObject context{{"task",restoring() ? "text_style_restore" : "text_style_encode"},{"original_text",original},
-        {"candidates",candidates},{"ambiguities",m_restored.ambiguities},{"style_id","mars_classic"},
+        {"candidates",candidates},{"ambiguities",m_restored.ambiguities},{"style_id",styleId},
         {"intensity",m_presets->currentData().toString()},{"seed",seed.text},{"rule_hints",hints},{"remove_line_decorations",m_removeWrappers->isChecked()}};
     m_aiThinking=false; m_aiCharacters=0; m_aiElapsed.start();
     m_aiService->analyze(m_settings->aiConfiguration(),context,m_settings->locale());
@@ -297,4 +483,5 @@ void TextStylePage::resizeEvent(QResizeEvent* event) {
     ToolPage::resizeEvent(event);
     if (const auto direction = width() >= 680 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom; m_columns && m_columns->direction() != direction) m_columns->setDirection(direction);
     if(m_restoreChoiceLayout) { const int columns=width()>=680 ? 5 : 2; for(int i=0;i<5;++i) { m_restoreChoiceLayout->removeWidget(m_restoreChoices[i]); m_restoreChoiceLayout->addWidget(m_restoreChoices[i],i/columns,i%columns); } }
+    if(m_variantLayout) { const int columns=width()>=680 ? 4 : 2; for(int i=0;i<4;++i) { m_variantLayout->removeWidget(m_variantButtons[i]); m_variantLayout->addWidget(m_variantButtons[i],i/columns,i%columns); } }
 }

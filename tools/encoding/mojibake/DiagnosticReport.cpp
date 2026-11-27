@@ -9,7 +9,7 @@
 #include <algorithm>
 namespace mojibake {
 namespace {
-QString tr(const char* source) { return QCoreApplication::translate("DiagnosticReport", source); }
+QString tr(const char* source) { return QCoreApplication::translate("mojibake::DiagnosticReport", source); }
 QJsonObject base(const char* kind, bool bytes) {
     return {{"schema_version", 1}, {"source_kind", kind}, {"assessment", "unavailable"},
             {"original_bytes_available", bytes}, {"inverse_verified", QJsonValue::Null},

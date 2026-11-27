@@ -6,11 +6,17 @@ LazyToolPage::LazyToolPage(const ToolDescriptor& tool, QWidget* parent) : QWidge
     auto* box = new QVBoxLayout(this);
     box->setContentsMargins(0, 0, 0, 0);
 }
+void LazyToolPage::preload()
+{
+    if (!m_page && m_tool.factory) {
+        m_page = m_tool.factory(this);
+        if (m_page) layout()->addWidget(m_page);
+    }
+}
 void LazyToolPage::showEvent(QShowEvent* event)
 {
     if (!m_page) {
-        m_page = m_tool.factory(this);
-        if (m_page) layout()->addWidget(m_page);
+        preload();
     }
     QWidget::showEvent(event);
     if (m_page) m_page->onActivated();
