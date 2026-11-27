@@ -36,6 +36,7 @@ void applyGlobalStyleSheet()
     const QString basicDetailsText = color(ElaThemeType::BasicDetailsText).name();
     const QString primaryNormal = color(ElaThemeType::PrimaryNormal).name();
     const QString selectedText = color(ElaThemeType::BasicTextInvert).name();
+    const QString inputBase = color(ElaThemeType::BasicBase).name();
 
     const QString tabUnselectedBg = isDark ? "#232328" : "#EBECEF";
     const QString tabHoverBg = isDark ? "#2D2D34" : "#F4F5F7";
@@ -126,6 +127,30 @@ void applyGlobalStyleSheet()
             border-bottom: 1px solid %1;
         }
 
+        QDateTimeEdit {
+            background-color: %13;
+            color: %5;
+            border: 1px solid %1;
+            border-radius: 6px;
+            padding: 4px 8px;
+        }
+        QDateTimeEdit:focus {
+            border-color: %7;
+        }
+        QDateTimeEdit QLineEdit {
+            background-color: transparent;
+            color: %5;
+        }
+        QCalendarWidget QTableView {
+            background-color: %13;
+            border: none;
+            border-radius: 0;
+        }
+        /* Calendar cells are measured without the data table padding. */
+        QCalendarWidget QTableView::item {
+            padding: 0;
+        }
+
         /* Modern Flat ScrollBar */
         QScrollBar:vertical {
             background: %10;
@@ -173,7 +198,8 @@ void applyGlobalStyleSheet()
     .arg(headerBg)              // %9
     .arg(scrollTrack)           // %10
     .arg(scrollThumb)           // %11
-    .arg(selectedText);         // %12
+    .arg(selectedText)          // %12
+    .arg(inputBase);            // %13
 
     qApp->setStyleSheet(qss);
 }

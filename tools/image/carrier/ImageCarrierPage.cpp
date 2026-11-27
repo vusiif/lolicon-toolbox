@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFrame>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
@@ -75,8 +76,10 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
 
     m_tabWidget = new QTabWidget(content);
     m_tabWidget->setObjectName("carrierModes");
+    m_tabWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
     ui::styleTabWidget(m_tabWidget);
     layout->addWidget(m_tabWidget);
+    layout->addStretch();
 
     // ==========================================
     // Tab 1: Pack Mode (制作图种)
@@ -160,43 +163,55 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
     inspectRow->addWidget(m_inspectEdit, 1);
     inspectRow->addWidget(m_inspectBrowseBtn);
 
-    m_inspectPreview = new QLabel(m_unpackTab);
+    auto* resultCard = new QFrame(m_unpackTab);
+    ui::styleCard(resultCard);
+    m_inspectResult = resultCard;
+    auto* resultLayout = new QVBoxLayout(resultCard);
+    resultLayout->setContentsMargins(14, 12, 14, 12);
+    resultLayout->setSpacing(8);
+
+    m_inspectPreview = new QLabel(resultCard);
     m_inspectPreview->setObjectName("carrierInspectPreview");
     m_inspectPreview->setFixedSize(140, 100);
     m_inspectPreview->setAlignment(Qt::AlignCenter);
     m_inspectPreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
     m_inspectPreview->hide();
 
-    m_analysisSummaryLabel = ui::label({}, 11, ui::Tone::Primary, m_unpackTab);
-    m_imageInfoLabel = ui::label({}, 10, ui::Tone::Secondary, m_unpackTab);
-    m_payloadInfoUnpackLabel = ui::label({}, 10, ui::Tone::Secondary, m_unpackTab);
+    m_analysisSummaryLabel = ui::label({}, 11, ui::Tone::Primary, resultCard);
+    m_analysisSummaryLabel->setObjectName("carrierAnalysisSummary");
+    m_imageInfoLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
+    m_payloadInfoUnpackLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
 
-    auto* unpackActionRow = new ElaFlowLayout(0, 8, 6);
+    m_unpackActions = new QWidget(resultCard);
+    auto* unpackActionRow = new ElaFlowLayout(m_unpackActions, 0, 8, 6);
     unpackActionRow->setIsAnimation(false);
-    m_extractPayloadBtn = new ElaPushButton(m_unpackTab);
+    m_extractPayloadBtn = new ElaPushButton(m_unpackActions);
     m_extractPayloadBtn->setObjectName("carrierExtractPayload");
     ui::primaryButton(m_extractPayloadBtn);
     m_extractPayloadBtn->setEnabled(false);
 
-    m_extractCleanImageBtn = new ElaPushButton(m_unpackTab);
+    m_extractCleanImageBtn = new ElaPushButton(m_unpackActions);
     m_extractCleanImageBtn->setEnabled(false);
 
     unpackActionRow->addWidget(m_extractPayloadBtn);
     unpackActionRow->addWidget(m_extractCleanImageBtn);
 
-    m_unpackStatusLabel = ui::label({}, 10, ui::Tone::Secondary, m_unpackTab);
-    for (auto* label : {m_analysisSummaryLabel, m_imageInfoLabel, m_payloadInfoUnpackLabel, m_unpackStatusLabel})
+    m_unpackStatusLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
+    for (auto* label : {m_analysisSummaryLabel, m_imageInfoLabel, m_payloadInfoUnpackLabel, m_unpackStatusLabel}) {
         label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+    }
 
     m_inspectStepLabel = ui::label({}, 11, ui::Tone::Primary, m_unpackTab);
     unpackLayout->addWidget(m_inspectStepLabel);
     unpackLayout->addLayout(inspectRow);
-    unpackLayout->addWidget(m_inspectPreview, 0, Qt::AlignLeft);
-    unpackLayout->addWidget(m_analysisSummaryLabel);
-    unpackLayout->addWidget(m_imageInfoLabel);
-    unpackLayout->addWidget(m_payloadInfoUnpackLabel);
-    unpackLayout->addLayout(unpackActionRow);
-    unpackLayout->addWidget(m_unpackStatusLabel);
+    resultLayout->addWidget(m_analysisSummaryLabel);
+    resultLayout->addWidget(m_inspectPreview, 0, Qt::AlignLeft);
+    resultLayout->addWidget(m_imageInfoLabel);
+    resultLayout->addWidget(m_payloadInfoUnpackLabel);
+    resultLayout->addWidget(m_unpackActions);
+    resultLayout->addWidget(m_unpackStatusLabel);
+    unpackLayout->addWidget(resultCard);
     unpackLayout->addStretch();
 
     m_tabWidget->addTab(m_unpackTab, QString());
@@ -231,6 +246,7 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
         if (!path.isEmpty() && path != m_currentAnalysis.filePath) inspectFile(path);
     });
 
+    clearAll();
     retranslate();
 }
 
@@ -362,16 +378,15 @@ void ImageCarrierPage::inspectFile(const QString& path) {
     showPreview(m_inspectPreview, path);
 
     m_currentAnalysis = ImageCarrier::analyze(path);
+    m_inspectResult->show();
     if (!m_currentAnalysis.success()) {
         ui::setTone(m_analysisSummaryLabel, ui::Tone::Danger);
         m_analysisSummaryLabel->setText(tr("Analysis Error: %1").arg(m_currentAnalysis.error));
-        m_imageInfoLabel->clear();
-        m_payloadInfoUnpackLabel->clear();
-        m_extractPayloadBtn->setEnabled(false);
-        m_extractCleanImageBtn->setEnabled(false);
         return;
     }
 
+    m_imageInfoLabel->show();
+    m_payloadInfoUnpackLabel->show();
     m_imageInfoLabel->setText(
         tr("Carrier Format: %1 | Image Stream Size: %2 | Total File Size: %3")
             .arg(m_currentAnalysis.boundary.formatName,
@@ -388,12 +403,11 @@ void ImageCarrierPage::inspectFile(const QString& path) {
                 .arg(formatBytes(m_currentAnalysis.payloadBytes)));
         m_extractPayloadBtn->setEnabled(true);
         m_extractCleanImageBtn->setEnabled(true);
+        m_unpackActions->show();
     } else {
         ui::setTone(m_analysisSummaryLabel, ui::Tone::Success);
         m_analysisSummaryLabel->setText(tr("Clean Image (No Hidden Data Detected)"));
         m_payloadInfoUnpackLabel->setText(tr("File contains only valid image stream data."));
-        m_extractPayloadBtn->setEnabled(false);
-        m_extractCleanImageBtn->setEnabled(false);
     }
 }
 
@@ -412,6 +426,7 @@ void ImageCarrierPage::extractPayloadAction() {
 
     QString error;
     const bool success = ImageCarrier::extractPayload(m_currentAnalysis.filePath, dest, error);
+    m_unpackStatusLabel->show();
     ui::setTone(m_unpackStatusLabel, success ? ui::Tone::Success : ui::Tone::Danger);
     if (success) {
         m_unpackStatusLabel->setText(tr("Hidden payload successfully extracted to: %1").arg(dest));
@@ -435,6 +450,7 @@ void ImageCarrierPage::extractCleanImageAction() {
 
     QString error;
     const bool success = ImageCarrier::extractCleanImage(m_currentAnalysis.filePath, dest, error);
+    m_unpackStatusLabel->show();
     ui::setTone(m_unpackStatusLabel, success ? ui::Tone::Success : ui::Tone::Danger);
     if (success) {
         m_unpackStatusLabel->setText(tr("Clean image successfully saved to: %1").arg(dest));
@@ -445,12 +461,17 @@ void ImageCarrierPage::extractCleanImageAction() {
 
 void ImageCarrierPage::clearAll() {
     m_currentAnalysis = {};
+    m_inspectResult->hide();
+    m_unpackActions->hide();
     m_inspectPreview->clear();
     m_inspectPreview->hide();
     m_analysisSummaryLabel->clear();
     m_imageInfoLabel->clear();
+    m_imageInfoLabel->hide();
     m_payloadInfoUnpackLabel->clear();
+    m_payloadInfoUnpackLabel->hide();
     m_unpackStatusLabel->clear();
+    m_unpackStatusLabel->hide();
     m_extractPayloadBtn->setEnabled(false);
     m_extractCleanImageBtn->setEnabled(false);
 }

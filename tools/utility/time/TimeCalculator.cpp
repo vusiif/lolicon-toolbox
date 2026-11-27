@@ -1,7 +1,6 @@
 #include "TimeCalculator.h"
 
 #include <QDateTime>
-#include <QLocale>
 #include <QTimeZone>
 #include <cmath>
 
@@ -50,7 +49,7 @@ DurationResult TimeCalculator::calculateDuration(const QDateTime& start,
                                                 bool includeEndDate) {
     DurationResult res;
     if (!start.isValid() || !end.isValid()) {
-        res.detailedSummary = "Invalid date/time";
+        res.detailedSummary = tr("Invalid date/time");
         return res;
     }
 
@@ -94,7 +93,7 @@ TimezoneConversionResult TimeCalculator::convertTimezone(const QDateTime& source
                                                          const QByteArray& targetTzId) {
     TimezoneConversionResult result;
     if (!sourceDt.isValid()) {
-        result.summary = "Invalid source datetime";
+        result.summary = tr("Invalid source datetime");
         return result;
     }
 
@@ -124,13 +123,11 @@ TimezoneConversionResult TimeCalculator::convertTimezone(const QDateTime& source
 
     QString diffText;
     if (diffSecs == 0) {
-        diffText = "Same time zone (0 hours difference)";
+        diffText = tr("Same time zone (0 hours difference)");
     } else {
         double absHours = std::abs(result.timeDifferenceHours);
-        diffText = QString("%1 %2 hours %3")
-            .arg(result.isTargetAhead ? "Ahead by" : "Behind by")
-            .arg(QString::number(absHours, 'f', (std::floor(absHours) == absHours) ? 0 : 1))
-            .arg(result.isTargetAhead ? "(+)" : "(-)");
+        const auto hours = QString::number(absHours, 'f', std::floor(absHours) == absHours ? 0 : 1);
+        diffText = (result.isTargetAhead ? tr("Ahead by %1 hours (+)") : tr("Behind by %1 hours (-)")).arg(hours);
     }
 
     result.summary = QString("%1 -> %2 (%3)")
@@ -201,7 +198,7 @@ DateOffsetResult TimeCalculator::calculateDateOffset(const QDate& baseDate,
                                                      const QSet<QDate>& customWorkdays) {
     DateOffsetResult result;
     if (!baseDate.isValid()) {
-        result.summary = "Invalid base date";
+        result.summary = tr("Invalid base date");
         return result;
     }
 
@@ -257,11 +254,11 @@ DateOffsetResult TimeCalculator::calculateDateOffset(const QDate& baseDate,
 
     QString unitName;
     switch (unit) {
-    case DateOffsetUnit::Days: unitName = "natural days"; break;
-    case DateOffsetUnit::BusinessDays: unitName = "business days"; break;
-    case DateOffsetUnit::Weeks: unitName = "weeks"; break;
-    case DateOffsetUnit::Months: unitName = "months"; break;
-    case DateOffsetUnit::Years: unitName = "years"; break;
+    case DateOffsetUnit::Days: unitName = tr("natural days"); break;
+    case DateOffsetUnit::BusinessDays: unitName = tr("business days"); break;
+    case DateOffsetUnit::Weeks: unitName = tr("weeks"); break;
+    case DateOffsetUnit::Months: unitName = tr("months"); break;
+    case DateOffsetUnit::Years: unitName = tr("years"); break;
     }
 
     result.summary = QString("%1 %2 %3 %4 = %5 (%6)")
@@ -277,41 +274,41 @@ DateOffsetResult TimeCalculator::calculateDateOffset(const QDate& baseDate,
 
 QString TimeCalculator::dayOfWeekString(int dayOfWeek) {
     switch (dayOfWeek) {
-    case 1: return "Monday (周一)";
-    case 2: return "Tuesday (周二)";
-    case 3: return "Wednesday (周三)";
-    case 4: return "Thursday (周四)";
-    case 5: return "Friday (周五)";
-    case 6: return "Saturday (周六)";
-    case 7: return "Sunday (周日)";
-    default: return "Unknown";
+    case 1: return tr("Monday");
+    case 2: return tr("Tuesday");
+    case 3: return tr("Wednesday");
+    case 4: return tr("Thursday");
+    case 5: return tr("Friday");
+    case 6: return tr("Saturday");
+    case 7: return tr("Sunday");
+    default: return tr("Unknown");
     }
 }
 
 QString TimeCalculator::formatDuration(const DurationResult& res) {
     QStringList parts;
     if (res.weeks > 0) {
-        parts << QString("%1 week%2").arg(res.weeks).arg(res.weeks > 1 ? "s" : "");
+        parts << (res.weeks == 1 ? tr("%1 week") : tr("%1 weeks")).arg(res.weeks);
     }
     if (res.remainingDays > 0 || (res.weeks == 0 && res.totalDays > 0)) {
         int d = (res.weeks > 0) ? res.remainingDays : static_cast<int>(res.totalDays);
         if (d > 0) {
-            parts << QString("%1 day%2").arg(d).arg(d > 1 ? "s" : "");
+            parts << (d == 1 ? tr("%1 day") : tr("%1 days")).arg(d);
         }
     }
     if (res.hours > 0) {
-        parts << QString("%1 hr%2").arg(res.hours).arg(res.hours > 1 ? "s" : "");
+        parts << (res.hours == 1 ? tr("%1 hr") : tr("%1 hrs")).arg(res.hours);
     }
     if (res.minutes > 0) {
-        parts << QString("%1 min%2").arg(res.minutes).arg(res.minutes > 1 ? "s" : "");
+        parts << (res.minutes == 1 ? tr("%1 min") : tr("%1 mins")).arg(res.minutes);
     }
     if (res.seconds > 0 || parts.isEmpty()) {
-        parts << QString("%1 sec%2").arg(res.seconds).arg(res.seconds > 1 ? "s" : "");
+        parts << (res.seconds > 1 ? tr("%1 secs") : tr("%1 sec")).arg(res.seconds);
     }
 
     QString durationStr = parts.join(" ");
     if (res.isNegative) {
-        durationStr.prepend("- (Past) ");
+        durationStr = tr("- (Past) %1").arg(durationStr);
     }
     return durationStr;
 }

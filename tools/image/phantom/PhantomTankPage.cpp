@@ -29,7 +29,14 @@
 namespace phantom {
 
 class PhantomPreviewCanvas : public QWidget {
+    Q_DECLARE_TR_FUNCTIONS(phantom::PhantomPreviewCanvas)
+
 public:
+    void retranslate() {
+        setAccessibleDescription(tr("Generated Phantom Tank preview will appear here"));
+        update();
+    }
+
     enum class BgMode {
         White,
         Black,
@@ -96,7 +103,7 @@ protected:
                 (m_bgMode == BgMode::SliderValue && m_luminance < 140);
             p.setPen(darkBackground ? QColor(235, 235, 235) : QColor(52, 52, 52));
             p.drawText(r.adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
-                       tr("Generated Phantom Tank preview will appear here"));
+                       accessibleDescription());
         }
 
         // Outer border
@@ -446,6 +453,7 @@ void PhantomTankPage::resizeEvent(QResizeEvent* event) {
 }
 
 void PhantomTankPage::retranslate() {
+    m_previewCanvas->retranslate();
     m_title->setText(tr("Phantom Tank Maker & Previewer"));
     m_hint->setText(tr("Synthesize dual-state images that reveal completely different visuals on white and black backgrounds using Alpha inverse blending."));
 

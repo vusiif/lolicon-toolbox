@@ -28,7 +28,14 @@
 namespace prism {
 
 class PrismPreviewCanvas : public QWidget {
+    Q_DECLARE_TR_FUNCTIONS(prism::PrismPreviewCanvas)
+
 public:
+    void retranslate() {
+        setAccessibleDescription(tr("Generated Prism Tank preview will appear here"));
+        update();
+    }
+
     explicit PrismPreviewCanvas(QWidget* parent = nullptr) : QWidget(parent) {
         setMinimumHeight(240);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -84,7 +91,7 @@ protected:
         } else {
             p.setPen(QColor(195, 195, 205));
             p.drawText(r.adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
-                       tr("Generated Prism Tank preview will appear here"));
+                       accessibleDescription());
         }
 
         p.setPen(QColor(128, 128, 128, 60));
@@ -473,6 +480,7 @@ void PrismTankPage::resizeEvent(QResizeEvent* event) {
 }
 
 void PrismTankPage::retranslate() {
+    m_previewCanvas->retranslate();
     m_title->setText(tr("Prism Tank"));
     m_hint->setText(tr("Combine two images and use the reveal preview to see each one."));
 

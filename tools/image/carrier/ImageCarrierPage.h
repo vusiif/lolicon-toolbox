@@ -64,6 +64,8 @@ private:
     ElaLineEdit* m_inspectEdit = nullptr;
     ElaPushButton* m_inspectBrowseBtn = nullptr;
     QLabel* m_inspectPreview = nullptr;
+    QWidget* m_inspectResult = nullptr;
+    QWidget* m_unpackActions = nullptr;
 
     QLabel* m_analysisSummaryLabel = nullptr;
     QLabel* m_imageInfoLabel = nullptr;

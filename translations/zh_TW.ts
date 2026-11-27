@@ -5298,7 +5298,7 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="64" />
             <source>Obfuscated or restored image will be previewed here</source>
-            <translation>此处将实时預覽混淆或还原后的影像效果</translation>
+            <translation>混淆或還原後的影像將顯示在這裡</translation>
         </message>
     </context>
     <context>
@@ -5457,7 +5457,7 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="94" />
             <source>Generated Phantom Tank preview will appear here</source>
-            <translation>此处将展示合成后的幻影坦克預覽</translation>
+            <translation>合成後的幻影坦克預覽將顯示在這裡</translation>
         </message>
     </context>
     <context>
@@ -5993,7 +5993,7 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="83" />
             <source>Generated Prism Tank preview will appear here</source>
-            <translation>此处将展示合成后的光稜坦克預覽</translation>
+            <translation>合成後的光稜坦克預覽將顯示在這裡</translation>
         </message>
     </context>
     <context>
@@ -6497,7 +6497,151 @@ Click on the background to sample color / set magic wand seed</source>
         </message>
     </context>
     <context>
+        <name>timecalc::TimeCalculator</name>
+        <message>
+            <source>Invalid date/time</source>
+            <translation>無效的日期或時間</translation>
+        </message>
+        <message>
+            <source>Invalid source datetime</source>
+            <translation>無效的來源日期或時間</translation>
+        </message>
+        <message>
+            <source>Same time zone (0 hours difference)</source>
+            <translation>相同時區（時差為 0 小時）</translation>
+        </message>
+        <message>
+            <source>Ahead by %1 hours (+)</source>
+            <translation>快 %1 小時（+）</translation>
+        </message>
+        <message>
+            <source>Behind by %1 hours (-)</source>
+            <translation>慢 %1 小時（−）</translation>
+        </message>
+        <message>
+            <source>Invalid base date</source>
+            <translation>無效的基準日期</translation>
+        </message>
+        <message>
+            <source>natural days</source>
+            <translation>天</translation>
+        </message>
+        <message>
+            <source>business days</source>
+            <translation>個工作日</translation>
+        </message>
+        <message>
+            <source>weeks</source>
+            <translation>週</translation>
+        </message>
+        <message>
+            <source>months</source>
+            <translation>個月</translation>
+        </message>
+        <message>
+            <source>years</source>
+            <translation>年</translation>
+        </message>
+        <message>
+            <source>Monday</source>
+            <translation>週一</translation>
+        </message>
+        <message>
+            <source>Tuesday</source>
+            <translation>週二</translation>
+        </message>
+        <message>
+            <source>Wednesday</source>
+            <translation>週三</translation>
+        </message>
+        <message>
+            <source>Thursday</source>
+            <translation>週四</translation>
+        </message>
+        <message>
+            <source>Friday</source>
+            <translation>週五</translation>
+        </message>
+        <message>
+            <source>Saturday</source>
+            <translation>週六</translation>
+        </message>
+        <message>
+            <source>Sunday</source>
+            <translation>週日</translation>
+        </message>
+        <message>
+            <source>Unknown</source>
+            <translation>未知</translation>
+        </message>
+        <message>
+            <source>%1 week</source>
+            <translation>%1 週</translation>
+        </message>
+        <message>
+            <source>%1 weeks</source>
+            <translation>%1 週</translation>
+        </message>
+        <message>
+            <source>%1 day</source>
+            <translation>%1 天</translation>
+        </message>
+        <message>
+            <source>%1 days</source>
+            <translation>%1 天</translation>
+        </message>
+        <message>
+            <source>%1 hr</source>
+            <translation>%1 小時</translation>
+        </message>
+        <message>
+            <source>%1 hrs</source>
+            <translation>%1 小時</translation>
+        </message>
+        <message>
+            <source>%1 min</source>
+            <translation>%1 分鐘</translation>
+        </message>
+        <message>
+            <source>%1 mins</source>
+            <translation>%1 分鐘</translation>
+        </message>
+        <message>
+            <source>%1 sec</source>
+            <translation>%1 秒</translation>
+        </message>
+        <message>
+            <source>%1 secs</source>
+            <translation>%1 秒</translation>
+        </message>
+        <message>
+            <source>- (Past) %1</source>
+            <translation>-（已過去）%1</translation>
+        </message>
+    </context>
+    <context>
         <name>timecalc::TimePage</name>
+        <message>
+            <source>en_US</source>
+            <comment>Locale for the date picker</comment>
+            <translation>zh_TW</translation>
+        </message>
+        <message>
+            <source>+1 Day</source>
+            <translation>+1 天</translation>
+        </message>
+        <message>
+            <source>+%1 Days</source>
+            <translation>+%1 天</translation>
+        </message>
+        <message>
+            <source>+1 Year</source>
+            <translation>+1 年</translation>
+        </message>
+        <message>
+            <source>%1 days (%2%)</source>
+            <translation>%1 天 (%2%)</translation>
+        </message>
         <message>
             <location filename="../tools/utility/time/TimePage.cpp" line="57" />
             <source>Time &amp; Date Calculator</source>

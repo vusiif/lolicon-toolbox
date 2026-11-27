@@ -3,6 +3,7 @@
 #include "tool/ToolPage.h"
 #include "TimeCalculator.h"
 #include <QDateTimeEdit>
+#include <array>
 
 class ElaComboBox;
 class ElaLineEdit;
@@ -47,6 +48,7 @@ private:
     ElaPushButton* m_nowEndBtn{nullptr};
     ElaPushButton* m_swapDatesBtn{nullptr};
     QLabel* m_quickAddLabel{nullptr};
+    std::array<ElaPushButton*, 5> m_quickAddButtons{};
     QDateTimeEdit* m_startDateTimeEdit{nullptr};
     QDateTimeEdit* m_endDateTimeEdit{nullptr};
     QCheckBox* m_includeEndDateCheck{nullptr};

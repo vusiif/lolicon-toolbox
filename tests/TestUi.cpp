@@ -14,6 +14,8 @@
 #include <QTemporaryDir>
 #include <QLabel>
 #include <QStyleHints>
+#include <QStyleOptionViewItem>
+#include <QCalendarWidget>
 #include <QSettings>
 #include <QLocale>
 #include <QScrollArea>
@@ -135,6 +137,8 @@ private slots:
     void loadsOnlyVisiblePages();
     void compactToolPages_data();
     void compactToolPages();
+    void timeCalendarDisplay_data();
+    void timeCalendarDisplay();
     void mojibakeWorkflow();
     void aiWorkflow();
     void lossyRecoveryWorkflow();
@@ -368,6 +372,18 @@ void TestUi::compactToolPages()
     QCOMPARE(scroll->verticalScrollBarPolicy(), Qt::ScrollBarAsNeeded);
     QCOMPARE(window.size(), QSize(640, 480));
     const QByteArrayView id(spec.id);
+    if (id == "prism" || id == "phantom" || id == "obfuscation") {
+        const char* canvasName = id == "prism" ? "prismCanvas"
+            : id == "phantom" ? "phantomCanvas" : "obfuscationResultCanvas";
+        const char* source = id == "prism" ? "Generated Prism Tank preview will appear here"
+            : id == "phantom" ? "Generated Phantom Tank preview will appear here"
+            : "Obfuscated or restored image will be previewed here";
+        auto* canvas = page->findChild<QWidget*>(canvasName);
+        QVERIFY(canvas);
+        QVERIFY(!canvas->accessibleDescription().isEmpty());
+        if (locale == "en") QCOMPARE(canvas->accessibleDescription(), QString::fromLatin1(source));
+        else QVERIFY(canvas->accessibleDescription() != QString::fromLatin1(source));
+    }
     if (id == "kmap") {
         auto* variables = page->findChild<ElaComboBox*>("kmapVariables");
         auto* board = page->findChild<QWidget*>("kmapBoard");
@@ -414,12 +430,17 @@ void TestUi::compactToolPages()
         auto* tabs = page->findChild<QTabWidget*>("carrierModes");
         auto* inspect = page->findChild<ElaLineEdit*>("carrierInspect");
         auto* preview = page->findChild<QLabel*>("carrierInspectPreview");
+        auto* summary = page->findChild<QLabel*>("carrierAnalysisSummary");
         auto* extract = page->findChild<ElaPushButton*>("carrierExtractPayload");
-        QVERIFY(tabs && inspect && preview && extract);
+        QVERIFY(tabs && inspect && preview && summary && extract);
         tabs->setCurrentIndex(1);
+        window.resize(1180, 720);
+        QTRY_VERIFY(tabs->height() < scroll->viewport()->height() / 2);
+        QVERIFY(!summary->isVisibleTo(page));
         QVERIFY(preview->isHidden());
         QVERIFY(!extract->isEnabled());
 
+        window.resize(640, 480);
         const auto fixture = dir.filePath("carrier.png");
         QImage image(32, 32, QImage::Format_RGB32);
         image.fill(Qt::cyan);
@@ -431,9 +452,12 @@ void TestUi::compactToolPages()
         inspect->setText(fixture);
         QVERIFY(QMetaObject::invokeMethod(inspect, "editingFinished"));
         QVERIFY(extract->isEnabled());
+        QVERIFY(summary->isVisibleTo(page));
+        QVERIFY(extract->isVisibleTo(page));
         QVERIFY(!preview->pixmap().isNull());
         inspect->setText(dir.filePath("missing.png"));
         QVERIFY(!extract->isEnabled());
+        QVERIFY(!summary->isVisibleTo(page));
         QVERIFY(preview->isHidden());
     } else if (id == "exif" && locale == "en") {
         auto* table = page->findChild<QTableWidget*>("exifBatchTable");
@@ -562,6 +586,93 @@ void TestUi::compactToolPages()
             QVERIFY(!scroll->isAncestorOf(action));
             QVERIFY(action->width() >= action->fontMetrics().horizontalAdvance(action->text()));
         }
+    }
+}
+
+void TestUi::timeCalendarDisplay_data()
+{
+    QTest::addColumn<QString>("locale");
+    QTest::addColumn<bool>("dark");
+    for (const auto* locale : {"en", "zh_CN", "zh_TW"}) {
+        QTest::addRow("%s-light", locale) << QString::fromLatin1(locale) << false;
+        QTest::addRow("%s-dark", locale) << QString::fromLatin1(locale) << true;
+    }
+}
+
+void TestUi::timeCalendarDisplay()
+{
+    QFETCH(QString, locale);
+    QFETCH(bool, dark);
+    const auto previousTheme = eTheme->getThemeMode();
+    const auto restoreTheme = qScopeGuard([previousTheme] { eTheme->setThemeMode(previousTheme); });
+    eTheme->setThemeMode(dark ? ElaThemeType::Dark : ElaThemeType::Light);
+
+    QTemporaryDir dir;
+    AppSettings settings(dir.filePath("time-calendar.ini"));
+    QVERIFY(settings.setLocale(locale));
+    timecalc::TimePage page;
+    page.setAttribute(Qt::WA_DontShowOnScreen);
+    page.resize(640, 480);
+    page.show();
+    auto* tabs = page.findChild<QTabWidget*>("timeTabs");
+    auto* scroll = page.findChild<ElaScrollArea*>();
+    auto* start = page.findChild<QDateTimeEdit*>("timeStartDateTime");
+    auto* end = page.findChild<QDateTimeEdit*>("timeEndDateTime");
+    auto* summary = page.findChild<QLabel*>("timeDurationSummary");
+    auto* workdays = page.findChild<QLabel*>("timeBusinessDays");
+    QVERIFY(tabs && scroll && start && end && summary && workdays);
+    start->setDateTime(QDateTime(QDate(2026, 11, 26), QTime(12, 0)));
+    end->setDateTime(start->dateTime().addDays(7));
+    const QString expected = locale == "en" ? QStringLiteral("1 week")
+        : locale == "zh_CN" ? QStringLiteral("1 周") : QStringLiteral("1 週");
+    QCOMPARE(summary->text(), expected);
+    QVERIFY(workdays->text().startsWith(locale == "en" ? QStringLiteral("5 days") : QStringLiteral("5 天")));
+    const auto quickAdd = page.findChildren<ElaPushButton*>("timeQuickAdd");
+    QCOMPARE(quickAdd.size(), 5);
+    QCOMPARE(quickAdd.first()->text(), locale == "en" ? QStringLiteral("+1 Day") : QStringLiteral("+1 天"));
+
+    const struct { int tab; const char* name; } editors[] = {
+        {0, "timeStartDateTime"}, {0, "timeEndDateTime"},
+        {1, "timeSourceDateTime"}, {2, "timeOffsetDate"}
+    };
+    for (const auto& [tab, name] : editors) {
+        tabs->setCurrentIndex(tab);
+        auto* edit = page.findChild<QDateTimeEdit*>(name);
+        QVERIFY2(edit && edit->calendarPopup(), name);
+        scroll->ensureWidgetVisible(edit);
+        auto* calendar = edit->calendarWidget();
+        QVERIFY(calendar);
+
+        const auto input = edit->grab().toImage();
+        const auto background = input.pixelColor(input.width() * 3 / 4, input.height() / 2);
+        QVERIFY2(dark ? background.lightness() < 120 : background.lightness() > 160, name);
+
+        QTest::mouseClick(edit, Qt::LeftButton, Qt::NoModifier, QPoint(edit->width() - 9, edit->height() / 2));
+        QTRY_VERIFY_WITH_TIMEOUT(calendar->isVisible(), 800);
+        auto* grid = calendar->findChild<QTableView*>();
+        QVERIFY(grid);
+        QVERIFY(grid->model()->rowCount() >= 7);
+        const bool showsWeekNumbers = calendar->verticalHeaderFormat() == QCalendarWidget::ISOWeekNumbers;
+        QCOMPARE(grid->model()->columnCount(), showsWeekNumbers ? 8 : 7);
+        for (int row = 0; row < grid->model()->rowCount(); ++row) {
+            for (int column = 0; column < grid->model()->columnCount(); ++column) {
+                const auto index = grid->model()->index(row, column);
+                QStyleOptionViewItem option;
+                option.initFrom(grid);
+                option.index = index;
+                option.rect = grid->visualRect(index);
+                option.features = QStyleOptionViewItem::HasDisplay;
+                option.text = index.data().toString();
+                QVERIFY(grid->viewport()->rect().contains(option.rect));
+                const auto textRect = grid->style()->subElementRect(QStyle::SE_ItemViewItemText, &option, grid);
+                QVERIFY2(textRect.width() >= option.fontMetrics.horizontalAdvance(option.text), qPrintable(option.text));
+            }
+        }
+
+        const auto dayCell = grid->visualRect(grid->model()->index(3, 3));
+        QTest::mouseClick(grid->viewport(), Qt::LeftButton, Qt::NoModifier, dayCell.center());
+        QCOMPARE(edit->date(), calendar->selectedDate());
+        QTRY_VERIFY_WITH_TIMEOUT(!calendar->isVisible(), 800);
     }
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TimeTypes.h"
+#include <QCoreApplication>
 #include <QList>
 #include <QSet>
 #include <QString>
@@ -8,6 +9,8 @@
 namespace timecalc {
 
 class TimeCalculator {
+    Q_DECLARE_TR_FUNCTIONS(timecalc::TimeCalculator)
+
 public:
     static DurationResult calculateDuration(const QDateTime& start,
                                            const QDateTime& end,

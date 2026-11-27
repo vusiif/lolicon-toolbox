@@ -9,6 +9,7 @@
 #include <ElaTheme.h>
 
 #include <QApplication>
+#include <QCalendarWidget>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QEvent>
@@ -17,6 +18,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLocale>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTimeZone>
@@ -25,6 +27,8 @@
 namespace timecalc {
 
 namespace {
+constexpr std::array quickAddDays{1, 7, 30, 100, 365};
+
 QFormLayout* wrappingForm()
 {
     auto* form = new QFormLayout;
@@ -112,6 +116,13 @@ void TimePage::retranslate() {
     m_tabWidget->setTabText(1, tr("Timezone & World Clock"));
     m_tabWidget->setTabText(2, tr("Date Offset & Arithmetic"));
 
+    const QLocale calendarLocale(tr("en_US", "Locale for the date picker"));
+    for (auto* edit : {m_startDateTimeEdit, m_endDateTimeEdit, m_sourceDateTimeEdit,
+                       static_cast<QDateTimeEdit*>(m_offsetBaseDateEdit)}) {
+        edit->setLocale(calendarLocale);
+        edit->calendarWidget()->setLocale(calendarLocale);
+    }
+
     // Duration Tab
     if (m_startLabel) m_startLabel->setText(tr("Start Date & Time:"));
     if (m_nowStartBtn) m_nowStartBtn->setText(tr("Now"));
@@ -120,6 +131,10 @@ void TimePage::retranslate() {
     if (m_swapDatesBtn) m_swapDatesBtn->setText(tr("⇅ Swap Dates"));
     if (m_includeEndDateCheck) m_includeEndDateCheck->setText(tr("Include end date (+1 inclusive day)"));
     if (m_quickAddLabel) m_quickAddLabel->setText(tr("Quick add to start:"));
+    m_quickAddButtons.front()->setText(tr("+1 Day"));
+    for (std::size_t i = 1; i < quickAddDays.size() - 1; ++i)
+        m_quickAddButtons[i]->setText(tr("+%1 Days").arg(quickAddDays[i]));
+    m_quickAddButtons.back()->setText(tr("+1 Year"));
 
     if (m_durResHeader) m_durResHeader->setText(tr("Duration & Workday Summary:"));
     if (m_copyDurBtn) m_copyDurBtn->setText(tr("📋 Copy Summary"));
@@ -240,30 +255,15 @@ void TimePage::setupDurationTab(QWidget* tab) {
     auto* optRow = new ElaFlowLayout(0, 8, 6);
     optRow->setIsAnimation(false);
 
-    auto addDays = [this](int days) {
-        m_endDateTimeEdit->setDateTime(m_startDateTimeEdit->dateTime().addDays(days));
-        calculateDuration();
-    };
-
-    auto* d1Btn = new ElaPushButton("+1 Day", inputCard);
-    connect(d1Btn, &ElaPushButton::clicked, this, [addDays] { addDays(1); });
-    optRow->addWidget(d1Btn);
-
-    auto* d7Btn = new ElaPushButton("+7 Days", inputCard);
-    connect(d7Btn, &ElaPushButton::clicked, this, [addDays] { addDays(7); });
-    optRow->addWidget(d7Btn);
-
-    auto* d30Btn = new ElaPushButton("+30 Days", inputCard);
-    connect(d30Btn, &ElaPushButton::clicked, this, [addDays] { addDays(30); });
-    optRow->addWidget(d30Btn);
-
-    auto* d100Btn = new ElaPushButton("+100 Days", inputCard);
-    connect(d100Btn, &ElaPushButton::clicked, this, [addDays] { addDays(100); });
-    optRow->addWidget(d100Btn);
-
-    auto* dYearBtn = new ElaPushButton("+1 Year", inputCard);
-    connect(dYearBtn, &ElaPushButton::clicked, this, [addDays] { addDays(365); });
-    optRow->addWidget(dYearBtn);
+    for (std::size_t i = 0; i < quickAddDays.size(); ++i) {
+        auto* button = new ElaPushButton(inputCard);
+        button->setObjectName("timeQuickAdd");
+        m_quickAddButtons[i] = button;
+        connect(button, &ElaPushButton::clicked, this, [this, days = quickAddDays[i]] {
+            m_endDateTimeEdit->setDateTime(m_startDateTimeEdit->dateTime().addDays(days));
+        });
+        optRow->addWidget(button);
+    }
 
     inputLayout->addLayout(optRow);
 
@@ -293,6 +293,7 @@ void TimePage::setupDurationTab(QWidget* tab) {
     resLayout->addLayout(resHeaderRow);
 
     m_durationSummaryLabel = ui::label("", 14, ui::Tone::Primary, resultCard);
+    m_durationSummaryLabel->setObjectName("timeDurationSummary");
     m_durationSummaryLabel->setStyleSheet("font-weight: bold;");
     m_durationSummaryLabel->setWordWrap(true);
     resLayout->addWidget(m_durationSummaryLabel);
@@ -305,6 +306,7 @@ void TimePage::setupDurationTab(QWidget* tab) {
 
     m_bizDaysHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
     m_businessDaysLabel = ui::label("-", 10, ui::Tone::Success, resultCard);
+    m_businessDaysLabel->setObjectName("timeBusinessDays");
     metrics->addRow(m_bizDaysHeaderLabel, m_businessDaysLabel);
 
     m_wkndDaysHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
@@ -488,6 +490,7 @@ void TimePage::setupOffsetTab(QWidget* tab) {
     auto* row1 = new QHBoxLayout;
     m_baseDateLabel = ui::label({}, 10, ui::Tone::Primary, offsetCard);
     m_offsetBaseDateEdit = new QDateEdit(QDate::currentDate(), offsetCard);
+    m_offsetBaseDateEdit->setObjectName("timeOffsetDate");
     m_offsetBaseDateEdit->setDisplayFormat("yyyy-MM-dd");
     m_offsetBaseDateEdit->setCalendarPopup(true);
     m_offsetBaseDateEdit->setMinimumWidth(140);
@@ -578,7 +581,7 @@ void TimePage::calculateDuration() {
 
     m_durationSummaryLabel->setText(res.detailedSummary);
     m_totalDaysLabel->setText(QString::number(res.totalDays));
-    m_businessDaysLabel->setText(QString("%1 days (%2%)")
+    m_businessDaysLabel->setText(tr("%1 days (%2%)")
         .arg(res.businessDays)
         .arg((res.totalDays > 0) ? QString::number((res.businessDays * 100.0) / (res.totalDays + (incEnd ? 1 : 0)), 'f', 1) : "100.0"));
     m_weekendDaysLabel->setText(QString::number(res.weekendDays));

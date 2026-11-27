@@ -31,7 +31,14 @@ constexpr int WideWorkspaceWidth = 760;
 }
 
 class ObfuscationPreviewCanvas : public QWidget {
+    Q_DECLARE_TR_FUNCTIONS(obfuscation::ObfuscationPreviewCanvas)
+
 public:
+    void retranslate() {
+        setAccessibleDescription(tr("Obfuscated or restored image will be previewed here"));
+        update();
+    }
+
     explicit ObfuscationPreviewCanvas(QWidget* parent = nullptr) : QWidget(parent) {
         setMinimumHeight(240);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -69,7 +76,7 @@ protected:
         } else {
             p.setPen(QColor(195, 195, 205));
             p.drawText(r.adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
-                       tr("Obfuscated or restored image will be previewed here"));
+                       accessibleDescription());
         }
 
         p.setPen(QColor(128, 128, 128, 60));
@@ -317,6 +324,7 @@ void ObfuscationPage::resizeEvent(QResizeEvent* event) {
 }
 
 void ObfuscationPage::retranslate() {
+    m_previewCanvas->retranslate();
     m_title->setText(tr("Image Obfuscation"));
     m_hint->setText(tr("Scramble an image or restore it with the matching method and key."));
 
