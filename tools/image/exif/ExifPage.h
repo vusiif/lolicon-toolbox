@@ -4,12 +4,13 @@
 
 #include <QList>
 
-class ElaTabWidget;
+class QTabWidget;
 class ElaLineEdit;
 class ElaPushButton;
 class QLabel;
 class QTableWidget;
 class QFrame;
+class QBoxLayout;
 
 namespace exif_tool {
 
@@ -23,6 +24,7 @@ protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private slots:
     void onBrowseSingleImage();
@@ -43,8 +45,9 @@ private:
     void setupBatchTab();
     void retranslateUi();
     void displayMetadata(const ExifMetadata& meta);
+    void addBatchFiles(const QStringList& paths);
 
-    ElaTabWidget* m_tabWidget = nullptr;
+    QTabWidget* m_tabWidget = nullptr;
 
     // Header
     QLabel* m_title = nullptr;
@@ -58,6 +61,8 @@ private:
     // Preview and Summary
     QLabel* m_previewImage = nullptr;
     QLabel* m_fileInfoLabel = nullptr;
+    QBoxLayout* m_overviewLayout = nullptr;
+    QBoxLayout* m_rawToolsLayout = nullptr;
 
     // Cards
     QFrame* m_gpsCard = nullptr;

@@ -11,10 +11,11 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QEvent>
+#include <QFormLayout>
 #include <QFrame>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QResizeEvent>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -27,8 +28,7 @@ MatrixPage::MatrixPage(QWidget* parent) : ToolPage(parent) {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -42,6 +42,7 @@ MatrixPage::MatrixPage(QWidget* parent) : ToolPage(parent) {
 
     // Title & Hint
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_title->setWordWrap(true);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     contentLayout->addWidget(m_title);
@@ -49,6 +50,7 @@ MatrixPage::MatrixPage(QWidget* parent) : ToolPage(parent) {
 
     // Tabs
     m_tabWidget = new QTabWidget(content);
+    m_tabWidget->setObjectName("matrixTabs");
     ui::styleTabWidget(m_tabWidget);
 
     auto* singleTab = new QWidget(m_tabWidget);
@@ -85,9 +87,18 @@ void MatrixPage::changeEvent(QEvent* event) {
     }
 }
 
+void MatrixPage::resizeEvent(QResizeEvent* event) {
+    ToolPage::resizeEvent(event);
+    const int width = event->size().width();
+    m_matrixOutputs->setDirection(width < 720 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    for (auto* layout : {m_arithmeticInputs, m_solverInputs}) {
+        layout->setDirection(width < 520 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    }
+}
+
 void MatrixPage::retranslate() {
-    m_title->setText(tr("Matrix Calculator & Linear Algebra Analysis"));
-    m_hint->setText(tr("Matrix arithmetic (A ± B, A × B), inverse, determinant, rank, RREF, eigenvalues, and linear system solver (Ax = b). Supports Excel/TSV paste."));
+    m_title->setText(tr("Matrix Calculator"));
+    m_hint->setText(tr("Analyze matrices, perform arithmetic, or solve a linear system. Paste directly from Excel or TSV."));
 
     m_tabWidget->setTabText(0, tr("Single Matrix Analysis"));
     m_tabWidget->setTabText(1, tr("Matrix Arithmetic"));
@@ -142,14 +153,14 @@ void MatrixPage::setupSingleMatrixTab(QWidget* tab) {
 
     auto* headerRow = new QHBoxLayout;
     m_matrixAHeaderLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    headerRow->addWidget(m_matrixAHeaderLabel);
+    m_matrixAHeaderLabel->setWordWrap(true);
+    headerRow->addWidget(m_matrixAHeaderLabel, 1);
 
     m_pasteMatrixABtn = new ElaPushButton({}, inputCard);
     connect(m_pasteMatrixABtn, &ElaPushButton::clicked, this, [this] {
         m_matrixAEdit->setPlainText(qApp->clipboard()->text());
         analyzeMatrixA();
     });
-    headerRow->addStretch();
     headerRow->addWidget(m_pasteMatrixABtn);
     inputLayout->addLayout(headerRow);
 
@@ -161,9 +172,10 @@ void MatrixPage::setupSingleMatrixTab(QWidget* tab) {
     inputLayout->addWidget(m_matrixAEdit);
 
     // Presets Row
-    auto* pRow = new QHBoxLayout;
     m_singlePresetsLabel = ui::label({}, 9, ui::Tone::Secondary, inputCard);
-    pRow->addWidget(m_singlePresetsLabel);
+    inputLayout->addWidget(m_singlePresetsLabel);
+    auto* pRow = new ElaFlowLayout(0, 8, 6);
+    pRow->setIsAnimation(false);
 
     auto setMatrix = [this](const QString& text) {
         m_matrixAEdit->setPlainText(text);
@@ -186,7 +198,6 @@ void MatrixPage::setupSingleMatrixTab(QWidget* tab) {
     connect(pSing, &ElaPushButton::clicked, this, [setMatrix] { setMatrix("1 2 3\n2 4 6\n3 6 9"); });
     pRow->addWidget(pSing);
 
-    pRow->addStretch();
     inputLayout->addLayout(pRow);
 
     connect(m_matrixAEdit, &QPlainTextEdit::textChanged, this, &MatrixPage::analyzeMatrixA);
@@ -199,51 +210,47 @@ void MatrixPage::setupSingleMatrixTab(QWidget* tab) {
     resLayout->setContentsMargins(16, 14, 16, 14);
     resLayout->setSpacing(10);
 
-    auto* grid = new QGridLayout;
-    grid->setHorizontalSpacing(24);
-    grid->setVerticalSpacing(8);
+    auto* metrics = new QFormLayout;
+    metrics->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    metrics->setHorizontalSpacing(16);
+    metrics->setVerticalSpacing(8);
 
     m_detHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_detHeaderLabel, 0, 0);
     m_detLabel = ui::label("-", 12, ui::Tone::Primary, resCard);
-    m_detLabel->setStyleSheet("font-weight: bold; color: #4FC3F7;");
-    grid->addWidget(m_detLabel, 0, 1);
+    m_detLabel->setStyleSheet("font-weight: bold;");
+    metrics->addRow(m_detHeaderLabel, m_detLabel);
 
     m_traceHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_traceHeaderLabel, 0, 2);
     m_traceLabel = ui::label("-", 10, ui::Tone::Primary, resCard);
-    grid->addWidget(m_traceLabel, 0, 3);
+    metrics->addRow(m_traceHeaderLabel, m_traceLabel);
 
     m_rankHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_rankHeaderLabel, 1, 0);
     m_rankLabel = ui::label("-", 10, ui::Tone::Primary, resCard);
-    grid->addWidget(m_rankLabel, 1, 1);
+    metrics->addRow(m_rankHeaderLabel, m_rankLabel);
 
     m_symHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_symHeaderLabel, 1, 2);
     m_symLabel = ui::label("-", 10, ui::Tone::Primary, resCard);
-    grid->addWidget(m_symLabel, 1, 3);
+    metrics->addRow(m_symHeaderLabel, m_symLabel);
 
     m_eigenHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_eigenHeaderLabel, 2, 0);
     m_eigenLabel = ui::label("-", 10, ui::Tone::Success, resCard);
-    grid->addWidget(m_eigenLabel, 2, 1, 1, 3);
+    m_eigenLabel->setWordWrap(true);
+    metrics->addRow(m_eigenHeaderLabel, m_eigenLabel);
 
-    resLayout->addLayout(grid);
+    resLayout->addLayout(metrics);
 
     // Sub-cards for Inverse, RREF, Transpose
     auto* matsLayout = new QHBoxLayout;
+    m_matrixOutputs = matsLayout;
+    matsLayout->setSpacing(12);
 
     auto makeDisplayBox = [this, resCard](QLabel*& titleLabel, ElaPushButton*& copyBtn, ElaPlainTextEdit*& edit) {
         auto* box = new QVBoxLayout;
         auto* header = new QHBoxLayout;
         titleLabel = ui::label({}, 9, ui::Tone::Primary, resCard);
-        header->addWidget(titleLabel);
+        titleLabel->setWordWrap(true);
+        header->addWidget(titleLabel, 1);
         copyBtn = new ElaPushButton({}, resCard);
-        connect(copyBtn, &ElaPushButton::clicked, this, [edit] {
-            if (edit) qApp->clipboard()->setText(edit->toPlainText());
-        });
-        header->addStretch();
         header->addWidget(copyBtn);
         box->addLayout(header);
 
@@ -253,12 +260,18 @@ void MatrixPage::setupSingleMatrixTab(QWidget* tab) {
         edit->setMinimumHeight(100);
         edit->setMaximumHeight(130);
         box->addWidget(edit);
+        connect(copyBtn, &ElaPushButton::clicked, this, [edit] {
+            qApp->clipboard()->setText(edit->toPlainText());
+        });
         return box;
     };
 
     matsLayout->addLayout(makeDisplayBox(m_invHeaderLabel, m_invCopyBtn, m_inverseDisplay));
     matsLayout->addLayout(makeDisplayBox(m_rrefHeaderLabel, m_rrefCopyBtn, m_rrefDisplay));
     matsLayout->addLayout(makeDisplayBox(m_transHeaderLabel, m_transCopyBtn, m_transposeDisplay));
+    m_inverseDisplay->setObjectName("matrixInverseOutput");
+    m_rrefDisplay->setObjectName("matrixRrefOutput");
+    m_transposeDisplay->setObjectName("matrixTransposeOutput");
     resLayout->addLayout(matsLayout);
 
     tabLayout->addWidget(resCard);
@@ -277,11 +290,13 @@ void MatrixPage::setupArithmeticTab(QWidget* tab) {
     inLayout->setSpacing(10);
 
     auto* editorsRow = new QHBoxLayout;
+    m_arithmeticInputs = editorsRow;
 
     auto* boxA = new QVBoxLayout;
     m_arithALabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
     boxA->addWidget(m_arithALabel);
     m_arithAEdit = new ElaPlainTextEdit(inputCard);
+    m_arithAEdit->setObjectName("matrixArithmeticA");
     m_arithAEdit->setFont(QFont("Consolas", 10));
     m_arithAEdit->setPlainText("1  2\n3  4");
     m_arithAEdit->setMinimumHeight(80);
@@ -292,6 +307,7 @@ void MatrixPage::setupArithmeticTab(QWidget* tab) {
     m_arithBLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
     boxB->addWidget(m_arithBLabel);
     m_arithBEdit = new ElaPlainTextEdit(inputCard);
+    m_arithBEdit->setObjectName("matrixArithmeticB");
     m_arithBEdit->setFont(QFont("Consolas", 10));
     m_arithBEdit->setPlainText("5  6\n7  8");
     m_arithBEdit->setMinimumHeight(80);
@@ -326,8 +342,8 @@ void MatrixPage::setupArithmeticTab(QWidget* tab) {
 
     m_arithStatusLabel = ui::label("", 9, ui::Tone::Secondary, inputCard);
     m_arithStatusLabel->setWordWrap(true);
-    opsRow->addWidget(m_arithStatusLabel);
     inLayout->addLayout(opsRow);
+    inLayout->addWidget(m_arithStatusLabel);
 
     tabLayout->addWidget(inputCard);
 
@@ -340,12 +356,12 @@ void MatrixPage::setupArithmeticTab(QWidget* tab) {
 
     auto* resHeader = new QHBoxLayout;
     m_arithResHeader = ui::label({}, 11, ui::Tone::Primary, resCard);
-    resHeader->addWidget(m_arithResHeader);
+    m_arithResHeader->setWordWrap(true);
+    resHeader->addWidget(m_arithResHeader, 1);
     m_arithCopyBtn = new ElaPushButton({}, resCard);
     connect(m_arithCopyBtn, &ElaPushButton::clicked, this, [this] {
         if (m_arithResultEdit) qApp->clipboard()->setText(m_arithResultEdit->toPlainText());
     });
-    resHeader->addStretch();
     resHeader->addWidget(m_arithCopyBtn);
     resLayout->addLayout(resHeader);
 
@@ -371,9 +387,11 @@ void MatrixPage::setupSolverTab(QWidget* tab) {
     inLayout->setSpacing(10);
 
     auto* editorsRow = new QHBoxLayout;
+    m_solverInputs = editorsRow;
 
     auto* boxA = new QVBoxLayout;
     m_solverALabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
+    m_solverALabel->setWordWrap(true);
     boxA->addWidget(m_solverALabel);
     m_solverAEdit = new ElaPlainTextEdit(inputCard);
     m_solverAEdit->setFont(QFont("Consolas", 10));
@@ -384,6 +402,7 @@ void MatrixPage::setupSolverTab(QWidget* tab) {
 
     auto* boxB = new QVBoxLayout;
     m_solverBLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
+    m_solverBLabel->setWordWrap(true);
     boxB->addWidget(m_solverBLabel);
     m_solverBEdit = new ElaPlainTextEdit(inputCard);
     m_solverBEdit->setFont(QFont("Consolas", 10));
@@ -394,7 +413,8 @@ void MatrixPage::setupSolverTab(QWidget* tab) {
 
     inLayout->addLayout(editorsRow);
 
-    auto* btnRow = new QHBoxLayout;
+    auto* btnRow = new ElaFlowLayout(0, 8, 6);
+    btnRow->setIsAnimation(false);
     m_solveBtn = new ElaPushButton({}, inputCard);
     ui::primaryButton(m_solveBtn);
     connect(m_solveBtn, &ElaPushButton::clicked, this, &MatrixPage::solveSystem);
@@ -424,7 +444,6 @@ void MatrixPage::setupSolverTab(QWidget* tab) {
     });
     btnRow->addWidget(m_pNoneBtn);
 
-    btnRow->addStretch();
     inLayout->addLayout(btnRow);
 
     tabLayout->addWidget(inputCard);
@@ -438,21 +457,22 @@ void MatrixPage::setupSolverTab(QWidget* tab) {
 
     auto* resHeader = new QHBoxLayout;
     m_solverResHeader = ui::label({}, 11, ui::Tone::Primary, resCard);
-    resHeader->addWidget(m_solverResHeader);
+    m_solverResHeader->setWordWrap(true);
+    resHeader->addWidget(m_solverResHeader, 1);
     m_solverStatusLabel = ui::label("-", 10, ui::Tone::Success, resCard);
     m_solverStatusLabel->setStyleSheet("font-weight: bold;");
-    resHeader->addWidget(m_solverStatusLabel);
+    m_solverStatusLabel->setWordWrap(true);
 
     m_solverCopyBtn = new ElaPushButton({}, resCard);
     connect(m_solverCopyBtn, &ElaPushButton::clicked, this, [this] {
         if (m_solverResultLabel) qApp->clipboard()->setText(m_solverResultLabel->text());
     });
-    resHeader->addStretch();
     resHeader->addWidget(m_solverCopyBtn);
     resLayout->addLayout(resHeader);
+    resLayout->addWidget(m_solverStatusLabel);
 
     m_solverResultLabel = ui::label("-", 14, ui::Tone::Primary, resCard);
-    m_solverResultLabel->setStyleSheet("font-weight: bold; color: #4FC3F7;");
+    m_solverResultLabel->setStyleSheet("font-weight: bold;");
     m_solverResultLabel->setWordWrap(true);
     resLayout->addWidget(m_solverResultLabel);
 

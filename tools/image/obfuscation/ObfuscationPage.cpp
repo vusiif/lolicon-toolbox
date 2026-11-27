@@ -6,8 +6,8 @@
 #include <ElaDoubleSpinBox.h>
 #include <ElaLineEdit.h>
 #include <ElaComboBox.h>
+#include <ElaFlowLayout.h>
 #include <ElaScrollArea.h>
-#include <ElaTheme.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -15,7 +15,6 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
-#include <QFormLayout>
 #include <QFrame>
 #include <QLabel>
 #include <QPainter>
@@ -23,13 +22,18 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QRandomGenerator>
+#include <QResizeEvent>
 
 namespace obfuscation {
+
+namespace {
+constexpr int WideWorkspaceWidth = 760;
+}
 
 class ObfuscationPreviewCanvas : public QWidget {
 public:
     explicit ObfuscationPreviewCanvas(QWidget* parent = nullptr) : QWidget(parent) {
-        setMinimumSize(320, 280);
+        setMinimumHeight(240);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     }
 
@@ -63,8 +67,9 @@ protected:
             const QRect imgRect(px, py, scaledSize.width(), scaledSize.height());
             p.drawImage(imgRect, m_image);
         } else {
-            p.setPen(QColor(160, 160, 160, 180));
-            p.drawText(r, Qt::AlignCenter, tr("Obfuscated or restored image will be previewed here"));
+            p.setPen(QColor(195, 195, 205));
+            p.drawText(r.adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
+                       tr("Obfuscated or restored image will be previewed here"));
         }
 
         p.setPen(QColor(128, 128, 128, 60));
@@ -82,37 +87,39 @@ ObfuscationPage::ObfuscationPage(QWidget* parent) : ToolPage(parent) {
     auto* outerLayout = new QVBoxLayout(this);
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
-    auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    outerLayout->addWidget(scroll);
+    m_scroll = new ElaScrollArea(this);
+    m_scroll->setObjectName("obfuscationScroll");
+    ui::styleToolScrollArea(m_scroll);
+    outerLayout->addWidget(m_scroll);
 
-    auto* content = new QWidget(scroll);
-    scroll->setWidget(content);
+    auto* content = new QWidget(m_scroll);
+    m_scroll->setWidget(content);
 
     // Live theme adaptation without hardcoded backdrops
     content->setAutoFillBackground(false);
-    scroll->viewport()->setAutoFillBackground(false);
+    m_scroll->viewport()->setAutoFillBackground(false);
 
     auto* mainLayout = new QVBoxLayout(content);
-    mainLayout->setContentsMargins(32, 28, 32, 28);
-    mainLayout->setSpacing(16);
+    mainLayout->setContentsMargins(16, 16, 16, 16);
+    mainLayout->setSpacing(14);
 
     // Header
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_title->setWordWrap(true);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     mainLayout->addWidget(m_title);
     mainLayout->addWidget(m_hint);
 
-    // Split Row
-    auto* splitRow = new QHBoxLayout;
-    splitRow->setSpacing(20);
-    mainLayout->addLayout(splitRow, 1);
+    m_workspaceLayout = new QBoxLayout(QBoxLayout::TopToBottom);
+    m_workspaceLayout->setObjectName("obfuscationWorkspace");
+    m_workspaceLayout->setSpacing(14);
+    mainLayout->addLayout(m_workspaceLayout, 1);
 
     // Left Column: Source Image & Actions
     auto* leftCol = new QVBoxLayout;
     leftCol->setSpacing(14);
-    splitRow->addLayout(leftCol, 5);
+    m_workspaceLayout->addLayout(leftCol, 5);
 
     auto* inputCard = new QFrame(content);
     ui::styleCard(inputCard);
@@ -120,99 +127,124 @@ ObfuscationPage::ObfuscationPage(QWidget* parent) : ToolPage(parent) {
     inputCardLayout->setContentsMargins(14, 14, 14, 14);
     inputCardLayout->setSpacing(12);
 
-    auto* cardTitle = ui::label(tr("Input Image"), 11, ui::Tone::Primary, inputCard);
-    inputCardLayout->addWidget(cardTitle);
+    m_sourceTitle = ui::label({}, 11, ui::Tone::Primary, inputCard);
+    inputCardLayout->addWidget(m_sourceTitle);
 
-    m_sourcePreview = new QLabel(inputCard);
-    m_sourcePreview->setFixedSize(180, 130);
-    m_sourcePreview->setAlignment(Qt::AlignCenter);
-    m_sourcePreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
-    inputCardLayout->addWidget(m_sourcePreview, 0, Qt::AlignCenter);
-
-    m_sourceInfoLabel = ui::label(tr("Drop or select an image to scramble or restore"), 9, ui::Tone::Secondary, inputCard);
-    m_sourceInfoLabel->setAlignment(Qt::AlignCenter);
-    inputCardLayout->addWidget(m_sourceInfoLabel);
-
-    auto* btnRow = new QHBoxLayout;
-    btnRow->setSpacing(8);
+    auto* btnRow = new ElaFlowLayout(0, 8, 6);
+    btnRow->setIsAnimation(false);
     m_browseBtn = new ElaPushButton(inputCard);
+    m_browseBtn->setObjectName("obfuscationBrowse");
     m_pasteBtn = new ElaPushButton(inputCard);
+    m_pasteBtn->setObjectName("obfuscationPaste");
     btnRow->addWidget(m_browseBtn);
     btnRow->addWidget(m_pasteBtn);
     inputCardLayout->addLayout(btnRow);
 
-    // Algorithm Selection
-    auto* algoRow = new QHBoxLayout;
-    algoRow->setSpacing(8);
-    m_algoLabel = ui::label(tr("Algorithm:"), 9, ui::Tone::Secondary, inputCard);
-    m_algoCombo = new ElaComboBox(inputCard);
-    m_algoCombo->addItem(tr("🍅 Cherry Tomato (Gilbert Curve)"), static_cast<int>(ScrambleAlgorithm::Tomato));
-    m_algoCombo->addItem(tr("🧱 Block Scramble (32x32 Grid)"), static_cast<int>(ScrambleAlgorithm::Block));
-    m_algoCombo->addItem(tr("〰️ Row Pixel Scramble (Stripes)"), static_cast<int>(ScrambleAlgorithm::RowPixel));
-    m_algoCombo->addItem(tr("❄️ Per-Pixel Scramble (2D Noise)"), static_cast<int>(ScrambleAlgorithm::PerPixel));
-    m_algoCombo->addItem(tr("🌀 PicEncrypt Row Chaos (Logistic)"), static_cast<int>(ScrambleAlgorithm::PicEncryptRow));
-    m_algoCombo->addItem(tr("🌪️ PicEncrypt Row+Col Dual Chaos"), static_cast<int>(ScrambleAlgorithm::PicEncryptRowColumn));
-    m_algoCombo->addItem(tr("⚡ LCG Zero-Copy In-Place Shuffle"), static_cast<int>(ScrambleAlgorithm::LcgShuffle));
-    algoRow->addWidget(m_algoLabel);
-    algoRow->addWidget(m_algoCombo, 1);
-    inputCardLayout->addLayout(algoRow);
+    m_sourcePreview = new QLabel(inputCard);
+    m_sourcePreview->setObjectName("obfuscationSourcePreview");
+    m_sourcePreview->setFixedSize(160, 112);
+    m_sourcePreview->setAlignment(Qt::AlignCenter);
+    m_sourcePreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    inputCardLayout->addWidget(m_sourcePreview, 0, Qt::AlignCenter);
+    m_sourcePreview->hide();
 
-    m_algoDescLabel = ui::label({}, 8, ui::Tone::Secondary, inputCard);
+    m_sourceInfoLabel = ui::label({}, 9, ui::Tone::Secondary, inputCard);
+    m_sourceInfoLabel->setWordWrap(true);
+    m_sourceInfoLabel->setTextFormat(Qt::PlainText);
+    auto sourceInfoPolicy = m_sourceInfoLabel->sizePolicy();
+    sourceInfoPolicy.setHorizontalPolicy(QSizePolicy::Ignored);
+    m_sourceInfoLabel->setSizePolicy(sourceInfoPolicy);
+    inputCardLayout->addWidget(m_sourceInfoLabel);
+    leftCol->addWidget(inputCard);
+
+    auto* settingsCard = new QFrame(content);
+    ui::styleCard(settingsCard);
+    auto* settingsLayout = new QVBoxLayout(settingsCard);
+    settingsLayout->setContentsMargins(14, 14, 14, 14);
+    settingsLayout->setSpacing(10);
+
+    // Algorithm Selection
+    m_algoLabel = ui::label({}, 11, ui::Tone::Primary, settingsCard);
+    m_algoCombo = new ElaComboBox(settingsCard);
+    m_algoCombo->setObjectName("obfuscationAlgorithm");
+    m_algoLabel->setBuddy(m_algoCombo);
+    for (const auto algorithm : {ScrambleAlgorithm::Tomato, ScrambleAlgorithm::Block, ScrambleAlgorithm::RowPixel,
+                                 ScrambleAlgorithm::PerPixel, ScrambleAlgorithm::PicEncryptRow,
+                                 ScrambleAlgorithm::PicEncryptRowColumn, ScrambleAlgorithm::LcgShuffle}) {
+        m_algoCombo->addItem({}, static_cast<int>(algorithm));
+    }
+    settingsLayout->addWidget(m_algoLabel);
+    settingsLayout->addWidget(m_algoCombo);
+
+    m_algoDescLabel = ui::label({}, 9, ui::Tone::Secondary, settingsCard);
     m_algoDescLabel->setWordWrap(true);
-    inputCardLayout->addWidget(m_algoDescLabel);
+    settingsLayout->addWidget(m_algoDescLabel);
 
     // Double Key Widget (for Tomato and PicEncrypt)
-    m_doubleKeyWidget = new QWidget(inputCard);
-    auto* doubleKeyLayout = new QHBoxLayout(m_doubleKeyWidget);
+    m_doubleKeyWidget = new QWidget(settingsCard);
+    auto* doubleKeyLayout = new QVBoxLayout(m_doubleKeyWidget);
     doubleKeyLayout->setContentsMargins(0, 0, 0, 0);
     doubleKeyLayout->setSpacing(8);
     m_keyLabel = ui::label(tr("Key:"), 9, ui::Tone::Secondary, m_doubleKeyWidget);
+    doubleKeyLayout->addWidget(m_keyLabel);
+    auto* numericActions = new QHBoxLayout;
+    numericActions->setSpacing(8);
     m_doubleKeySpinBox = new ElaDoubleSpinBox(m_doubleKeyWidget);
+    m_doubleKeySpinBox->setObjectName("obfuscationNumericKey");
+    m_keyLabel->setBuddy(m_doubleKeySpinBox);
     m_doubleKeySpinBox->setRange(0.01, 100.0);
     m_doubleKeySpinBox->setValue(1.0);
     m_doubleKeySpinBox->setSingleStep(0.1);
     m_doubleKeySpinBox->setDecimals(4);
     m_resetDoubleKeyBtn = new ElaPushButton(tr("Default"), m_doubleKeyWidget);
-    doubleKeyLayout->addWidget(m_keyLabel);
-    doubleKeyLayout->addWidget(m_doubleKeySpinBox, 1);
-    doubleKeyLayout->addWidget(m_resetDoubleKeyBtn);
-    inputCardLayout->addWidget(m_doubleKeyWidget);
+    numericActions->addWidget(m_doubleKeySpinBox, 1);
+    numericActions->addWidget(m_resetDoubleKeyBtn);
+    doubleKeyLayout->addLayout(numericActions);
+    settingsLayout->addWidget(m_doubleKeyWidget);
 
     // String Key Widget (for Block, Row, PerPixel, Lcg)
-    m_stringKeyWidget = new QWidget(inputCard);
-    auto* stringKeyLayout = new QHBoxLayout(m_stringKeyWidget);
+    m_stringKeyWidget = new QWidget(settingsCard);
+    auto* stringKeyLayout = new QVBoxLayout(m_stringKeyWidget);
     stringKeyLayout->setContentsMargins(0, 0, 0, 0);
     stringKeyLayout->setSpacing(8);
-    auto* strLabel = ui::label(tr("Password / Key:"), 9, ui::Tone::Secondary, m_stringKeyWidget);
+    m_stringKeyLabel = ui::label({}, 9, ui::Tone::Secondary, m_stringKeyWidget);
     m_stringKeyEdit = new ElaLineEdit(m_stringKeyWidget);
+    m_stringKeyEdit->setObjectName("obfuscationStringKey");
+    m_stringKeyLabel->setBuddy(m_stringKeyEdit);
     m_stringKeyEdit->setText("0.666");
     m_randomKeyBtn = new ElaPushButton(tr("🎲 Random"), m_stringKeyWidget);
     m_resetStringKeyBtn = new ElaPushButton(tr("Default"), m_stringKeyWidget);
-    stringKeyLayout->addWidget(strLabel);
-    stringKeyLayout->addWidget(m_stringKeyEdit, 1);
-    stringKeyLayout->addWidget(m_randomKeyBtn);
-    stringKeyLayout->addWidget(m_resetStringKeyBtn);
-    inputCardLayout->addWidget(m_stringKeyWidget);
+    stringKeyLayout->addWidget(m_stringKeyLabel);
+    stringKeyLayout->addWidget(m_stringKeyEdit);
+    auto* stringActions = new ElaFlowLayout(0, 8, 6);
+    stringActions->setIsAnimation(false);
+    stringActions->addWidget(m_randomKeyBtn);
+    stringActions->addWidget(m_resetStringKeyBtn);
+    stringKeyLayout->addLayout(stringActions);
+    settingsLayout->addWidget(m_stringKeyWidget);
     m_stringKeyWidget->hide(); // Initially Tomato is selected
 
     // Actions Row
-    auto* actionRow = new QHBoxLayout;
-    actionRow->setSpacing(10);
-    m_obfuscateBtn = new ElaPushButton(inputCard);
-    m_restoreBtn = new ElaPushButton(inputCard);
+    auto* actionRow = new ElaFlowLayout(0, 8, 6);
+    actionRow->setIsAnimation(false);
+    m_obfuscateBtn = new ElaPushButton(settingsCard);
+    m_obfuscateBtn->setObjectName("obfuscationRun");
+    ui::primaryButton(m_obfuscateBtn);
+    m_restoreBtn = new ElaPushButton(settingsCard);
+    m_restoreBtn->setObjectName("obfuscationRestore");
     m_obfuscateBtn->setEnabled(false);
     m_restoreBtn->setEnabled(false);
     actionRow->addWidget(m_obfuscateBtn);
     actionRow->addWidget(m_restoreBtn);
-    inputCardLayout->addLayout(actionRow);
+    settingsLayout->addLayout(actionRow);
 
-    leftCol->addWidget(inputCard);
+    leftCol->addWidget(settingsCard);
     leftCol->addStretch();
 
     // Right Column: Result Preview & Output
     auto* rightCol = new QVBoxLayout;
     rightCol->setSpacing(14);
-    splitRow->addLayout(rightCol, 6);
+    m_workspaceLayout->addLayout(rightCol, 6);
 
     auto* resultCard = new QFrame(content);
     ui::styleCard(resultCard);
@@ -220,24 +252,34 @@ ObfuscationPage::ObfuscationPage(QWidget* parent) : ToolPage(parent) {
     resultCardLayout->setContentsMargins(14, 14, 14, 14);
     resultCardLayout->setSpacing(12);
 
-    auto* resultTitle = ui::label(tr("Processed Result Preview"), 11, ui::Tone::Primary, resultCard);
-    resultCardLayout->addWidget(resultTitle);
+    m_resultTitle = ui::label({}, 11, ui::Tone::Primary, resultCard);
+    m_resultTitle->setWordWrap(true);
+    resultCardLayout->addWidget(m_resultTitle);
 
-    m_previewCanvas = new ObfuscationPreviewCanvas(resultCard);
-    resultCardLayout->addWidget(m_previewCanvas, 1);
-
-    auto* exportRow = new QHBoxLayout;
-    exportRow->setSpacing(8);
+    auto* exportRow = new ElaFlowLayout(0, 8, 6);
+    exportRow->setIsAnimation(false);
     m_saveBtn = new ElaPushButton(resultCard);
+    m_saveBtn->setObjectName("obfuscationSave");
+    ui::primaryButton(m_saveBtn);
     m_copyBtn = new ElaPushButton(resultCard);
+    m_copyBtn->setObjectName("obfuscationCopy");
     m_saveBtn->setEnabled(false);
     m_copyBtn->setEnabled(false);
     exportRow->addWidget(m_saveBtn);
     exportRow->addWidget(m_copyBtn);
     resultCardLayout->addLayout(exportRow);
 
+    m_previewCanvas = new ObfuscationPreviewCanvas(resultCard);
+    m_previewCanvas->setObjectName("obfuscationResultCanvas");
+    resultCardLayout->addWidget(m_previewCanvas, 1);
+
     m_statusLabel = ui::label(tr("Ready."), 9, ui::Tone::Secondary, resultCard);
+    m_statusLabel->setObjectName("obfuscationStatus");
     m_statusLabel->setWordWrap(true);
+    m_statusLabel->setTextFormat(Qt::PlainText);
+    auto statusPolicy = m_statusLabel->sizePolicy();
+    statusPolicy.setHorizontalPolicy(QSizePolicy::Ignored);
+    m_statusLabel->setSizePolicy(statusPolicy);
     resultCardLayout->addWidget(m_statusLabel);
 
     rightCol->addWidget(resultCard, 1);
@@ -255,20 +297,43 @@ ObfuscationPage::ObfuscationPage(QWidget* parent) : ToolPage(parent) {
     connect(m_copyBtn, &ElaPushButton::clicked, this, &ObfuscationPage::copyToClipboard);
 
     retranslate();
-    onAlgorithmChanged(0);
 }
 
 void ObfuscationPage::changeEvent(QEvent* event) {
     ToolPage::changeEvent(event);
     if (event->type() == QEvent::LanguageChange) {
+        const double key = m_doubleKeySpinBox->value();
         retranslate();
+        m_doubleKeySpinBox->setValue(key);
+    }
+}
+
+void ObfuscationPage::resizeEvent(QResizeEvent* event) {
+    ToolPage::resizeEvent(event);
+    if (m_workspaceLayout) {
+        m_workspaceLayout->setDirection(event->size().width() >= WideWorkspaceWidth
+            ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
     }
 }
 
 void ObfuscationPage::retranslate() {
-    m_title->setText(tr("Image Obfuscation & Scrambler Studio"));
-    m_hint->setText(tr("Lossless image scrambling and restoration compatible with RePix, PicEncrypt, and community Gilbert-curve standards."));
+    m_title->setText(tr("Image Obfuscation"));
+    m_hint->setText(tr("Scramble an image or restore it with the matching method and key."));
 
+    m_sourceTitle->setText(tr("Input Image"));
+    m_resultTitle->setText(tr("Processed Result Preview"));
+    m_algoLabel->setText(tr("Algorithm:"));
+    m_stringKeyLabel->setText(tr("Password / Key:"));
+    m_algoCombo->setItemText(0, tr("🍅 Cherry Tomato (Gilbert Curve)"));
+    m_algoCombo->setItemText(1, tr("🧱 Block Scramble (32x32 Grid)"));
+    m_algoCombo->setItemText(2, tr("〰️ Row Pixel Scramble (Stripes)"));
+    m_algoCombo->setItemText(3, tr("❄️ Per-Pixel Scramble (2D Noise)"));
+    m_algoCombo->setItemText(4, tr("🌀 PicEncrypt Row Chaos (Logistic)"));
+    m_algoCombo->setItemText(5, tr("🌪️ PicEncrypt Row+Col Dual Chaos"));
+    m_algoCombo->setItemText(6, tr("⚡ LCG Zero-Copy In-Place Shuffle"));
+    if (m_sourceImg.isNull()) {
+        m_sourceInfoLabel->setText(tr("Drop or select an image to scramble or restore"));
+    }
     m_browseBtn->setText(tr("Choose Image..."));
     m_pasteBtn->setText(tr("Paste Clipboard"));
     m_resetDoubleKeyBtn->setText(tr("Default"));
@@ -350,11 +415,22 @@ void ObfuscationPage::setImage(const QImage& img, const QString& sourceInfo) {
     m_sourceImg = img;
     m_sourcePreview->setPixmap(QPixmap::fromImage(
         img.scaled(m_sourcePreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    m_sourcePreview->show();
 
     const QString dimStr = tr("%1x%2 px (%3 pixels)").arg(img.width()).arg(img.height()).arg(img.width() * img.height());
     m_sourceInfoLabel->setText(sourceInfo.isEmpty() ? dimStr : QString("%1 - %2").arg(sourceInfo, dimStr));
 
     updateControlsState();
+}
+
+void ObfuscationPage::showResult(const QImage& image) {
+    m_resultImg = image;
+    m_previewCanvas->setImage(m_resultImg);
+    m_saveBtn->setEnabled(true);
+    m_copyBtn->setEnabled(true);
+    if (m_workspaceLayout->direction() == QBoxLayout::TopToBottom) {
+        m_scroll->ensureWidgetVisible(m_previewCanvas, 0, 12);
+    }
 }
 
 void ObfuscationPage::resetKey() {
@@ -405,10 +481,7 @@ void ObfuscationPage::runObfuscate() {
 
     const auto res = ImageObfuscator::obfuscate(m_sourceImg, options);
     if (res.success) {
-        m_resultImg = res.resultImage;
-        m_previewCanvas->setImage(m_resultImg);
-        m_saveBtn->setEnabled(true);
-        m_copyBtn->setEnabled(true);
+        showResult(res.resultImage);
         m_statusLabel->setText(tr("Scrambled in %1 ms | Size: %2x%3 px | Rating: %4% | Entropy: %5 bits | Corr: %6")
                                    .arg(res.elapsedMs)
                                    .arg(m_resultImg.width())
@@ -429,10 +502,7 @@ void ObfuscationPage::runRestore() {
 
     const auto res = ImageObfuscator::deobfuscate(m_sourceImg, options);
     if (res.success) {
-        m_resultImg = res.resultImage;
-        m_previewCanvas->setImage(m_resultImg);
-        m_saveBtn->setEnabled(true);
-        m_copyBtn->setEnabled(true);
+        showResult(res.resultImage);
         m_statusLabel->setText(tr("Restored in %1 ms | Size: %2x%3 px | Restored Entropy: %4 bits | Corr: %5")
                                    .arg(res.elapsedMs)
                                    .arg(m_resultImg.width())

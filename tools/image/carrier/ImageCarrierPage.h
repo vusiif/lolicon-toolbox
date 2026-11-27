@@ -4,7 +4,6 @@
 
 class ElaPushButton;
 class ElaLineEdit;
-class ElaProgressBar;
 class QLabel;
 class QTabWidget;
 

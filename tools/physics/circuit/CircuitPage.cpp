@@ -6,11 +6,12 @@
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
 #include <ElaFlowLayout.h>
-#include <ElaTheme.h>
 
 #include <QApplication>
 #include <QClipboard>
 #include <QEvent>
+#include <QFont>
+#include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -22,6 +23,29 @@
 
 namespace circuit {
 
+namespace {
+QFormLayout* circuitForm()
+{
+    auto* form = new QFormLayout;
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setLabelAlignment(Qt::AlignLeft);
+    form->setHorizontalSpacing(12);
+    form->setVerticalSpacing(8);
+    return form;
+}
+
+QLabel* resultLabel(int pointSize, QWidget* parent)
+{
+    auto* value = ui::label(QStringLiteral("-"), pointSize, ui::Tone::Primary, parent);
+    QFont font = value->font();
+    font.setBold(true);
+    value->setFont(font);
+    value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    return value;
+}
+}
+
 CircuitPage::CircuitPage(QWidget* parent) : ToolPage(parent) {
     setObjectName("circuitPage");
 
@@ -29,8 +53,8 @@ CircuitPage::CircuitPage(QWidget* parent) : ToolPage(parent) {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setObjectName("circuitScroll");
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -51,6 +75,7 @@ CircuitPage::CircuitPage(QWidget* parent) : ToolPage(parent) {
 
     // Tabs
     m_tabWidget = new QTabWidget(content);
+    m_tabWidget->setObjectName("circuitModes");
     ui::styleTabWidget(m_tabWidget);
 
     auto* parallelTab = new QWidget(m_tabWidget);
@@ -91,12 +116,12 @@ void CircuitPage::changeEvent(QEvent* event) {
 }
 
 void CircuitPage::retranslate() {
-    m_title->setText(tr("Parallel & Impedance Circuit Calculator"));
-    m_hint->setText(tr("Parallel resistor networks, AC capacitive & inductive reactance, and LC resonant frequency solver with engineering units."));
+    m_title->setText(tr("Circuit Calculator"));
+    m_hint->setText(tr("Calculate parallel resistance, AC reactance, or LC resonance."));
 
-    m_tabWidget->setTabText(0, tr("Parallel Resistors & Current"));
-    m_tabWidget->setTabText(1, tr("AC Reactance & Impedance"));
-    m_tabWidget->setTabText(2, tr("LC Resonance Solver"));
+    m_tabWidget->setTabText(0, tr("Parallel"));
+    m_tabWidget->setTabText(1, tr("AC Reactance"));
+    m_tabWidget->setTabText(2, tr("LC Resonance"));
 
     // Parallel Tab
     if (m_twoFastHeader) m_twoFastHeader->setText(tr("⚡ Two Resistors Quick Parallel (R1 ∥ R2):"));
@@ -182,29 +207,32 @@ void CircuitPage::setupParallelTab(QWidget* tab) {
     m_twoFastHeader = ui::label({}, 10, ui::Tone::Primary, fastCard);
     fastLayout->addWidget(m_twoFastHeader);
 
-    auto* fastRow = new QHBoxLayout;
+    auto* resistorInputs = new QGridLayout;
+    resistorInputs->setHorizontalSpacing(10);
+    resistorInputs->setVerticalSpacing(4);
+    resistorInputs->setColumnStretch(0, 1);
+    resistorInputs->setColumnStretch(1, 1);
     m_twoR1Label = ui::label({}, 9, ui::Tone::Secondary, fastCard);
-    fastRow->addWidget(m_twoR1Label);
     m_twoR1Edit = new ElaLineEdit(fastCard);
     m_twoR1Edit->setText("10k");
-    m_twoR1Edit->setMaximumWidth(120);
-    fastRow->addWidget(m_twoR1Edit);
+    m_twoR1Label->setBuddy(m_twoR1Edit);
+    resistorInputs->addWidget(m_twoR1Label, 0, 0);
+    resistorInputs->addWidget(m_twoR1Edit, 1, 0);
 
     m_twoR2Label = ui::label({}, 9, ui::Tone::Secondary, fastCard);
-    fastRow->addWidget(m_twoR2Label);
     m_twoR2Edit = new ElaLineEdit(fastCard);
     m_twoR2Edit->setText("10k");
-    m_twoR2Edit->setMaximumWidth(120);
-    fastRow->addWidget(m_twoR2Edit);
+    m_twoR2Label->setBuddy(m_twoR2Edit);
+    resistorInputs->addWidget(m_twoR2Label, 0, 1);
+    resistorInputs->addWidget(m_twoR2Edit, 1, 1);
+    fastLayout->addLayout(resistorInputs);
 
+    auto* fastResult = new QHBoxLayout;
     m_twoEqLabel = ui::label({}, 10, ui::Tone::Primary, fastCard);
-    fastRow->addWidget(m_twoEqLabel);
-    m_twoReqLabel = ui::label("5 kΩ", 12, ui::Tone::Primary, fastCard);
-    m_twoReqLabel->setStyleSheet("font-weight: bold; color: #4FC3F7;");
-    fastRow->addWidget(m_twoReqLabel);
-    fastRow->addStretch();
-
-    fastLayout->addLayout(fastRow);
+    fastResult->addWidget(m_twoEqLabel);
+    m_twoReqLabel = resultLabel(14, fastCard);
+    fastResult->addWidget(m_twoReqLabel, 1);
+    fastLayout->addLayout(fastResult);
     tabLayout->addWidget(fastCard);
 
     connect(m_twoR1Edit, &ElaLineEdit::textChanged, this, &CircuitPage::calculateTwoResistors);
@@ -222,23 +250,28 @@ void CircuitPage::setupParallelTab(QWidget* tab) {
 
     m_parallelResistorsEdit = new ElaLineEdit(multiCard);
     m_parallelResistorsEdit->setText("10k, 10k, 5k");
+    m_multiHeader->setBuddy(m_parallelResistorsEdit);
     multiLayout->addWidget(m_parallelResistorsEdit);
 
     // Applied Voltage Row
-    auto* vRow = new QHBoxLayout;
     m_voltageLabel = ui::label({}, 9, ui::Tone::Secondary, multiCard);
-    vRow->addWidget(m_voltageLabel);
+    multiLayout->addWidget(m_voltageLabel);
+    auto* voltageRow = new QHBoxLayout;
     m_voltageEdit = new ElaLineEdit(multiCard);
     m_voltageEdit->setText("12");
-    m_voltageEdit->setMaximumWidth(100);
-    vRow->addWidget(m_voltageEdit);
+    m_voltageEdit->setMaximumWidth(160);
+    m_voltageLabel->setBuddy(m_voltageEdit);
+    voltageRow->addWidget(m_voltageEdit);
     m_voltageUnitLabel = ui::label({}, 9, ui::Tone::Secondary, multiCard);
-    vRow->addWidget(m_voltageUnitLabel);
+    voltageRow->addWidget(m_voltageUnitLabel);
+    voltageRow->addStretch();
+    multiLayout->addLayout(voltageRow);
 
     // Preset buttons
-    vRow->addSpacing(20);
     m_presetsLabel = ui::label({}, 9, ui::Tone::Secondary, multiCard);
-    vRow->addWidget(m_presetsLabel);
+    multiLayout->addWidget(m_presetsLabel);
+    auto* presetActions = new ElaFlowLayout(0, 8, 6);
+    presetActions->setIsAnimation(false);
 
     auto setPreset = [this](const QString& text) {
         m_parallelResistorsEdit->setText(text);
@@ -247,22 +280,21 @@ void CircuitPage::setupParallelTab(QWidget* tab) {
 
     auto* p1Btn = new ElaPushButton("2x 10k", multiCard);
     connect(p1Btn, &ElaPushButton::clicked, this, [setPreset] { setPreset("10k, 10k"); });
-    vRow->addWidget(p1Btn);
+    presetActions->addWidget(p1Btn);
 
     auto* p2Btn = new ElaPushButton("3x 10k", multiCard);
     connect(p2Btn, &ElaPushButton::clicked, this, [setPreset] { setPreset("10k, 10k, 10k"); });
-    vRow->addWidget(p2Btn);
+    presetActions->addWidget(p2Btn);
 
     auto* p3Btn = new ElaPushButton("4k7 ∥ 10k", multiCard);
     connect(p3Btn, &ElaPushButton::clicked, this, [setPreset] { setPreset("4k7, 10k"); });
-    vRow->addWidget(p3Btn);
+    presetActions->addWidget(p3Btn);
 
     auto* p4Btn = new ElaPushButton("E24 1k ∥ 2k2 ∥ 4k7", multiCard);
     connect(p4Btn, &ElaPushButton::clicked, this, [setPreset] { setPreset("1k, 2k2, 4k7"); });
-    vRow->addWidget(p4Btn);
+    presetActions->addWidget(p4Btn);
 
-    vRow->addStretch();
-    multiLayout->addLayout(vRow);
+    multiLayout->addLayout(presetActions);
 
     connect(m_parallelResistorsEdit, &ElaLineEdit::textChanged, this, &CircuitPage::calculateParallel);
     connect(m_voltageEdit, &ElaLineEdit::textChanged, this, &CircuitPage::calculateParallel);
@@ -276,51 +308,42 @@ void CircuitPage::setupParallelTab(QWidget* tab) {
     resLayout->setContentsMargins(16, 14, 16, 14);
     resLayout->setSpacing(10);
 
-    auto* resHeader = new QHBoxLayout;
     m_resHeaderLabel = ui::label({}, 11, ui::Tone::Primary, resCard);
-    resHeader->addWidget(m_resHeaderLabel);
+    resLayout->addWidget(m_resHeaderLabel);
     m_copyReqBtn = new ElaPushButton({}, resCard);
     connect(m_copyReqBtn, &ElaPushButton::clicked, this, [this] {
         if (m_reqLabel) {
             qApp->clipboard()->setText(m_reqLabel->text());
         }
     });
-    resHeader->addStretch();
-    resHeader->addWidget(m_copyReqBtn);
-    resLayout->addLayout(resHeader);
-
-    auto* grid = new QGridLayout;
-    grid->setHorizontalSpacing(24);
-    grid->setVerticalSpacing(8);
+    auto* metrics = circuitForm();
 
     m_reqHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_reqHeaderLabel, 0, 0);
-    m_reqLabel = ui::label("-", 14, ui::Tone::Primary, resCard);
-    m_reqLabel->setStyleSheet("font-weight: bold; color: #4FC3F7;");
-    grid->addWidget(m_reqLabel, 0, 1);
+    m_reqLabel = resultLabel(14, resCard);
+    metrics->addRow(m_reqHeaderLabel, m_reqLabel);
 
     m_condHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_condHeaderLabel, 0, 2);
     m_conductanceLabel = ui::label("-", 10, ui::Tone::Primary, resCard);
-    grid->addWidget(m_conductanceLabel, 0, 3);
+    metrics->addRow(m_condHeaderLabel, m_conductanceLabel);
 
     m_currHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_currHeaderLabel, 1, 0);
-    m_totalCurrentLabel = ui::label("-", 10, ui::Tone::Success, resCard);
-    grid->addWidget(m_totalCurrentLabel, 1, 1);
+    m_totalCurrentLabel = ui::label("-", 10, ui::Tone::Primary, resCard);
+    metrics->addRow(m_currHeaderLabel, m_totalCurrentLabel);
 
     m_powerHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_powerHeaderLabel, 1, 2);
     m_totalPowerLabel = ui::label("-", 10, ui::Tone::Primary, resCard);
-    grid->addWidget(m_totalPowerLabel, 1, 3);
+    metrics->addRow(m_powerHeaderLabel, m_totalPowerLabel);
 
-    resLayout->addLayout(grid);
+    resLayout->addLayout(metrics);
+    resLayout->addWidget(m_copyReqBtn, 0, Qt::AlignLeft);
 
     // Branch Breakdown Table
     m_branchTable = new QTableWidget(resCard);
+    m_branchTable->setObjectName("circuitBranches");
     ui::styleTableWidget(m_branchTable);
     m_branchTable->setColumnCount(5);
-    m_branchTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    m_branchTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    m_branchTable->horizontalHeader()->setDefaultSectionSize(110);
     m_branchTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_branchTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_branchTable->setMinimumHeight(140);
@@ -344,35 +367,31 @@ void CircuitPage::setupReactanceTab(QWidget* tab) {
     m_reactInHeader = ui::label({}, 10, ui::Tone::Primary, inputCard);
     inLayout->addWidget(m_reactInHeader);
 
-    auto* row1 = new ElaFlowLayout(0, 8, 8);
-    row1->setIsAnimation(false);
-    m_reactFreqLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    row1->addWidget(m_reactFreqLabel);
+    auto* inputFields = circuitForm();
+    m_reactFreqLabel = ui::label({}, 10, ui::Tone::Secondary, inputCard);
     m_reactFreqEdit = new ElaLineEdit(inputCard);
-    m_reactFreqEdit->setMinimumWidth(90);
     m_reactFreqEdit->setText("1 kHz");
-    row1->addWidget(m_reactFreqEdit);
+    m_reactFreqLabel->setBuddy(m_reactFreqEdit);
+    inputFields->addRow(m_reactFreqLabel, m_reactFreqEdit);
 
-    m_reactCapLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    row1->addWidget(m_reactCapLabel);
+    m_reactCapLabel = ui::label({}, 10, ui::Tone::Secondary, inputCard);
     m_reactCapEdit = new ElaLineEdit(inputCard);
-    m_reactCapEdit->setMinimumWidth(90);
     m_reactCapEdit->setText("100 nF");
-    row1->addWidget(m_reactCapEdit);
+    m_reactCapLabel->setBuddy(m_reactCapEdit);
+    inputFields->addRow(m_reactCapLabel, m_reactCapEdit);
 
-    m_reactIndLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    row1->addWidget(m_reactIndLabel);
+    m_reactIndLabel = ui::label({}, 10, ui::Tone::Secondary, inputCard);
     m_reactIndEdit = new ElaLineEdit(inputCard);
-    m_reactIndEdit->setMinimumWidth(90);
     m_reactIndEdit->setText("10 mH");
-    row1->addWidget(m_reactIndEdit);
-    inLayout->addLayout(row1);
+    m_reactIndLabel->setBuddy(m_reactIndEdit);
+    inputFields->addRow(m_reactIndLabel, m_reactIndEdit);
+    inLayout->addLayout(inputFields);
 
     // Presets Flow
     auto* pRow = new ElaFlowLayout(0, 8, 8);
     pRow->setIsAnimation(false);
     m_reactPresetsLabel = ui::label({}, 9, ui::Tone::Secondary, inputCard);
-    pRow->addWidget(m_reactPresetsLabel);
+    inLayout->addWidget(m_reactPresetsLabel);
 
     auto setReactPreset = [this](const QString& f, const QString& c, const QString& l) {
         m_reactFreqEdit->setText(f);
@@ -408,37 +427,25 @@ void CircuitPage::setupReactanceTab(QWidget* tab) {
     resLayout->setContentsMargins(16, 14, 16, 14);
     resLayout->setSpacing(12);
 
-    auto* resHeader = new QHBoxLayout;
     m_reactResHeader = ui::label({}, 11, ui::Tone::Primary, resCard);
-    resHeader->addWidget(m_reactResHeader);
-    m_natureLabel = ui::label("-", 11, ui::Tone::Success, resCard);
-    m_natureLabel->setStyleSheet("font-weight: bold;");
-    resHeader->addWidget(m_natureLabel);
-    resHeader->addStretch();
-    resLayout->addLayout(resHeader);
-
-    auto* grid = new QGridLayout;
-    grid->setHorizontalSpacing(24);
-    grid->setVerticalSpacing(8);
+    resLayout->addWidget(m_reactResHeader);
+    auto* metrics = circuitForm();
 
     m_xcHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_xcHeaderLabel, 0, 0);
-    m_xcLabel = ui::label("-", 12, ui::Tone::Primary, resCard);
-    m_xcLabel->setStyleSheet("font-weight: bold; color: #4FC3F7;");
-    grid->addWidget(m_xcLabel, 0, 1);
+    m_xcLabel = resultLabel(12, resCard);
+    metrics->addRow(m_xcHeaderLabel, m_xcLabel);
 
     m_xlHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_xlHeaderLabel, 1, 0);
-    m_xlLabel = ui::label("-", 12, ui::Tone::Primary, resCard);
-    m_xlLabel->setStyleSheet("font-weight: bold; color: #FFB74D;");
-    grid->addWidget(m_xlLabel, 1, 1);
+    m_xlLabel = resultLabel(12, resCard);
+    metrics->addRow(m_xlHeaderLabel, m_xlLabel);
 
     m_netXHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_netXHeaderLabel, 2, 0);
-    m_netXLabel = ui::label("-", 12, ui::Tone::Primary, resCard);
-    grid->addWidget(m_netXLabel, 2, 1);
+    m_netXLabel = resultLabel(12, resCard);
+    metrics->addRow(m_netXHeaderLabel, m_netXLabel);
 
-    resLayout->addLayout(grid);
+    resLayout->addLayout(metrics);
+    m_natureLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
+    resLayout->addWidget(m_natureLabel);
     tabLayout->addWidget(resCard);
     tabLayout->addStretch();
 }
@@ -454,38 +461,31 @@ void CircuitPage::setupResonanceTab(QWidget* tab) {
     inLayout->setContentsMargins(16, 14, 16, 14);
     inLayout->setSpacing(12);
 
-    auto* targetRow = new ElaFlowLayout(0, 8, 8);
-    targetRow->setIsAnimation(false);
     m_resTargetHeader = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    targetRow->addWidget(m_resTargetHeader);
+    inLayout->addWidget(m_resTargetHeader);
     m_resSolveTargetCombo = new ElaComboBox(inputCard);
-    m_resSolveTargetCombo->setMinimumWidth(140);
-    targetRow->addWidget(m_resSolveTargetCombo);
-    inLayout->addLayout(targetRow);
+    m_resTargetHeader->setBuddy(m_resSolveTargetCombo);
+    inLayout->addWidget(m_resSolveTargetCombo);
 
-    auto* row1 = new ElaFlowLayout(0, 8, 8);
-    row1->setIsAnimation(false);
-    m_resFreqLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    row1->addWidget(m_resFreqLabel);
+    auto* inputFields = circuitForm();
+    m_resFreqLabel = ui::label({}, 10, ui::Tone::Secondary, inputCard);
     m_resFreqEdit = new ElaLineEdit(inputCard);
-    m_resFreqEdit->setMinimumWidth(90);
     m_resFreqEdit->setText("13.56 MHz");
-    row1->addWidget(m_resFreqEdit);
+    m_resFreqLabel->setBuddy(m_resFreqEdit);
+    inputFields->addRow(m_resFreqLabel, m_resFreqEdit);
 
-    m_resIndLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    row1->addWidget(m_resIndLabel);
+    m_resIndLabel = ui::label({}, 10, ui::Tone::Secondary, inputCard);
     m_resIndEdit = new ElaLineEdit(inputCard);
-    m_resIndEdit->setMinimumWidth(90);
     m_resIndEdit->setText("1.38 uH");
-    row1->addWidget(m_resIndEdit);
+    m_resIndLabel->setBuddy(m_resIndEdit);
+    inputFields->addRow(m_resIndLabel, m_resIndEdit);
 
-    m_resCapLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    row1->addWidget(m_resCapLabel);
+    m_resCapLabel = ui::label({}, 10, ui::Tone::Secondary, inputCard);
     m_resCapEdit = new ElaLineEdit(inputCard);
-    m_resCapEdit->setMinimumWidth(90);
     m_resCapEdit->setText("100 pF");
-    row1->addWidget(m_resCapEdit);
-    inLayout->addLayout(row1);
+    m_resCapLabel->setBuddy(m_resCapEdit);
+    inputFields->addRow(m_resCapLabel, m_resCapEdit);
+    inLayout->addLayout(inputFields);
 
     connect(m_resSolveTargetCombo, &ElaComboBox::currentIndexChanged, this, [this](int idx) {
         m_resFreqEdit->setEnabled(idx != 0);
@@ -509,41 +509,28 @@ void CircuitPage::setupResonanceTab(QWidget* tab) {
     resLayout->setContentsMargins(16, 14, 16, 14);
     resLayout->setSpacing(12);
 
-    auto* resHeader = new QHBoxLayout;
     m_resResHeader = ui::label({}, 11, ui::Tone::Primary, resCard);
-    resHeader->addWidget(m_resResHeader);
+    resLayout->addWidget(m_resResHeader);
     m_copyResBtn = new ElaPushButton({}, resCard);
     connect(m_copyResBtn, &ElaPushButton::clicked, this, [this] {
         if (m_resTargetResultLabel) {
             qApp->clipboard()->setText(m_resTargetResultLabel->text());
         }
     });
-    resHeader->addStretch();
-    resHeader->addWidget(m_copyResBtn);
-    resLayout->addLayout(resHeader);
-
-    auto* targetResRow = new QHBoxLayout;
-    m_resTargetResultLabel = ui::label("-", 18, ui::Tone::Primary, resCard);
-    m_resTargetResultLabel->setStyleSheet("font-weight: bold; color: #4FC3F7;");
-    targetResRow->addWidget(m_resTargetResultLabel);
-    targetResRow->addStretch();
-    resLayout->addLayout(targetResRow);
-
-    auto* grid = new QGridLayout;
-    grid->setHorizontalSpacing(24);
-    grid->setVerticalSpacing(8);
+    m_resTargetResultLabel = resultLabel(18, resCard);
+    resLayout->addWidget(m_resTargetResultLabel);
+    auto* metrics = circuitForm();
 
     m_resZ0HeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_resZ0HeaderLabel, 0, 0);
     m_resZ0Label = ui::label("-", 11, ui::Tone::Primary, resCard);
-    grid->addWidget(m_resZ0Label, 0, 1);
+    metrics->addRow(m_resZ0HeaderLabel, m_resZ0Label);
 
     m_resFormulaHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_resFormulaHeaderLabel, 1, 0);
     m_resSummaryLabel = ui::label("f_0 = 1 / (2π√LC)", 10, ui::Tone::Secondary, resCard);
-    grid->addWidget(m_resSummaryLabel, 1, 1);
+    metrics->addRow(m_resFormulaHeaderLabel, m_resSummaryLabel);
 
-    resLayout->addLayout(grid);
+    resLayout->addLayout(metrics);
+    resLayout->addWidget(m_copyResBtn, 0, Qt::AlignLeft);
     tabLayout->addWidget(resCard);
     tabLayout->addStretch();
 }
@@ -619,15 +606,12 @@ void CircuitPage::calculateReactance() {
     switch (res.nature) {
         case CircuitNature::Capacitive:
             m_natureLabel->setText(tr("Capacitive dominant (Current leads voltage)"));
-            m_natureLabel->setStyleSheet("font-weight: bold; color: #4FC3F7;");
             break;
         case CircuitNature::Inductive:
             m_natureLabel->setText(tr("Inductive dominant (Voltage leads current)"));
-            m_natureLabel->setStyleSheet("font-weight: bold; color: #FFB74D;");
             break;
         case CircuitNature::Resonant:
             m_natureLabel->setText(tr("Purely Resistive / Resonant (In Phase)"));
-            m_natureLabel->setStyleSheet("font-weight: bold; color: #81C784;");
             break;
     }
 }

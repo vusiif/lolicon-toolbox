@@ -7,8 +7,9 @@ class ElaPlainTextEdit;
 class ElaPushButton;
 class ElaCheckBox;
 class QLabel;
+class QScrollArea;
 class QTableWidget;
-class ElaTabWidget;
+class QTabWidget;
 
 namespace delimiter_tool {
 
@@ -35,6 +36,7 @@ private:
     QLabel* m_title = nullptr;
     QLabel* m_description = nullptr;
     QLabel* m_statusBanner = nullptr;
+    QScrollArea* m_scroll = nullptr;
 
     ElaCheckBox* m_chkCodeBrackets = nullptr;
     ElaCheckBox* m_chkAngleBrackets = nullptr;
@@ -49,7 +51,7 @@ private:
 
     ElaPlainTextEdit* m_editor = nullptr;
 
-    ElaTabWidget* m_tabWidget = nullptr;
+    QTabWidget* m_tabWidget = nullptr;
     QTableWidget* m_issuesTable = nullptr;
     QTableWidget* m_statsTable = nullptr;
 

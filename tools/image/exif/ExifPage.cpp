@@ -2,8 +2,9 @@
 #include "ExifEngine.h"
 #include "UiTheme.h"
 
-#include <ElaTabWidget.h>
+#include <QTabWidget>
 #include <ElaLineEdit.h>
+#include <ElaFlowLayout.h>
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
 
@@ -15,12 +16,12 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFrame>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMimeData>
 #include <QPixmap>
+#include <QResizeEvent>
 #include <QTableWidget>
 #include <QTimer>
 #include <QUrl>
@@ -48,8 +49,8 @@ ExifPage::ExifPage(QWidget* parent) : ToolPage(parent)
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setObjectName("exifPageScroll");
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -58,18 +59,20 @@ ExifPage::ExifPage(QWidget* parent) : ToolPage(parent)
     scroll->viewport()->setAutoFillBackground(false);
 
     auto* contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(20, 20, 20, 20);
-    contentLayout->setSpacing(16);
+    contentLayout->setContentsMargins(16, 16, 16, 16);
+    contentLayout->setSpacing(14);
 
     // Title & Hint
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_title->setWordWrap(true);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     contentLayout->addWidget(m_title);
     contentLayout->addWidget(m_hint);
 
     // Tabs
-    m_tabWidget = new ElaTabWidget(content);
+    m_tabWidget = new QTabWidget(content);
+    m_tabWidget->setObjectName("exifTabs");
     ui::styleTabWidget(m_tabWidget);
     contentLayout->addWidget(m_tabWidget, 1);
 
@@ -88,36 +91,19 @@ void ExifPage::dragEnterEvent(QDragEnterEvent* event)
 
 void ExifPage::dropEvent(QDropEvent* event)
 {
-    const QList<QUrl> urls = event->mimeData()->urls();
-    if (urls.isEmpty()) return;
-
-    if (m_tabWidget->currentIndex() == 1 || urls.size() > 1) {
-        m_tabWidget->setCurrentIndex(1);
-        for (const auto& url : urls) {
-            QString path = url.toLocalFile();
-            if (!path.isEmpty() && !m_batchFilePaths.contains(path)) {
-                m_batchFilePaths.append(path);
-            }
-        }
-        onClearBatch(); // refresh table with batch file paths
-        for (const auto& p : m_batchFilePaths) {
-            ExifMetadata m = ExifEngine::parse(p);
-            int r = m_batchTable->rowCount();
-            m_batchTable->insertRow(r);
-            m_batchTable->setItem(r, 0, new QTableWidgetItem(QString::number(r + 1)));
-            m_batchTable->setItem(r, 1, new QTableWidgetItem(QFileInfo(p).fileName()));
-            m_batchTable->setItem(r, 2, new QTableWidgetItem(m.fileFormat));
-            m_batchTable->setItem(r, 3, new QTableWidgetItem(formatBytes(m.fileSizeBytes)));
-            m_batchTable->setItem(r, 4, new QTableWidgetItem(m.gps.hasGps ? tr("⚠️ GPS Found") : tr("Clean")));
-            m_batchTable->setItem(r, 5, new QTableWidgetItem(m.camera.deviceDescription().isEmpty() ? "-" : m.camera.deviceDescription()));
-            m_batchTable->setItem(r, 6, new QTableWidgetItem(tr("Ready")));
-        }
-    } else {
-        QString localPath = urls.first().toLocalFile();
-        if (!localPath.isEmpty()) {
-            onInspectPath(localPath);
-        }
+    QStringList paths;
+    for (const auto& url : event->mimeData()->urls()) {
+        if (url.isLocalFile()) paths.append(url.toLocalFile());
     }
+    if (paths.isEmpty()) return;
+
+    if (m_tabWidget->currentIndex() == 1 || paths.size() > 1) {
+        m_tabWidget->setCurrentIndex(1);
+        addBatchFiles(paths);
+    } else {
+        onInspectPath(paths.first());
+    }
+    event->acceptProposedAction();
 }
 
 void ExifPage::changeEvent(QEvent* event)
@@ -128,33 +114,53 @@ void ExifPage::changeEvent(QEvent* event)
     ToolPage::changeEvent(event);
 }
 
+void ExifPage::resizeEvent(QResizeEvent* event)
+{
+    ToolPage::resizeEvent(event);
+    const auto direction = event->size().width() >= 720 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom;
+    if (m_overviewLayout) m_overviewLayout->setDirection(direction);
+    if (m_rawToolsLayout) m_rawToolsLayout->setDirection(direction);
+}
+
 void ExifPage::setupSingleTab()
 {
     m_singleTab = new QWidget(m_tabWidget);
     auto* layout = new QVBoxLayout(m_singleTab);
-    layout->setContentsMargins(16, 16, 16, 16);
+    layout->setContentsMargins(12, 12, 12, 12);
     layout->setSpacing(14);
 
     // File selection row
     auto* fileRow = new QHBoxLayout;
     fileRow->setSpacing(8);
     m_pathEdit = new ElaLineEdit(m_singleTab);
+    m_pathEdit->setObjectName("exifPathEdit");
     m_pathEdit->setReadOnly(true);
     fileRow->addWidget(m_pathEdit, 1);
 
     m_browseBtn = new ElaPushButton(m_singleTab);
+    m_browseBtn->setObjectName("exifBrowseBtn");
     m_browseBtn->setCursor(Qt::PointingHandCursor);
     connect(m_browseBtn, &ElaPushButton::clicked, this, &ExifPage::onBrowseSingleImage);
     fileRow->addWidget(m_browseBtn);
     layout->addLayout(fileRow);
 
-    // Overview columns (Left: Preview & basic info; Right: GPS, Camera, Timestamps)
-    auto* overviewRow = new QHBoxLayout;
-    overviewRow->setSpacing(16);
+    auto* stripActions = new ElaFlowLayout(0, 8, 6);
+    stripActions->setIsAnimation(false);
+    m_stripSingleBtn = new ElaPushButton(m_singleTab);
+    m_stripSingleBtn->setObjectName("exifStripSingleBtn");
+    m_stripSingleBtn->setCursor(Qt::PointingHandCursor);
+    ui::primaryButton(m_stripSingleBtn);
+    m_stripSingleBtn->setEnabled(false);
+    connect(m_stripSingleBtn, &ElaPushButton::clicked, this, &ExifPage::onStripSingleImage);
+    stripActions->addWidget(m_stripSingleBtn);
+    layout->addLayout(stripActions);
 
-    // Left Column: Thumbnail preview card
-    auto* leftCol = new QVBoxLayout;
-    leftCol->setSpacing(8);
+    m_singleStatusLabel = ui::label({}, 9, ui::Tone::Secondary, m_singleTab);
+    layout->addWidget(m_singleStatusLabel);
+
+    m_overviewLayout = new QBoxLayout(QBoxLayout::TopToBottom);
+    m_overviewLayout->setObjectName("exifOverviewLayout");
+    m_overviewLayout->setSpacing(14);
 
     auto* previewCard = new QFrame(m_singleTab);
     ui::styleCard(previewCard);
@@ -163,19 +169,18 @@ void ExifPage::setupSingleTab()
     previewLayout->setSpacing(8);
 
     m_previewImage = new QLabel(previewCard);
+    m_previewImage->setObjectName("exifPreviewImage");
     m_previewImage->setAlignment(Qt::AlignCenter);
-    m_previewImage->setMinimumSize(220, 200);
-    m_previewImage->setMaximumSize(260, 240);
-    m_previewImage->setStyleSheet("border: 1px dashed #555555; border-radius: 6px;");
-    previewLayout->addWidget(m_previewImage, 0, Qt::AlignCenter);
+    m_previewImage->setFixedHeight(184);
+    m_previewImage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    m_previewImage->setStyleSheet("background: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    previewLayout->addWidget(m_previewImage);
 
     m_fileInfoLabel = ui::label({}, 9, ui::Tone::Secondary, previewCard);
     m_fileInfoLabel->setAlignment(Qt::AlignCenter);
     previewLayout->addWidget(m_fileInfoLabel);
 
-    leftCol->addWidget(previewCard);
-    leftCol->addStretch();
-    overviewRow->addLayout(leftCol, 0);
+    m_overviewLayout->addWidget(previewCard, 2, Qt::AlignTop);
 
     // Right Column: Privacy Risk & Metadata Cards
     auto* rightCol = new QVBoxLayout;
@@ -188,23 +193,22 @@ void ExifPage::setupSingleTab()
     gpsLayout->setContentsMargins(14, 12, 14, 12);
     gpsLayout->setSpacing(6);
 
-    auto* gpsHeaderRow = new QHBoxLayout;
     m_gpsTitleLabel = ui::label({}, 11, ui::Tone::Primary, m_gpsCard);
-    gpsHeaderRow->addWidget(m_gpsTitleLabel);
-    gpsHeaderRow->addStretch();
+    gpsLayout->addWidget(m_gpsTitleLabel);
+    auto* gpsActions = new ElaFlowLayout(0, 8, 6);
+    gpsActions->setIsAnimation(false);
 
     m_copyGpsBtn = new ElaPushButton(m_gpsCard);
     m_copyGpsBtn->setCursor(Qt::PointingHandCursor);
     m_copyGpsBtn->setVisible(false);
     connect(m_copyGpsBtn, &ElaPushButton::clicked, this, &ExifPage::onCopyGps);
-    gpsHeaderRow->addWidget(m_copyGpsBtn);
+    gpsActions->addWidget(m_copyGpsBtn);
 
     m_openMapBtn = new ElaPushButton(m_gpsCard);
     m_openMapBtn->setCursor(Qt::PointingHandCursor);
     m_openMapBtn->setVisible(false);
     connect(m_openMapBtn, &ElaPushButton::clicked, this, &ExifPage::onOpenMap);
-    gpsHeaderRow->addWidget(m_openMapBtn);
-    gpsLayout->addLayout(gpsHeaderRow);
+    gpsActions->addWidget(m_openMapBtn);
 
     m_gpsCoordsLabel = ui::label({}, 10, ui::Tone::Secondary, m_gpsCard);
     gpsLayout->addWidget(m_gpsCoordsLabel);
@@ -212,6 +216,7 @@ void ExifPage::setupSingleTab()
     gpsLayout->addWidget(m_gpsAltitudeLabel);
     m_gpsTimeLabel = ui::label({}, 9, ui::Tone::Secondary, m_gpsCard);
     gpsLayout->addWidget(m_gpsTimeLabel);
+    gpsLayout->addLayout(gpsActions);
 
     rightCol->addWidget(m_gpsCard);
 
@@ -255,33 +260,30 @@ void ExifPage::setupSingleTab()
 
     rightCol->addWidget(m_timeCard);
 
-    // Action button
-    auto* actionRow = new QHBoxLayout;
-    m_stripSingleBtn = new ElaPushButton(m_singleTab);
-    m_stripSingleBtn->setCursor(Qt::PointingHandCursor);
-    ui::primaryButton(m_stripSingleBtn);
-    m_stripSingleBtn->setEnabled(false);
-    connect(m_stripSingleBtn, &ElaPushButton::clicked, this, &ExifPage::onStripSingleImage);
-    actionRow->addWidget(m_stripSingleBtn);
-
-    m_singleStatusLabel = ui::label({}, 9, ui::Tone::Secondary, m_singleTab);
-    actionRow->addWidget(m_singleStatusLabel, 1);
-    rightCol->addLayout(actionRow);
-
-    overviewRow->addLayout(rightCol, 1);
-    layout->addLayout(overviewRow);
+    for (auto* label : {m_fileInfoLabel, m_gpsTitleLabel, m_gpsCoordsLabel, m_gpsAltitudeLabel, m_gpsTimeLabel,
+                        m_cameraTitleLabel, m_deviceLabel, m_lensLabel, m_paramsLabel, m_softwareLabel,
+                        m_timeTitleLabel, m_timeOriginalLabel, m_timeDigitizedLabel, m_timeFileLabel,
+                        m_singleStatusLabel}) {
+        label->setWordWrap(true);
+        label->setTextFormat(Qt::PlainText);
+        auto policy = label->sizePolicy();
+        policy.setHorizontalPolicy(QSizePolicy::Ignored);
+        label->setSizePolicy(policy);
+    }
+    m_overviewLayout->addLayout(rightCol, 3);
+    layout->addLayout(m_overviewLayout);
 
     // Raw Metadata Table
-    auto* tableHeaderRow = new QHBoxLayout;
+    m_rawToolsLayout = new QBoxLayout(QBoxLayout::TopToBottom);
+    m_rawToolsLayout->setSpacing(8);
     m_rawTableTitle = ui::label({}, 11, ui::Tone::Primary, m_singleTab);
-    tableHeaderRow->addWidget(m_rawTableTitle);
-    tableHeaderRow->addStretch();
+    m_rawTableTitle->setWordWrap(true);
+    m_rawToolsLayout->addWidget(m_rawTableTitle, 1);
 
     m_rawFilterEdit = new ElaLineEdit(m_singleTab);
-    m_rawFilterEdit->setMaximumWidth(240);
     connect(m_rawFilterEdit, &ElaLineEdit::textChanged, this, &ExifPage::onFilterRawTags);
-    tableHeaderRow->addWidget(m_rawFilterEdit);
-    layout->addLayout(tableHeaderRow);
+    m_rawToolsLayout->addWidget(m_rawFilterEdit);
+    layout->addLayout(m_rawToolsLayout);
 
     m_rawTable = new QTableWidget(0, 2, m_singleTab);
     ui::styleTableWidget(m_rawTable);
@@ -297,44 +299,54 @@ void ExifPage::setupBatchTab()
 {
     m_batchTab = new QWidget(m_tabWidget);
     auto* layout = new QVBoxLayout(m_batchTab);
-    layout->setContentsMargins(16, 16, 16, 16);
+    layout->setContentsMargins(12, 12, 12, 12);
     layout->setSpacing(12);
 
-    auto* topRow = new QHBoxLayout;
-    topRow->setSpacing(8);
+    auto* fileActions = new ElaFlowLayout(0, 8, 6);
+    fileActions->setIsAnimation(false);
 
     m_addBatchBtn = new ElaPushButton(m_batchTab);
     m_addBatchBtn->setCursor(Qt::PointingHandCursor);
     connect(m_addBatchBtn, &ElaPushButton::clicked, this, &ExifPage::onAddBatchFiles);
-    topRow->addWidget(m_addBatchBtn);
+    fileActions->addWidget(m_addBatchBtn);
 
     m_clearBatchBtn = new ElaPushButton(m_batchTab);
+    m_clearBatchBtn->setEnabled(false);
     m_clearBatchBtn->setCursor(Qt::PointingHandCursor);
     connect(m_clearBatchBtn, &ElaPushButton::clicked, this, &ExifPage::onClearBatch);
-    topRow->addWidget(m_clearBatchBtn);
+    fileActions->addWidget(m_clearBatchBtn);
+    layout->addLayout(fileActions);
 
-    topRow->addSpacing(16);
+    auto* destinationRow = new QHBoxLayout;
+    destinationRow->setSpacing(8);
     m_batchOutputDirEdit = new ElaLineEdit(m_batchTab);
+    m_batchOutputDirEdit->setObjectName("exifBatchOutputDirEdit");
     m_batchOutputDirEdit->setReadOnly(true);
-    topRow->addWidget(m_batchOutputDirEdit, 1);
+    destinationRow->addWidget(m_batchOutputDirEdit, 1);
 
     m_browseBatchDirBtn = new ElaPushButton(m_batchTab);
     m_browseBatchDirBtn->setCursor(Qt::PointingHandCursor);
     connect(m_browseBatchDirBtn, &ElaPushButton::clicked, this, &ExifPage::onBrowseBatchDir);
-    topRow->addWidget(m_browseBatchDirBtn);
+    destinationRow->addWidget(m_browseBatchDirBtn);
+    layout->addLayout(destinationRow);
 
+    auto* batchActions = new ElaFlowLayout(0, 8, 6);
+    batchActions->setIsAnimation(false);
     m_runBatchBtn = new ElaPushButton(m_batchTab);
+    m_runBatchBtn->setObjectName("exifRunBatchBtn");
     m_runBatchBtn->setCursor(Qt::PointingHandCursor);
     ui::primaryButton(m_runBatchBtn);
+    m_runBatchBtn->setEnabled(false);
     connect(m_runBatchBtn, &ElaPushButton::clicked, this, &ExifPage::onRunBatchStrip);
-    topRow->addWidget(m_runBatchBtn);
-
-    layout->addLayout(topRow);
+    batchActions->addWidget(m_runBatchBtn);
+    layout->addLayout(batchActions);
 
     m_batchStatusLabel = ui::label({}, 9, ui::Tone::Secondary, m_batchTab);
+    m_batchStatusLabel->setWordWrap(true);
     layout->addWidget(m_batchStatusLabel);
 
     m_batchTable = new QTableWidget(0, 7, m_batchTab);
+    m_batchTable->setObjectName("exifBatchTable");
     ui::styleTableWidget(m_batchTable);
     m_batchTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_batchTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -373,7 +385,7 @@ void ExifPage::displayMetadata(const ExifMetadata& meta)
     // Preview image
     QPixmap pix(meta.filePath);
     if (!pix.isNull()) {
-        m_previewImage->setPixmap(pix.scaled(240, 220, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        m_previewImage->setPixmap(pix.scaled(220, 176, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     } else {
         m_previewImage->setText(tr("No Preview Available"));
     }
@@ -488,11 +500,14 @@ void ExifPage::onStripSingleImage()
 void ExifPage::onAddBatchFiles()
 {
     QString filter = tr("Images (*.jpg *.jpeg *.png *.webp *.tif *.tiff);;All Files (*.*)");
-    QStringList paths = QFileDialog::getOpenFileNames(this, tr("Select Images for Batch Stripping"), QString(), filter);
-    if (paths.isEmpty()) return;
+    addBatchFiles(QFileDialog::getOpenFileNames(this, tr("Select Images for Batch Stripping"), QString(), filter));
+}
 
+void ExifPage::addBatchFiles(const QStringList& paths)
+{
+    if (paths.isEmpty()) return;
     for (const auto& p : paths) {
-        if (!m_batchFilePaths.contains(p)) {
+        if (!p.isEmpty() && !m_batchFilePaths.contains(p)) {
             m_batchFilePaths.append(p);
             ExifMetadata m = ExifEngine::parse(p);
             int r = m_batchTable->rowCount();
@@ -506,6 +521,8 @@ void ExifPage::onAddBatchFiles()
             m_batchTable->setItem(r, 6, new QTableWidgetItem(tr("Ready")));
         }
     }
+    m_clearBatchBtn->setEnabled(!m_batchFilePaths.isEmpty());
+    m_runBatchBtn->setEnabled(!m_batchFilePaths.isEmpty());
     m_batchStatusLabel->setText(tr("%1 images loaded in queue.").arg(m_batchFilePaths.size()));
 }
 
@@ -513,6 +530,8 @@ void ExifPage::onClearBatch()
 {
     m_batchFilePaths.clear();
     m_batchTable->setRowCount(0);
+    m_clearBatchBtn->setEnabled(false);
+    m_runBatchBtn->setEnabled(false);
     m_batchStatusLabel->clear();
 }
 
@@ -549,11 +568,11 @@ void ExifPage::onRunBatchStrip()
 
 void ExifPage::retranslateUi()
 {
-    m_title->setText(tr("EXIF Privacy & Metadata Inspector"));
-    m_hint->setText(tr("Inspect camera parameters, GPS coordinates, timestamps, and losslessly strip all privacy metadata."));
+    m_title->setText(tr("Image Metadata"));
+    m_hint->setText(tr("Inspect camera data, dates, and location. Remove metadata before sharing."));
 
-    m_tabWidget->setTabText(0, tr("Inspect & Strip Single Image"));
-    m_tabWidget->setTabText(1, tr("Batch Privacy Stripper"));
+    m_tabWidget->setTabText(0, tr("Single Image"));
+    m_tabWidget->setTabText(1, tr("Batch Cleanup"));
 
     m_pathEdit->setPlaceholderText(tr("Select or drag & drop an image to inspect (JPEG, PNG, WebP, TIFF)..."));
     m_browseBtn->setText(tr("Browse..."));

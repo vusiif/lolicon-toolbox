@@ -7,6 +7,7 @@
 #include <QPalette>
 #include <QTabWidget>
 #include <QTabBar>
+#include <QScrollArea>
 #include <QTableWidget>
 #include <QHeaderView>
 
@@ -30,14 +31,11 @@ void applyGlobalStyleSheet()
 {
     const bool isDark = eTheme->getThemeMode() == ElaThemeType::Dark;
 
-    const QString winBase = color(ElaThemeType::WindowBase).name();
-    const QString popupBase = color(ElaThemeType::PopupBase).name();
-    const QString basicBase = color(ElaThemeType::BasicBase).name();
     const QString basicBorder = color(ElaThemeType::BasicBorder).name();
     const QString basicText = color(ElaThemeType::BasicText).name();
     const QString basicDetailsText = color(ElaThemeType::BasicDetailsText).name();
     const QString primaryNormal = color(ElaThemeType::PrimaryNormal).name();
-    const QString primaryHover = color(ElaThemeType::PrimaryHover).name();
+    const QString selectedText = color(ElaThemeType::BasicTextInvert).name();
 
     const QString tabUnselectedBg = isDark ? "#232328" : "#EBECEF";
     const QString tabHoverBg = isDark ? "#2D2D34" : "#F4F5F7";
@@ -66,10 +64,10 @@ void applyGlobalStyleSheet()
             background: %2;
             color: %3;
             border: 1px solid %1;
-            border-bottom: none;
+            border-bottom: 2px solid transparent;
             border-top-left-radius: 6px;
             border-top-right-radius: 6px;
-            padding: 8px 18px;
+            padding: 7px 12px;
             margin-right: 4px;
             font-size: 13px;
             font-weight: 500;
@@ -80,7 +78,7 @@ void applyGlobalStyleSheet()
         }
         QTabBar::tab:selected {
             background: %6;
-            color: %7;
+            color: %5;
             border-bottom: 2px solid %7;
             font-weight: bold;
         }
@@ -97,17 +95,16 @@ void applyGlobalStyleSheet()
             border: 1px solid %1;
             border-radius: 6px;
             selection-background-color: %7;
-            selection-color: #ffffff;
-            outline: none;
+            selection-color: %12;
         }
         QTableWidget::item, QTableView::item {
-            padding: 6px 10px;
+            padding: 4px 8px;
             border: none;
             color: %5;
         }
         QTableWidget::item:selected, QTableView::item:selected {
             background-color: %7;
-            color: #ffffff;
+            color: %12;
         }
         QHeaderView {
             background: transparent;
@@ -115,7 +112,7 @@ void applyGlobalStyleSheet()
         QHeaderView::section {
             background-color: %9;
             color: %5;
-            padding: 6px 10px;
+            padding: 5px 8px;
             border: none;
             border-right: 1px solid %1;
             border-bottom: 1px solid %1;
@@ -175,7 +172,8 @@ void applyGlobalStyleSheet()
     .arg(tableAltRowBg)         // %8
     .arg(headerBg)              // %9
     .arg(scrollTrack)           // %10
-    .arg(scrollThumb);          // %11
+    .arg(scrollThumb)           // %11
+    .arg(selectedText);         // %12
 
     qApp->setStyleSheet(qss);
 }
@@ -231,10 +229,24 @@ void ui::styleCard(QFrame* card)
     QObject::connect(eTheme, &ElaTheme::themeModeChanged, card, refresh);
 }
 
+void ui::styleToolScrollArea(QScrollArea* area)
+{
+    area->setFrameShape(QFrame::NoFrame);
+    area->setWidgetResizable(true);
+    area->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    area->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+}
+
 void ui::styleTabWidget(QTabWidget* tabWidget)
 {
     tabWidget->setDocumentMode(false);
-    tabWidget->tabBar()->setCursor(Qt::PointingHandCursor);
+    tabWidget->setTabsClosable(false);
+    tabWidget->setMovable(false);
+    tabWidget->setUsesScrollButtons(true);
+    tabWidget->setElideMode(Qt::ElideNone);
+    auto* bar = tabWidget->tabBar();
+    bar->setExpanding(false);
+    bar->setCursor(Qt::PointingHandCursor);
 }
 
 void ui::styleTableWidget(QTableWidget* tableWidget)

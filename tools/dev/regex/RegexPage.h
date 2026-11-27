@@ -3,7 +3,6 @@
 #include "RegexTypes.h"
 #include <QList>
 
-class ElaTabWidget;
 class ElaLineEdit;
 class ElaPlainTextEdit;
 class ElaPushButton;
@@ -11,6 +10,7 @@ class ElaCheckBox;
 class ElaComboBox;
 class ElaSpinBox;
 class QLabel;
+class QTabWidget;
 class QTableWidget;
 class QListWidget;
 
@@ -62,7 +62,7 @@ private:
     void refreshBlockList();
     void refreshPresetsTable();
 
-    ElaTabWidget* m_tabWidget = nullptr;
+    QTabWidget* m_tabWidget = nullptr;
 
     // --- Tab 1: Tester ---
     QLabel* m_title = nullptr;

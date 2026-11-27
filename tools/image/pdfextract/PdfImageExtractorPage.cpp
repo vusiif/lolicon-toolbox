@@ -4,6 +4,7 @@
 
 #include <ElaPushButton.h>
 #include <ElaLineEdit.h>
+#include <ElaFlowLayout.h>
 #include <ElaSpinBox.h>
 #include <ElaProgressBar.h>
 #include <ElaScrollArea.h>
@@ -15,6 +16,7 @@
 #include <QFileInfo>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QFrame>
 #include <QMimeData>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -22,37 +24,53 @@
 #include <QLabel>
 #include <QCheckBox>
 #include <QMenu>
+#include <QResizeEvent>
+#include <QSignalBlocker>
+#include <QtAlgorithms>
+#include <algorithm>
+#include <utility>
 #include <QtConcurrentRun>
 
 namespace pdfextract {
 
 namespace {
 
+constexpr int PageMargin = 16;
+
 class ImageCardWidget : public QWidget {
     Q_OBJECT
 public:
+    static constexpr int Width = 164;
+
     ImageCardWidget(const ImageEntry& entry,
                     const std::function<void(bool)>& onToggled,
                     const std::function<void()>& onCopyRequested,
                     QWidget* parent = nullptr)
-        : QWidget(parent), m_entry(entry), m_onToggled(onToggled), m_onCopyRequested(onCopyRequested) {
+        : QWidget(parent), m_onToggled(onToggled), m_onCopyRequested(onCopyRequested) {
         setObjectName("pdfImageCard");
+        setFixedWidth(Width);
         setContextMenuPolicy(Qt::CustomContextMenu);
 
-        auto* layout = new QVBoxLayout(this);
+        auto* outer = new QVBoxLayout(this);
+        outer->setContentsMargins(0, 0, 0, 0);
+        auto* frame = new QFrame(this);
+        ui::styleCard(frame);
+        outer->addWidget(frame);
+
+        auto* layout = new QVBoxLayout(frame);
         layout->setContentsMargins(8, 8, 8, 8);
         layout->setSpacing(4);
 
         // Header with Checkbox and Page Badge
         auto* headerLayout = new QHBoxLayout;
-        m_checkBox = new QCheckBox(this);
+        m_checkBox = new QCheckBox(frame);
+        m_checkBox->setAccessibleName(tr("P.%1").arg(entry.pageNumber));
         m_checkBox->setChecked(entry.selected);
         connect(m_checkBox, &QCheckBox::toggled, this, [this](bool checked) {
             if (m_onToggled) m_onToggled(checked);
         });
 
-        auto* pageLabel = new QLabel(tr("P.%1").arg(entry.pageNumber), this);
-        pageLabel->setStyleSheet("color: #888888; font-size: 11px;");
+        auto* pageLabel = ui::label(tr("P.%1").arg(entry.pageNumber), 9, ui::Tone::Secondary, frame);
 
         headerLayout->addWidget(m_checkBox);
         headerLayout->addStretch();
@@ -60,27 +78,27 @@ public:
         layout->addLayout(headerLayout);
 
         // Thumbnail Preview
-        m_imageLabel = new QLabel(this);
-        m_imageLabel->setFixedSize(160, 120);
-        m_imageLabel->setAlignment(Qt::AlignCenter);
-        m_imageLabel->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+        auto* thumbnail = new QLabel(frame);
+        thumbnail->setFixedSize(144, 108);
+        thumbnail->setAlignment(Qt::AlignCenter);
+        thumbnail->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
 
         if (!entry.thumbnail.isNull()) {
-            m_imageLabel->setPixmap(QPixmap::fromImage(
-                entry.thumbnail.scaled(156, 116, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+            thumbnail->setPixmap(QPixmap::fromImage(
+                entry.thumbnail.scaled(140, 104, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
         } else {
-            m_imageLabel->setText(tr("No Preview"));
+            thumbnail->setText(tr("No Preview"));
         }
-        layout->addWidget(m_imageLabel, 0, Qt::AlignCenter);
+        layout->addWidget(thumbnail, 0, Qt::AlignCenter);
 
         // Dimensions and Format info
-        auto* infoLabel = new QLabel(QStringLiteral("%1 × %2  %3")
+        auto* infoLabel = ui::label(QStringLiteral("%1 × %2  %3")
                                          .arg(entry.width)
                                          .arg(entry.height)
                                          .arg(entry.formatName),
-                                     this);
+                                     9, ui::Tone::Primary, frame);
         infoLabel->setAlignment(Qt::AlignCenter);
-        infoLabel->setStyleSheet("font-size: 11px; font-weight: 500;");
+        infoLabel->setWordWrap(true);
         layout->addWidget(infoLabel);
 
         connect(this, &QWidget::customContextMenuRequested, this, &ImageCardWidget::showContextMenu);
@@ -102,9 +120,7 @@ private slots:
     }
 
 private:
-    ImageEntry m_entry;
     QCheckBox* m_checkBox = nullptr;
-    QLabel* m_imageLabel = nullptr;
     std::function<void(bool)> m_onToggled;
     std::function<void()> m_onCopyRequested;
 };
@@ -120,7 +136,8 @@ PdfImageExtractorPage::PdfImageExtractorPage(QWidget* parent)
     outer->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
+    scroll->setObjectName("pdfPageScroll");
+    ui::styleToolScrollArea(scroll);
     outer->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -140,11 +157,12 @@ PdfImageExtractorPage::PdfImageExtractorPage(QWidget* parent)
     backdrop();
 
     auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(32, 28, 32, 28);
+    layout->setContentsMargins(PageMargin, PageMargin, PageMargin, PageMargin);
     layout->setSpacing(14);
 
     // Title & Hint
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_title->setWordWrap(true);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     layout->addWidget(m_title);
@@ -152,13 +170,19 @@ PdfImageExtractorPage::PdfImageExtractorPage(QWidget* parent)
 
     // File Input & Scan Actions
     auto* inputLayout = new QHBoxLayout;
+    inputLayout->setSpacing(8);
     m_pathEdit = new ElaLineEdit(content);
     m_pathEdit->setObjectName("pdfPathEdit");
     m_pathEdit->setPlaceholderText(tr("Select or drop a PDF file here..."));
 
     m_browseBtn = new ElaPushButton(content);
     m_browseBtn->setObjectName("pdfBrowseBtn");
+    inputLayout->addWidget(m_pathEdit, 1);
+    inputLayout->addWidget(m_browseBtn);
+    layout->addLayout(inputLayout);
 
+    auto* scanActions = new ElaFlowLayout(0, 8, 6);
+    scanActions->setIsAnimation(false);
     m_scanBtn = new ElaPushButton(content);
     m_scanBtn->setObjectName("pdfScanBtn");
     ui::primaryButton(m_scanBtn);
@@ -170,23 +194,31 @@ PdfImageExtractorPage::PdfImageExtractorPage(QWidget* parent)
     m_clearBtn = new ElaPushButton(content);
     m_clearBtn->setObjectName("pdfClearBtn");
 
-    inputLayout->addWidget(m_pathEdit, 1);
-    inputLayout->addWidget(m_browseBtn);
-    inputLayout->addWidget(m_scanBtn);
-    inputLayout->addWidget(m_cancelBtn);
-    inputLayout->addWidget(m_clearBtn);
-    layout->addLayout(inputLayout);
+    scanActions->addWidget(m_scanBtn);
+    scanActions->addWidget(m_cancelBtn);
+    scanActions->addWidget(m_clearBtn);
+    layout->addLayout(scanActions);
 
     // Filters & Selection Toolbar
-    auto* toolLayout = new QHBoxLayout;
+    auto* filterLayout = new QHBoxLayout;
+    filterLayout->setSpacing(8);
     m_minDimLabel = ui::label({}, 10, ui::Tone::Secondary, content);
     m_minDimSpin = new ElaSpinBox(content);
     m_minDimSpin->setRange(1, 4096);
     m_minDimSpin->setValue(32);
     m_minDimSpin->setSuffix(QStringLiteral(" px"));
+    m_minDimLabel->setBuddy(m_minDimSpin);
+    filterLayout->addWidget(m_minDimLabel);
+    filterLayout->addWidget(m_minDimSpin);
+    filterLayout->addStretch();
+    layout->addLayout(filterLayout);
 
+    auto* selectionActions = new ElaFlowLayout(0, 8, 6);
+    selectionActions->setIsAnimation(false);
     m_selectAllBtn = new ElaPushButton(content);
+    m_selectAllBtn->setObjectName("pdfSelectAllBtn");
     m_selectNoneBtn = new ElaPushButton(content);
+    m_selectNoneBtn->setObjectName("pdfSelectNoneBtn");
     m_invertSelectBtn = new ElaPushButton(content);
 
     m_exportBtn = new ElaPushButton(content);
@@ -194,19 +226,19 @@ PdfImageExtractorPage::PdfImageExtractorPage(QWidget* parent)
     ui::primaryButton(m_exportBtn);
     m_exportBtn->setEnabled(false);
 
-    toolLayout->addWidget(m_minDimLabel);
-    toolLayout->addWidget(m_minDimSpin);
-    toolLayout->addSpacing(16);
-    toolLayout->addWidget(m_selectAllBtn);
-    toolLayout->addWidget(m_selectNoneBtn);
-    toolLayout->addWidget(m_invertSelectBtn);
-    toolLayout->addStretch();
-    toolLayout->addWidget(m_exportBtn);
-    layout->addLayout(toolLayout);
+    selectionActions->addWidget(m_selectAllBtn);
+    selectionActions->addWidget(m_selectNoneBtn);
+    selectionActions->addWidget(m_invertSelectBtn);
+    selectionActions->addWidget(m_exportBtn);
+    layout->addLayout(selectionActions);
 
     // Status label & Progress Bar
     m_statusLabel = ui::label({}, 10, ui::Tone::Secondary, content);
     m_statusLabel->setWordWrap(true);
+    m_statusLabel->setTextFormat(Qt::PlainText);
+    auto statusPolicy = m_statusLabel->sizePolicy();
+    statusPolicy.setHorizontalPolicy(QSizePolicy::Ignored);
+    m_statusLabel->setSizePolicy(statusPolicy);
     m_statusLabel->setObjectName("pdfStatusLabel");
     layout->addWidget(m_statusLabel);
 
@@ -217,9 +249,13 @@ PdfImageExtractorPage::PdfImageExtractorPage(QWidget* parent)
     // Grid Container for Image Cards
     m_gridContainer = new QWidget(content);
     m_gridLayout = new QGridLayout(m_gridContainer);
+    m_gridLayout->setObjectName("pdfGalleryLayout");
     m_gridLayout->setContentsMargins(0, 8, 0, 8);
     m_gridLayout->setSpacing(12);
+    m_gridLayout->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     layout->addWidget(m_gridContainer);
+    m_galleryViewport = scroll->viewport();
+    m_galleryViewport->installEventFilter(this);
 
     layout->addStretch();
 
@@ -260,7 +296,6 @@ void PdfImageExtractorPage::retranslate() {
     m_selectAllBtn->setText(tr("Select All"));
     m_selectNoneBtn->setText(tr("Deselect All"));
     m_invertSelectBtn->setText(tr("Invert"));
-    m_exportBtn->setText(tr("Export Selected Images..."));
 
     updateSelectedCount();
 }
@@ -293,6 +328,13 @@ void PdfImageExtractorPage::changeEvent(QEvent* event) {
     }
 }
 
+bool PdfImageExtractorPage::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_galleryViewport && event->type() == QEvent::Resize) {
+        layoutGallery(static_cast<QResizeEvent*>(event)->size().width());
+    }
+    return ToolPage::eventFilter(watched, event);
+}
+
 void PdfImageExtractorPage::chooseFile() {
     const QString path = QFileDialog::getOpenFileName(
         this, tr("Select PDF File"), {}, tr("PDF Documents (*.pdf)"));
@@ -311,12 +353,12 @@ void PdfImageExtractorPage::startScan() {
 
     if (m_isScanning || m_isExporting) return;
 
+    // Clear previous results before creating the new cancellation token.
+    clearAll();
     m_currentPdfPath = path;
     m_cancelToken = std::make_shared<std::atomic_bool>(false);
     m_isScanning = true;
 
-    // Clear previous results
-    clearAll();
     m_pathEdit->setText(path);
 
     m_progressBar->setVisible(true);
@@ -348,13 +390,7 @@ void PdfImageExtractorPage::clearAll() {
     m_statusLabel->clear();
     m_progressBar->setVisible(false);
 
-    // Clear grid
-    while (QLayoutItem* item = m_gridLayout->takeAt(0)) {
-        if (QWidget* widget = item->widget()) {
-            widget->deleteLater();
-        }
-        delete item;
-    }
+    clearGrid();
 
     refreshControls();
 }
@@ -363,10 +399,8 @@ void PdfImageExtractorPage::selectAll(bool select) {
     for (auto& img : m_scanResult.images) {
         img.selected = select;
     }
-    for (int i = 0; i < m_gridLayout->count(); ++i) {
-        if (auto* card = qobject_cast<ImageCardWidget*>(m_gridLayout->itemAt(i)->widget())) {
-            card->setSelectedState(select);
-        }
+    for (auto* card : m_imageCards) {
+        static_cast<ImageCardWidget*>(card)->setSelectedState(select);
     }
     updateSelectedCount();
 }
@@ -375,13 +409,8 @@ void PdfImageExtractorPage::invertSelection() {
     for (auto& img : m_scanResult.images) {
         img.selected = !img.selected;
     }
-    for (int i = 0; i < m_gridLayout->count(); ++i) {
-        if (auto* card = qobject_cast<ImageCardWidget*>(m_gridLayout->itemAt(i)->widget())) {
-            const int idx = i;
-            if (idx < m_scanResult.images.size()) {
-                card->setSelectedState(m_scanResult.images[idx].selected);
-            }
-        }
+    for (qsizetype i = 0; i < m_imageCards.size(); ++i) {
+        static_cast<ImageCardWidget*>(m_imageCards[i])->setSelectedState(m_scanResult.images[i].selected);
     }
     updateSelectedCount();
 }
@@ -393,6 +422,7 @@ void PdfImageExtractorPage::updateSelectedCount() {
     }
     if (m_scanResult.images.isEmpty()) {
         m_exportBtn->setEnabled(false);
+        m_exportBtn->setText(tr("Export Selected Images..."));
     } else {
         m_exportBtn->setEnabled(selected > 0 && !m_isScanning && !m_isExporting);
         m_exportBtn->setText(tr("Export Selected (%1)...").arg(selected));
@@ -405,12 +435,14 @@ void PdfImageExtractorPage::onScanFinished() {
 
     m_scanResult = m_scanWatcher.result();
     if (m_scanResult.cancelled) {
+        m_scanResult.images.clear();
         m_statusLabel->setText(tr("Scan cancelled."));
     } else if (!m_scanResult.success()) {
+        m_scanResult.images.clear();
         m_statusLabel->setText(tr("Scan failed: %1").arg(m_scanResult.error));
     } else {
         m_statusLabel->setText(
-            tr("Scan complete: Found %1 images across %2 pages.")
+            tr("Scan complete. Images %1 · Pages %2")
                 .arg(m_scanResult.images.size())
                 .arg(m_scanResult.pageCount));
         rebuildGrid();
@@ -421,15 +453,7 @@ void PdfImageExtractorPage::onScanFinished() {
 }
 
 void PdfImageExtractorPage::rebuildGrid() {
-    // Clear old items
-    while (QLayoutItem* item = m_gridLayout->takeAt(0)) {
-        if (QWidget* widget = item->widget()) {
-            widget->deleteLater();
-        }
-        delete item;
-    }
-
-    const int columns = 4;
+    clearGrid();
     for (int i = 0; i < m_scanResult.images.size(); ++i) {
         const auto& entry = m_scanResult.images[i];
         const int index = i;
@@ -442,18 +466,41 @@ void PdfImageExtractorPage::rebuildGrid() {
                     updateSelectedCount();
                 }
             },
-            [this, entry] {
+            [this, page = entry.pageNumber, object = entry.objectIndex] {
                 // Copy full image to clipboard
                 const QImage fullImg = PdfImageExtractor::extractFullImage(
-                    m_currentPdfPath, entry.pageNumber, entry.objectIndex);
+                    m_currentPdfPath, page, object);
                 if (!fullImg.isNull()) {
                     QApplication::clipboard()->setImage(fullImg);
-                    m_statusLabel->setText(tr("Image from page %1 copied to clipboard.").arg(entry.pageNumber));
+                    m_statusLabel->setText(tr("Image from page %1 copied to clipboard.").arg(page));
                 }
             },
             m_gridContainer);
 
-        m_gridLayout->addWidget(card, i / columns, i % columns);
+        m_imageCards.append(card);
+    }
+    layoutGallery(m_galleryViewport->width());
+}
+
+void PdfImageExtractorPage::clearGrid() {
+    const auto cards = std::exchange(m_imageCards, {});
+    m_gridColumns = 0;
+    qDeleteAll(cards);
+}
+
+void PdfImageExtractorPage::layoutGallery(int viewportWidth) {
+    if (m_imageCards.isEmpty()) return;
+    const int spacing = m_gridLayout->spacing();
+    const int width = viewportWidth - 2 * PageMargin;
+    const int columns = std::clamp((width + spacing) / (ImageCardWidget::Width + spacing), 1, 4);
+    if (columns == m_gridColumns) return;
+
+    m_gridColumns = columns;
+    for (auto* card : m_imageCards) {
+        m_gridLayout->removeWidget(card);
+    }
+    for (int i = 0; i < m_imageCards.size(); ++i) {
+        m_gridLayout->addWidget(m_imageCards[i], i / columns, i % columns);
     }
 }
 

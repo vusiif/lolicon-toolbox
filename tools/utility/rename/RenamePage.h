@@ -10,8 +10,8 @@ class ElaLineEdit;
 class ElaSpinBox;
 class ElaComboBox;
 class ElaCheckBox;
-class ElaTabWidget;
 class QLabel;
+class QTabWidget;
 class QTableWidget;
 class QTableWidgetItem;
 
@@ -45,6 +45,7 @@ private:
     void addFilesToList(const QStringList& paths);
     void refreshPreview();
     void updateTableDisplay();
+    void updateFileActions();
     RenameRule currentRule() const;
 
     // Header labels
@@ -52,7 +53,7 @@ private:
     QLabel* m_hintLabel = nullptr;
 
     // Tab & rule widgets
-    ElaTabWidget* m_ruleTabs = nullptr;
+    QTabWidget* m_ruleTabs = nullptr;
 
     // Tab 1: Replace & Regex
     ElaLineEdit* m_findEdit = nullptr;

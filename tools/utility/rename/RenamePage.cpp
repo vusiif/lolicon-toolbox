@@ -8,7 +8,6 @@
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
 #include <ElaSpinBox.h>
-#include <ElaTabWidget.h>
 #include <ElaFlowLayout.h>
 
 #include <QApplication>
@@ -19,21 +18,35 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QItemSelectionModel>
 #include <QMimeData>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QTabWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 
 namespace batch_rename {
 
 namespace {
+
+QFormLayout* ruleForm(QWidget* page)
+{
+    auto* form = new QFormLayout(page);
+    form->setContentsMargins(12, 12, 12, 12);
+    form->setHorizontalSpacing(10);
+    form->setVerticalSpacing(8);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    return form;
+}
 
 QString formatBytes(qint64 bytes) {
     if (bytes < 1024) return QString("%1 B").arg(bytes);
@@ -57,9 +70,8 @@ void RenamePage::setupUi() {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scrollArea = new ElaScrollArea(this);
-    scrollArea->setWidgetResizable(true);
-    scrollArea->setFrameShape(QFrame::NoFrame);
-    outerLayout->addWidget(scrollArea);
+    ui::styleToolScrollArea(scrollArea);
+    outerLayout->addWidget(scrollArea, 1);
 
     auto* contentWidget = new QWidget(scrollArea);
     scrollArea->setWidget(contentWidget);
@@ -78,8 +90,17 @@ void RenamePage::setupUi() {
     mainLayout->addWidget(m_titleLabel);
     mainLayout->addWidget(m_hintLabel);
 
+    auto* sourceActions = new ElaFlowLayout(0, 8, 6);
+    sourceActions->setIsAnimation(false);
+    m_addFilesBtn = new ElaPushButton(contentWidget);
+    m_addFolderBtn = new ElaPushButton(contentWidget);
+    sourceActions->addWidget(m_addFilesBtn);
+    sourceActions->addWidget(m_addFolderBtn);
+    mainLayout->addLayout(sourceActions);
+
     // Rule Tabs
-    m_ruleTabs = new ElaTabWidget(contentWidget);
+    m_ruleTabs = new QTabWidget(contentWidget);
+    m_ruleTabs->setObjectName("renameRules");
     ui::styleTabWidget(m_ruleTabs);
 
     // ----------------------------------------------------
@@ -117,6 +138,7 @@ void RenamePage::setupUi() {
     replaceOptionsLayout->addWidget(m_regexCheck);
     replaceOptionsLayout->addWidget(m_applyExtCheck);
     replaceLayout->addLayout(replaceOptionsLayout);
+    replaceLayout->addStretch();
 
     m_ruleTabs->addTab(replaceTabWidget, QString());
 
@@ -140,6 +162,7 @@ void RenamePage::setupUi() {
     m_suffixEdit = new ElaLineEdit(insertTabWidget);
     insertLayout->addWidget(suffixLabel, 1, 0);
     insertLayout->addWidget(m_suffixEdit, 1, 1);
+    insertLayout->setRowStretch(2, 1);
 
     m_ruleTabs->addTab(insertTabWidget, QString());
 
@@ -147,48 +170,30 @@ void RenamePage::setupUi() {
     // Tab 3: Numbering
     // ----------------------------------------------------
     auto* numTabWidget = new QWidget(m_ruleTabs);
-    auto* numLayout = new QGridLayout(numTabWidget);
-    numLayout->setContentsMargins(12, 12, 12, 12);
-    numLayout->setHorizontalSpacing(10);
-    numLayout->setVerticalSpacing(8);
+    auto* numLayout = ruleForm(numTabWidget);
 
-    auto* startLabel = new QLabel(numTabWidget);
-    startLabel->setText(tr("Start Number:"));
     m_startSpinBox = new ElaSpinBox(numTabWidget);
     m_startSpinBox->setRange(0, 999999);
     m_startSpinBox->setValue(1);
-    numLayout->addWidget(startLabel, 0, 0);
-    numLayout->addWidget(m_startSpinBox, 0, 1);
+    numLayout->addRow(tr("Start Number:"), m_startSpinBox);
 
-    auto* stepLabel = new QLabel(numTabWidget);
-    stepLabel->setText(tr("Step:"));
     m_stepSpinBox = new ElaSpinBox(numTabWidget);
     m_stepSpinBox->setRange(1, 1000);
     m_stepSpinBox->setValue(1);
-    numLayout->addWidget(stepLabel, 0, 2);
-    numLayout->addWidget(m_stepSpinBox, 0, 3);
+    numLayout->addRow(tr("Step:"), m_stepSpinBox);
 
-    auto* digitsLabel = new QLabel(numTabWidget);
-    digitsLabel->setText(tr("Padding Digits:"));
     m_digitsSpinBox = new ElaSpinBox(numTabWidget);
     m_digitsSpinBox->setRange(1, 10);
     m_digitsSpinBox->setValue(3);
-    numLayout->addWidget(digitsLabel, 1, 0);
-    numLayout->addWidget(m_digitsSpinBox, 1, 1);
+    numLayout->addRow(tr("Padding Digits:"), m_digitsSpinBox);
 
-    auto* posLabel = new QLabel(numTabWidget);
-    posLabel->setText(tr("Position:"));
     m_numberPosCombo = new ElaComboBox(numTabWidget);
     m_numberPosCombo->addItems({tr("Prefix (e.g. 001_name)"), tr("Suffix (e.g. name_001)"), tr("Replace Name (e.g. 001)")});
-    numLayout->addWidget(posLabel, 1, 2);
-    numLayout->addWidget(m_numberPosCombo, 1, 3);
+    numLayout->addRow(tr("Position:"), m_numberPosCombo);
 
-    auto* sepLabel = new QLabel(numTabWidget);
-    sepLabel->setText(tr("Separator:"));
     m_numberSeparatorEdit = new ElaLineEdit(numTabWidget);
     m_numberSeparatorEdit->setText("_");
-    numLayout->addWidget(sepLabel, 2, 0);
-    numLayout->addWidget(m_numberSeparatorEdit, 2, 1);
+    numLayout->addRow(tr("Separator:"), m_numberSeparatorEdit);
 
     m_ruleTabs->addTab(numTabWidget, QString());
 
@@ -196,13 +201,8 @@ void RenamePage::setupUi() {
     // Tab 4: Change Case
     // ----------------------------------------------------
     auto* caseTabWidget = new QWidget(m_ruleTabs);
-    auto* caseLayout = new QGridLayout(caseTabWidget);
-    caseLayout->setContentsMargins(12, 12, 12, 12);
-    caseLayout->setHorizontalSpacing(10);
-    caseLayout->setVerticalSpacing(8);
+    auto* caseLayout = ruleForm(caseTabWidget);
 
-    auto* caseFormatLabel = new QLabel(caseTabWidget);
-    caseFormatLabel->setText(tr("Format:"));
     m_caseTypeCombo = new ElaComboBox(caseTabWidget);
     m_caseTypeCombo->addItems({
         tr("lowercase (e.g. hello world)"),
@@ -212,63 +212,38 @@ void RenamePage::setupUi() {
         tr("snake_case (e.g. hello_world)"),
         tr("kebab-case (e.g. hello-world)")
     });
-    caseLayout->addWidget(caseFormatLabel, 0, 0);
-    caseLayout->addWidget(m_caseTypeCombo, 0, 1);
+    caseLayout->addRow(tr("Format:"), m_caseTypeCombo);
 
-    auto* caseScopeLabel = new QLabel(caseTabWidget);
-    caseScopeLabel->setText(tr("Scope:"));
     m_caseScopeCombo = new ElaComboBox(caseTabWidget);
     m_caseScopeCombo->addItems({
         tr("File Name Only (preserve extension)"),
         tr("Extension Only"),
         tr("Full Name (including extension)")
     });
-    caseLayout->addWidget(caseScopeLabel, 0, 2);
-    caseLayout->addWidget(m_caseScopeCombo, 0, 3);
+    caseLayout->addRow(tr("Scope:"), m_caseScopeCombo);
 
     m_ruleTabs->addTab(caseTabWidget, QString());
 
     mainLayout->addWidget(m_ruleTabs);
 
-    // ----------------------------------------------------
-    // Action Buttons Bar (Flow Layout for narrow windows)
-    // ----------------------------------------------------
-    auto* actionBar = new ElaFlowLayout(0, 8, 8);
-    actionBar->setIsAnimation(false);
-
-    m_addFilesBtn = new ElaPushButton(contentWidget);
-    m_addFolderBtn = new ElaPushButton(contentWidget);
+    auto* previewActions = new ElaFlowLayout(0, 8, 6);
+    previewActions->setIsAnimation(false);
     m_clearBtn = new ElaPushButton(contentWidget);
     m_removeSelectedBtn = new ElaPushButton(contentWidget);
     m_moveUpBtn = new ElaPushButton(contentWidget);
     m_moveDownBtn = new ElaPushButton(contentWidget);
 
-    actionBar->addWidget(m_addFilesBtn);
-    actionBar->addWidget(m_addFolderBtn);
-    actionBar->addWidget(m_removeSelectedBtn);
-    actionBar->addWidget(m_moveUpBtn);
-    actionBar->addWidget(m_moveDownBtn);
-    actionBar->addWidget(m_clearBtn);
-
-    m_undoBtn = new ElaPushButton(contentWidget);
-    m_undoBtn->setEnabled(false);
-    m_executeBtn = new ElaPushButton(contentWidget);
-    ui::primaryButton(m_executeBtn);
-    m_executeBtn->setEnabled(false);
-
-    actionBar->addWidget(m_undoBtn);
-    actionBar->addWidget(m_executeBtn);
-    mainLayout->addLayout(actionBar);
-
-    // Status summary label
-    m_statusSummaryLabel = ui::label({}, 9, ui::Tone::Secondary, contentWidget);
-    m_statusSummaryLabel->setWordWrap(true);
-    mainLayout->addWidget(m_statusSummaryLabel);
+    previewActions->addWidget(m_removeSelectedBtn);
+    previewActions->addWidget(m_moveUpBtn);
+    previewActions->addWidget(m_moveDownBtn);
+    previewActions->addWidget(m_clearBtn);
+    mainLayout->addLayout(previewActions);
 
     // ----------------------------------------------------
     // Preview Table
     // ----------------------------------------------------
     m_previewTable = new QTableWidget(contentWidget);
+    m_previewTable->setObjectName("renamePreview");
     m_previewTable->setColumnCount(6);
     ui::styleTableWidget(m_previewTable);
     m_previewTable->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -278,17 +253,43 @@ void RenamePage::setupUi() {
     m_previewTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_previewTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
     m_previewTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
-    m_previewTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    m_previewTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
     m_previewTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
     m_previewTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
-    m_previewTable->setMinimumHeight(320);
+    m_previewTable->setColumnWidth(1, 120);
+    m_previewTable->setColumnWidth(2, 120);
+    m_previewTable->setColumnWidth(3, 98);
+    m_previewTable->setTextElideMode(Qt::ElideMiddle);
+    m_previewTable->setMinimumHeight(180);
 
-    mainLayout->addWidget(m_previewTable);
+    mainLayout->addWidget(m_previewTable, 1);
+
+    auto* footer = new QFrame(this);
+    ui::styleCard(footer);
+    auto* footerLayout = new QVBoxLayout(footer);
+    footerLayout->setContentsMargins(16, 8, 16, 8);
+    footerLayout->setSpacing(6);
+    m_statusSummaryLabel = ui::label({}, 9, ui::Tone::Secondary, footer);
+    footerLayout->addWidget(m_statusSummaryLabel);
+    auto* commitActions = new ElaFlowLayout(0, 8, 6);
+    commitActions->setIsAnimation(false);
+    m_executeBtn = new ElaPushButton(footer);
+    m_executeBtn->setObjectName("renameExecute");
+    ui::primaryButton(m_executeBtn);
+    m_executeBtn->setEnabled(false);
+    m_undoBtn = new ElaPushButton(footer);
+    m_undoBtn->setEnabled(false);
+    commitActions->addWidget(m_executeBtn);
+    commitActions->addWidget(m_undoBtn);
+    footerLayout->addLayout(commitActions);
+    outerLayout->addWidget(footer);
 
     // ----------------------------------------------------
     // Signal Connections
     // ----------------------------------------------------
-    connect(m_ruleTabs, &ElaTabWidget::currentChanged, this, &RenamePage::onRuleChanged);
+    connect(m_ruleTabs, &QTabWidget::currentChanged, this, &RenamePage::onRuleChanged);
+    connect(m_previewTable->selectionModel(), &QItemSelectionModel::selectionChanged,
+            this, &RenamePage::updateFileActions);
 
     connect(m_findEdit, &ElaLineEdit::textChanged, this, &RenamePage::onRuleChanged);
     connect(m_replaceEdit, &ElaLineEdit::textChanged, this, &RenamePage::onRuleChanged);
@@ -320,8 +321,8 @@ void RenamePage::setupUi() {
 }
 
 void RenamePage::retranslateUi() {
-    m_titleLabel->setText(tr("Batch File Rename & Pattern Transform"));
-    m_hintLabel->setText(tr("Batch rename files using text replacement, regular expressions, numbering sequences, prefixes/suffixes, and case conversions with zero-loss rollback and collision safety."));
+    m_titleLabel->setText(tr("Batch Rename"));
+    m_hintLabel->setText(tr("Replace text, add numbering, or change case. Preview the new names before applying."));
 
     m_ruleTabs->setTabText(0, tr("Replace & Regex"));
     m_ruleTabs->setTabText(1, tr("Insert"));
@@ -539,9 +540,11 @@ void RenamePage::updateTableDisplay() {
         m_previewTable->setItem(i, 0, numItem);
 
         auto* origItem = new QTableWidgetItem(item.originalName);
+        origItem->setToolTip(QDir::toNativeSeparators(item.originalPath));
         m_previewTable->setItem(i, 1, origItem);
 
         auto* newItem = new QTableWidgetItem(item.newName);
+        newItem->setToolTip(item.newName);
         m_previewTable->setItem(i, 2, newItem);
 
         auto* statusItem = new QTableWidgetItem();
@@ -563,9 +566,11 @@ void RenamePage::updateTableDisplay() {
             statusItem->setText(tr("Ready"));
             readyCount++;
         }
+        statusItem->setToolTip(statusItem->text());
         m_previewTable->setItem(i, 3, statusItem);
 
         auto* dirItem = new QTableWidgetItem(QDir::toNativeSeparators(item.originalDir));
+        dirItem->setToolTip(dirItem->text());
         m_previewTable->setItem(i, 4, dirItem);
 
         auto* sizeItem = new QTableWidgetItem(formatBytes(item.fileSizeBytes));
@@ -576,6 +581,7 @@ void RenamePage::updateTableDisplay() {
     // Enable execution only if there are items and no conflicts/invalid chars
     const bool canExecute = !m_previewItems.isEmpty() && conflictCount == 0 && invalidCount == 0;
     m_executeBtn->setEnabled(canExecute);
+    updateFileActions();
 
     if (m_previewItems.isEmpty()) {
         m_statusSummaryLabel->setText(tr("No files added. Click 'Add Files' or drag and drop files/folders here."));
@@ -590,6 +596,15 @@ void RenamePage::updateTableDisplay() {
                                           .arg(m_previewItems.size()));
         ui::setTone(m_statusSummaryLabel, ui::Tone::Success);
     }
+}
+
+void RenamePage::updateFileActions() {
+    const auto rows = m_previewTable->selectionModel()->selectedRows();
+    const int row = rows.size() == 1 ? rows.first().row() : -1;
+    m_removeSelectedBtn->setEnabled(!rows.isEmpty());
+    m_moveUpBtn->setEnabled(row > 0);
+    m_moveDownBtn->setEnabled(row >= 0 && row + 1 < m_previewTable->rowCount());
+    m_clearBtn->setEnabled(m_previewTable->rowCount() > 0);
 }
 
 void RenamePage::onExecuteClicked() {
@@ -618,6 +633,7 @@ void RenamePage::onExecuteClicked() {
                 statusItem->setText(tr("Error: %1").arg(item.statusMessage));
                 statusItem->setForeground(QBrush(QColor(230, 70, 70)));
             }
+            statusItem->setToolTip(statusItem->text());
         }
     }
 

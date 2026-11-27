@@ -7,7 +7,9 @@ class ElaComboBox;
 class ElaPushButton;
 class ElaSpinBox;
 class ElaPlainTextEdit;
+class QBoxLayout;
 class QLabel;
+class QResizeEvent;
 class QTabWidget;
 
 namespace matrix {
@@ -20,6 +22,7 @@ public:
 
 protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private slots:
     void analyzeMatrixA();
@@ -35,6 +38,9 @@ private:
     QLabel* m_title{nullptr};
     QLabel* m_hint{nullptr};
     QTabWidget* m_tabWidget{nullptr};
+    QBoxLayout* m_matrixOutputs{nullptr};
+    QBoxLayout* m_arithmeticInputs{nullptr};
+    QBoxLayout* m_solverInputs{nullptr};
 
     // Single Matrix Tab
     QLabel* m_matrixAHeaderLabel{nullptr};

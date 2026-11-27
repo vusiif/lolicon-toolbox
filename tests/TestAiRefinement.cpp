@@ -36,9 +36,12 @@ std::shared_ptr<mojibake::LossyRecovery> fixture(const int count, const bool ato
 QByteArray limitResponse() {
     return R"({"choices":[{"finish_reason":"length","message":{"content":""}}]})";
 }
-QByteArray fillResponse(const QByteArray& body) {
+QJsonObject refinementPrompt(const QByteArray& body) {
     const auto messages = QJsonDocument::fromJson(body).object().value("messages").toArray();
-    const auto request = QJsonDocument::fromJson(messages.last().toObject().value("content").toString().toUtf8()).object();
+    return QJsonDocument::fromJson(messages.last().toObject().value("content").toString().toUtf8()).object();
+}
+QByteArray fillResponse(const QByteArray& body) {
+    const auto request = refinementPrompt(body);
     QJsonObject fills;
     for (const auto& value : request.value("units").toArray()) {
         const auto unit = value.toObject();
@@ -220,10 +223,12 @@ void TestAiRefinement::repeatedReasoningStopsQueue() {
     const auto loop = "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{
         {"delta", QJsonObject{{"reasoning_content", repeated}}}}}}}).toJson(QJsonDocument::Compact) + "\n\n";
     server.onRequest = [&](const QByteArray& body) {
+        const int chunk = refinementPrompt(body).value("chunk").toInt();
         server.chunks.clear(); server.hold = false;
-        if (server.requests == 1) {
+        // The parallel HTTP connections can reach the server in a different order.
+        if (chunk == 1) {
             server.contentType = "application/json"; server.response = fillResponse(body);
-        } else if (server.requests == 2) {
+        } else if (chunk == 2) {
             server.contentType = "text/event-stream"; server.response.clear();
             for (int n = 0; n < 30; ++n) { server.chunks << ": waiting\n\n"; server.response += server.chunks.last(); }
             server.chunks << loop; server.response += loop;

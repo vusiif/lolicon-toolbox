@@ -8,7 +8,7 @@
 #include <ElaPlainTextEdit.h>
 #include <ElaCheckBox.h>
 #include <ElaScrollArea.h>
-#include <ElaTheme.h>
+#include <ElaFlowLayout.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -34,8 +34,7 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -48,8 +47,8 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     contentLayout->setSpacing(16);
 
     // Title & Hint
-    m_title = ui::label(tr("Multi-Algorithm Hash & Checksum Verifier"), 18, ui::Tone::Primary, content);
-    m_hint = ui::label(tr("Calculate MD5, SHA-1, SHA-256, SHA-512, SHA3-256, and CRC32 for text or files. Real-time checksum comparison and anti-tampering verification."),
+    m_title = ui::label(tr("Hash & Checksum"), 18, ui::Tone::Primary, content);
+    m_hint = ui::label(tr("Calculate hashes for text or files, then compare with an expected value."),
                        10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     contentLayout->addWidget(m_title);
@@ -76,7 +75,7 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     m_textEdit->setMinimumHeight(80);
     m_textEdit->setMaximumHeight(120);
     textTabLayout->addWidget(m_textEdit);
-    m_modeTabs->addTab(textTab, tr("Text Hash (文本哈希)"));
+    m_modeTabs->addTab(textTab, tr("Text"));
 
     // Tab 2: File
     auto* fileTab = new QWidget(m_modeTabs);
@@ -87,6 +86,7 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
 
     auto* fileRow = new QHBoxLayout;
     m_fileInfoLabel = ui::label(tr("Drag and drop any file here, or click Browse"), 10, ui::Tone::Secondary, fileTab);
+    m_fileInfoLabel->setTextFormat(Qt::PlainText);
     m_browseBtn = new ElaPushButton(tr("Browse File..."), fileTab);
     ui::primaryButton(m_browseBtn);
 
@@ -99,7 +99,7 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     m_fileProgressBar->setVisible(false);
     fileTabLayout->addWidget(m_fileProgressBar);
 
-    m_modeTabs->addTab(fileTab, tr("File Checksum (文件哈希校验)"));
+    m_modeTabs->addTab(fileTab, tr("File"));
 
     inputCardLayout->addWidget(m_modeTabs);
 
@@ -107,7 +107,7 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     auto* optRow = new QHBoxLayout;
     optRow->setContentsMargins(4, 0, 4, 0);
 
-    m_uppercaseCheck = new ElaCheckBox(tr("Uppercase Hex (大写输出)"), inputCard);
+    m_uppercaseCheck = new ElaCheckBox(tr("Uppercase hex"), inputCard);
     m_uppercaseCheck->setChecked(false);
     optRow->addWidget(m_uppercaseCheck);
     optRow->addStretch();
@@ -118,26 +118,25 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     // Verification Card
     auto* verifyCard = new QFrame(content);
     ui::styleCard(verifyCard);
-    auto* verifyCardLayout = new QHBoxLayout(verifyCard);
+    auto* verifyCardLayout = new QVBoxLayout(verifyCard);
     verifyCardLayout->setContentsMargins(14, 12, 14, 12);
     verifyCardLayout->setSpacing(12);
 
+    auto* verifyHeader = new ElaFlowLayout(0, 12, 6);
+    verifyHeader->setIsAnimation(false);
     auto* vTitle = ui::label(tr("Verify Hash:"), 10, ui::Tone::Primary, verifyCard);
     m_verifyEdit = new ElaLineEdit(verifyCard);
     m_verifyEdit->setPlaceholderText(tr("Paste expected hash to compare (auto ignores case and whitespace)..."));
 
-    m_verifyBadge = new QLabel(tr("WAITING"), verifyCard);
-    m_verifyBadge->setAlignment(Qt::AlignCenter);
-    m_verifyBadge->setMinimumWidth(130);
+    m_verifyBadge = ui::label(tr("Waiting for a value"), 10, ui::Tone::Secondary, verifyCard);
     QFont badgeFont = m_verifyBadge->font();
-    badgeFont.setPointSize(10);
     badgeFont.setBold(true);
     m_verifyBadge->setFont(badgeFont);
-    m_verifyBadge->setStyleSheet("padding: 6px 12px; border-radius: 6px; background: #262632; color: #888899;");
 
-    verifyCardLayout->addWidget(vTitle);
-    verifyCardLayout->addWidget(m_verifyEdit, 1);
-    verifyCardLayout->addWidget(m_verifyBadge);
+    verifyHeader->addWidget(vTitle);
+    verifyHeader->addWidget(m_verifyBadge);
+    verifyCardLayout->addLayout(verifyHeader);
+    verifyCardLayout->addWidget(m_verifyEdit);
 
     contentLayout->addWidget(verifyCard);
 
@@ -148,18 +147,19 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     resultCardLayout->setContentsMargins(16, 14, 16, 14);
     resultCardLayout->setSpacing(10);
 
-    auto* resHeaderRow = new QHBoxLayout;
-    auto* resTitle = ui::label(tr("Computed Hash Values:"), 11, ui::Tone::Primary, resultCard);
+    auto* resHeaderRow = new ElaFlowLayout(0, 8, 6);
+    resHeaderRow->setIsAnimation(false);
+    auto* resTitle = ui::label(tr("Hashes"), 11, ui::Tone::Primary, resultCard);
     m_copyAllBtn = new ElaPushButton(tr("Copy All Report"), resultCard);
 
     resHeaderRow->addWidget(resTitle);
-    resHeaderRow->addStretch();
     resHeaderRow->addWidget(m_copyAllBtn);
     resultCardLayout->addLayout(resHeaderRow);
 
     auto* resGrid = new QGridLayout;
     resGrid->setHorizontalSpacing(12);
     resGrid->setVerticalSpacing(8);
+    resGrid->setColumnStretch(1, 1);
 
     const std::vector<QString> algos = {"MD5", "SHA-1", "SHA-256", "SHA-512", "SHA3-256", "CRC32"};
     m_hashRows.clear();
@@ -169,7 +169,6 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     for (size_t i = 0; i < algos.size(); ++i) {
         const QString& aName = algos[i];
         auto* aLabel = ui::label(aName + ":", 10, ui::Tone::Secondary, resultCard);
-        aLabel->setMinimumWidth(80);
 
         auto* hEdit = new ElaLineEdit(resultCard);
         hEdit->setFont(codeFont);
@@ -270,18 +269,18 @@ void HashPage::onVerifyHashChanged() {
 void HashPage::checkVerification() {
     const QString expected = m_verifyEdit->text().trimmed();
     if (expected.isEmpty()) {
-        m_verifyBadge->setText(tr("WAITING"));
-        m_verifyBadge->setStyleSheet("padding: 6px 12px; border-radius: 6px; background: #262632; color: #888899;");
+        m_verifyBadge->setText(tr("Waiting for a value"));
+        ui::setTone(m_verifyBadge, ui::Tone::Secondary);
         return;
     }
 
     const QString matchedAlgo = HashCalculator::verifyMatch(m_lastResult, expected);
     if (!matchedAlgo.isEmpty()) {
-        m_verifyBadge->setText(tr("✅ MATCHED (%1)").arg(matchedAlgo));
-        m_verifyBadge->setStyleSheet("padding: 6px 12px; border-radius: 6px; background: #1b3b24; border: 1px solid #67C23A; color: #67C23A;");
+        m_verifyBadge->setText(tr("Match (%1)").arg(matchedAlgo));
+        ui::setTone(m_verifyBadge, ui::Tone::Success);
     } else {
-        m_verifyBadge->setText(tr("❌ NO MATCH"));
-        m_verifyBadge->setStyleSheet("padding: 6px 12px; border-radius: 6px; background: #3b1b1b; border: 1px solid #F56C6C; color: #F56C6C;");
+        m_verifyBadge->setText(tr("No match"));
+        ui::setTone(m_verifyBadge, ui::Tone::Danger);
     }
 }
 
@@ -331,14 +330,15 @@ void HashPage::changeEvent(QEvent* event) {
 }
 
 void HashPage::retranslate() {
-    m_title->setText(tr("Multi-Algorithm Hash & Checksum Verifier"));
-    m_hint->setText(tr("Calculate MD5, SHA-1, SHA-256, SHA-512, SHA3-256, and CRC32 for text or files. Real-time checksum comparison and anti-tampering verification."));
-    m_modeTabs->setTabText(0, tr("Text Hash (文本哈希)"));
-    m_modeTabs->setTabText(1, tr("File Checksum (文件哈希校验)"));
+    m_title->setText(tr("Hash & Checksum"));
+    m_hint->setText(tr("Calculate hashes for text or files, then compare with an expected value."));
+    m_modeTabs->setTabText(0, tr("Text"));
+    m_modeTabs->setTabText(1, tr("File"));
     m_browseBtn->setText(tr("Browse File..."));
-    m_uppercaseCheck->setText(tr("Uppercase Hex (大写输出)"));
+    m_uppercaseCheck->setText(tr("Uppercase hex"));
     m_copyAllBtn->setText(tr("Copy All Report"));
     m_verifyEdit->setPlaceholderText(tr("Paste expected hash to compare (auto ignores case and whitespace)..."));
+    checkVerification();
 }
 
 } // namespace security

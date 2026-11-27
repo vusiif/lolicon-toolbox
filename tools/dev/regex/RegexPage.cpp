@@ -2,7 +2,6 @@
 #include "RegexEngine.h"
 #include "UiTheme.h"
 
-#include <ElaTabWidget.h>
 #include <ElaLineEdit.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
@@ -15,12 +14,13 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QEvent>
+#include <QFormLayout>
 #include <QFrame>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QListWidget>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTextCursor>
 #include <QTimer>
@@ -36,8 +36,7 @@ RegexPage::RegexPage(QWidget* parent) : ToolPage(parent)
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -58,7 +57,8 @@ RegexPage::RegexPage(QWidget* parent) : ToolPage(parent)
     contentLayout->addWidget(m_description);
 
     // Tab widget
-    m_tabWidget = new ElaTabWidget(content);
+    m_tabWidget = new QTabWidget(content);
+    m_tabWidget->setObjectName("regexModes");
     ui::styleTabWidget(m_tabWidget);
     contentLayout->addWidget(m_tabWidget, 1);
 
@@ -129,22 +129,19 @@ void RegexPage::setupTesterTab()
     m_replaceLabel = ui::label({}, 10, ui::Tone::Secondary, tab);
     layout->addWidget(m_replaceLabel);
 
-    auto* replaceRow = new QHBoxLayout;
-    replaceRow->setSpacing(8);
     m_replaceEdit = new ElaLineEdit(tab);
     m_replaceEdit->setFont(QFont("Consolas", 10));
-    replaceRow->addWidget(m_replaceEdit, 1);
-
-    m_copyReplacedBtn = new ElaPushButton(tab);
-    m_copyReplacedBtn->setCursor(Qt::PointingHandCursor);
-    replaceRow->addWidget(m_copyReplacedBtn);
-    layout->addLayout(replaceRow);
+    layout->addWidget(m_replaceEdit);
 
     m_replacedText = new ElaPlainTextEdit(tab);
     m_replacedText->setReadOnly(true);
     m_replacedText->setFont(QFont("Consolas", 10));
     m_replacedText->setMinimumHeight(60);
     layout->addWidget(m_replacedText);
+
+    m_copyReplacedBtn = new ElaPushButton(tab);
+    m_copyReplacedBtn->setCursor(Qt::PointingHandCursor);
+    layout->addWidget(m_copyReplacedBtn, 0, Qt::AlignLeft);
 
     // Matches header & buttons
     auto* matchHeaderRow = new ElaFlowLayout(0, 8, 6);
@@ -193,25 +190,31 @@ void RegexPage::setupBlockBuilderTab()
     layout->setSpacing(10);
 
     // Add block controls
-    auto* addGrid = new QGridLayout;
-    addGrid->setSpacing(8);
+    auto* form = new QFormLayout;
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setHorizontalSpacing(10);
+    form->setVerticalSpacing(8);
 
     m_blockTypeLabel = ui::label({}, 9, ui::Tone::Secondary, tab);
     m_blockTypeCombo = new ElaComboBox(tab);
+    m_blockTypeLabel->setBuddy(m_blockTypeCombo);
 
     m_blockCustomEdit = new ElaLineEdit(tab);
-    m_blockCustomEdit->setEnabled(false);
+    m_blockCustomEdit->hide();
 
     connect(m_blockTypeCombo, &ElaComboBox::currentIndexChanged, this, [this](int index) {
-        m_blockCustomEdit->setEnabled(index == 6);
+        m_blockCustomEdit->setVisible(index == 6);
     });
 
-    addGrid->addWidget(m_blockTypeLabel, 0, 0);
-    addGrid->addWidget(m_blockTypeCombo, 0, 1);
-    addGrid->addWidget(m_blockCustomEdit, 0, 2);
+    form->addRow(m_blockTypeLabel, m_blockTypeCombo);
+    form->addRow(m_blockCustomEdit);
 
     m_quantifierLabel = ui::label({}, 9, ui::Tone::Secondary, tab);
     m_quantifierCombo = new ElaComboBox(tab);
+    m_quantifierLabel->setBuddy(m_quantifierCombo);
+    form->addRow(m_quantifierLabel, m_quantifierCombo);
+    layout->addLayout(form);
 
     m_minCountSpin = new ElaSpinBox(tab);
     m_minCountSpin->setRange(1, 100);
@@ -223,30 +226,35 @@ void RegexPage::setupBlockBuilderTab()
     m_maxCountSpin->setValue(3);
     m_maxCountSpin->setEnabled(false);
 
-    connect(m_quantifierCombo, &ElaComboBox::currentIndexChanged, this, [this](int idx) {
-        m_minCountSpin->setEnabled(idx == 4 || idx == 5);
-        m_maxCountSpin->setEnabled(idx == 5);
+    auto* countRow = new QWidget(tab);
+    auto* countLayout = new QHBoxLayout(countRow);
+    countLayout->setContentsMargins(0, 0, 0, 0);
+    auto* rangeSeparator = new QLabel(QStringLiteral("–"), countRow);
+    countLayout->addWidget(m_minCountSpin);
+    countLayout->addWidget(rangeSeparator);
+    countLayout->addWidget(m_maxCountSpin);
+    countLayout->addStretch();
+    countRow->hide();
+    layout->addWidget(countRow);
+    connect(m_quantifierCombo, &ElaComboBox::currentIndexChanged, this, [this, countRow, rangeSeparator](int index) {
+        m_minCountSpin->setEnabled(index == 4 || index == 5);
+        m_maxCountSpin->setEnabled(index == 5);
+        m_maxCountSpin->setVisible(index == 5);
+        rangeSeparator->setVisible(index == 5);
+        countRow->setVisible(index == 4 || index == 5);
     });
 
-    addGrid->addWidget(m_quantifierLabel, 1, 0);
-    addGrid->addWidget(m_quantifierCombo, 1, 1);
-
-    auto* countLayout = new QHBoxLayout;
-    countLayout->addWidget(m_minCountSpin);
-    countLayout->addWidget(new QLabel("~", tab));
-    countLayout->addWidget(m_maxCountSpin);
-    addGrid->addLayout(countLayout, 1, 2);
-
+    auto* addActions = new ElaFlowLayout(0, 8, 6);
+    addActions->setIsAnimation(false);
     m_chkGroup = new ElaCheckBox(tab);
-    addGrid->addWidget(m_chkGroup, 2, 1);
+    addActions->addWidget(m_chkGroup);
 
     m_addBlockBtn = new ElaPushButton(tab);
     m_addBlockBtn->setCursor(Qt::PointingHandCursor);
     ui::primaryButton(m_addBlockBtn);
     connect(m_addBlockBtn, &ElaPushButton::clicked, this, &RegexPage::onAddBlock);
-    addGrid->addWidget(m_addBlockBtn, 2, 2);
-
-    layout->addLayout(addGrid);
+    addActions->addWidget(m_addBlockBtn);
+    layout->addLayout(addActions);
 
     // Block list widget
     m_blockListWidget = new QListWidget(tab);
@@ -289,11 +297,12 @@ void RegexPage::setupBlockBuilderTab()
     m_blockResultLabel = ui::label({}, 10, ui::Tone::Secondary, tab);
     layout->addWidget(m_blockResultLabel);
 
-    auto* resultRow = new QHBoxLayout;
+    auto* resultActions = new ElaFlowLayout(0, 8, 6);
+    resultActions->setIsAnimation(false);
     m_blockResultEdit = new ElaLineEdit(tab);
     m_blockResultEdit->setReadOnly(true);
     m_blockResultEdit->setFont(QFont("Consolas", 10));
-    resultRow->addWidget(m_blockResultEdit, 1);
+    layout->addWidget(m_blockResultEdit);
 
     m_copyBlockPatternBtn = new ElaPushButton(tab);
     m_copyBlockPatternBtn->setCursor(Qt::PointingHandCursor);
@@ -306,15 +315,14 @@ void RegexPage::setupBlockBuilderTab()
             });
         }
     });
-    resultRow->addWidget(m_copyBlockPatternBtn);
+    resultActions->addWidget(m_copyBlockPatternBtn);
 
     m_sendBlockToTesterBtn = new ElaPushButton(tab);
     m_sendBlockToTesterBtn->setCursor(Qt::PointingHandCursor);
     ui::primaryButton(m_sendBlockToTesterBtn);
     connect(m_sendBlockToTesterBtn, &ElaPushButton::clicked, this, &RegexPage::onSendBlockToTester);
-    resultRow->addWidget(m_sendBlockToTesterBtn);
-
-    layout->addLayout(resultRow);
+    resultActions->addWidget(m_sendBlockToTesterBtn);
+    layout->addLayout(resultActions);
     layout->addStretch();
 
     m_tabWidget->addTab(tab, QString());
@@ -332,32 +340,34 @@ void RegexPage::setupWizardTab()
     m_delimiterWizardTitle->setWordWrap(true);
     layout->addWidget(m_delimiterWizardTitle);
 
-    auto* delimRow = new ElaFlowLayout(0, 8, 8);
-    delimRow->setIsAnimation(false);
+    auto* delimInputs = new QHBoxLayout;
+    delimInputs->setSpacing(8);
     m_delimLeftEdit = new ElaLineEdit(tab);
-    m_delimLeftEdit->setMinimumWidth(110);
-    delimRow->addWidget(m_delimLeftEdit);
+    delimInputs->addWidget(m_delimLeftEdit, 1);
 
     m_delimRightEdit = new ElaLineEdit(tab);
-    m_delimRightEdit->setMinimumWidth(110);
-    delimRow->addWidget(m_delimRightEdit);
+    delimInputs->addWidget(m_delimRightEdit, 1);
+    layout->addLayout(delimInputs);
 
+    auto* delimOptions = new ElaFlowLayout(0, 8, 6);
+    delimOptions->setIsAnimation(false);
     m_chkIncludeDelims = new ElaCheckBox(tab);
-    delimRow->addWidget(m_chkIncludeDelims);
+    delimOptions->addWidget(m_chkIncludeDelims);
 
     m_chkGreedyDelims = new ElaCheckBox(tab);
-    delimRow->addWidget(m_chkGreedyDelims);
+    delimOptions->addWidget(m_chkGreedyDelims);
+    layout->addLayout(delimOptions);
 
     m_btnGenDelims = new ElaPushButton(tab);
     m_btnGenDelims->setCursor(Qt::PointingHandCursor);
     connect(m_btnGenDelims, &ElaPushButton::clicked, this, &RegexPage::onGenerateBetweenDelimiters);
-    delimRow->addWidget(m_btnGenDelims);
-    layout->addLayout(delimRow);
+    ui::primaryButton(m_btnGenDelims);
 
     m_delimPreviewLabel = ui::label({}, 9, ui::Tone::Secondary, tab);
     m_delimPreviewLabel->setWordWrap(true);
     m_delimPreviewLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(m_delimPreviewLabel);
+    layout->addWidget(m_btnGenDelims, 0, Qt::AlignLeft);
 
     connect(m_delimLeftEdit, &ElaLineEdit::textChanged, this, &RegexPage::onUpdateDelimPreview);
     connect(m_delimRightEdit, &ElaLineEdit::textChanged, this, &RegexPage::onUpdateDelimPreview);
@@ -371,38 +381,39 @@ void RegexPage::setupWizardTab()
     m_prefixWizardTitle->setWordWrap(true);
     layout->addWidget(m_prefixWizardTitle);
 
-    auto* prefixRow = new ElaFlowLayout(0, 8, 8);
-    prefixRow->setIsAnimation(false);
+    auto* prefixInputs = new QHBoxLayout;
+    prefixInputs->setSpacing(8);
     m_prefixEdit = new ElaLineEdit(tab);
-    m_prefixEdit->setMinimumWidth(110);
-    prefixRow->addWidget(m_prefixEdit);
+    prefixInputs->addWidget(m_prefixEdit, 1);
+    m_suffixEdit = new ElaLineEdit(tab);
+    prefixInputs->addWidget(m_suffixEdit, 1);
+    layout->addLayout(prefixInputs);
 
+    auto* digitRange = new QHBoxLayout;
     m_prefixMinDigits = new ElaSpinBox(tab);
     m_prefixMinDigits->setRange(1, 30);
     m_prefixMinDigits->setValue(4);
-    prefixRow->addWidget(m_prefixMinDigits);
+    digitRange->addWidget(m_prefixMinDigits);
 
-    prefixRow->addWidget(new QLabel("~", tab));
+    digitRange->addWidget(new QLabel(QStringLiteral("–"), tab));
 
     m_prefixMaxDigits = new ElaSpinBox(tab);
     m_prefixMaxDigits->setRange(1, 30);
     m_prefixMaxDigits->setValue(8);
-    prefixRow->addWidget(m_prefixMaxDigits);
-
-    m_suffixEdit = new ElaLineEdit(tab);
-    m_suffixEdit->setMinimumWidth(110);
-    prefixRow->addWidget(m_suffixEdit);
+    digitRange->addWidget(m_prefixMaxDigits);
+    digitRange->addStretch();
+    layout->addLayout(digitRange);
 
     m_btnGenPrefix = new ElaPushButton(tab);
     m_btnGenPrefix->setCursor(Qt::PointingHandCursor);
     connect(m_btnGenPrefix, &ElaPushButton::clicked, this, &RegexPage::onGeneratePrefixNumberSuffix);
-    prefixRow->addWidget(m_btnGenPrefix);
-    layout->addLayout(prefixRow);
+    ui::primaryButton(m_btnGenPrefix);
 
     m_prefixPreviewLabel = ui::label({}, 9, ui::Tone::Secondary, tab);
     m_prefixPreviewLabel->setWordWrap(true);
     m_prefixPreviewLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(m_prefixPreviewLabel);
+    layout->addWidget(m_btnGenPrefix, 0, Qt::AlignLeft);
 
     connect(m_prefixEdit, &ElaLineEdit::textChanged, this, &RegexPage::onUpdatePrefixPreview);
     connect(m_prefixMinDigits, &ElaSpinBox::valueChanged, this, &RegexPage::onUpdatePrefixPreview);
@@ -464,22 +475,24 @@ void RegexPage::setupExplainerTab()
     m_explainTitle = ui::label({}, 11, ui::Tone::Primary, tab);
     layout->addWidget(m_explainTitle);
 
-    auto* row = new QHBoxLayout;
+    auto* actions = new ElaFlowLayout(0, 8, 6);
+    actions->setIsAnimation(false);
     m_explainPatternEdit = new ElaLineEdit(tab);
     m_explainPatternEdit->setFont(QFont("Consolas", 10));
-    row->addWidget(m_explainPatternEdit, 1);
+    layout->addWidget(m_explainPatternEdit);
 
     m_syncFromTesterBtn = new ElaPushButton(tab);
     m_syncFromTesterBtn->setCursor(Qt::PointingHandCursor);
     connect(m_syncFromTesterBtn, &ElaPushButton::clicked, this, &RegexPage::onSyncFromTester);
-    row->addWidget(m_syncFromTesterBtn);
+    actions->addWidget(m_syncFromTesterBtn);
 
     m_explainBtn = new ElaPushButton(tab);
+    m_explainBtn->setObjectName("regexExplain");
     m_explainBtn->setCursor(Qt::PointingHandCursor);
     ui::primaryButton(m_explainBtn);
     connect(m_explainBtn, &ElaPushButton::clicked, this, &RegexPage::onExplainPattern);
-    row->addWidget(m_explainBtn);
-    layout->addLayout(row);
+    actions->addWidget(m_explainBtn);
+    layout->addLayout(actions);
 
     m_explainTable = new QTableWidget(0, 2, tab);
     ui::styleTableWidget(m_explainTable);

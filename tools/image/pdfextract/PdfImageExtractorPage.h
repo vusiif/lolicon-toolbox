@@ -27,6 +27,7 @@ protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     void changeEvent(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
     void chooseFile();
@@ -43,6 +44,8 @@ private:
     void retranslate();
     void refreshControls();
     void rebuildGrid();
+    void clearGrid();
+    void layoutGallery(int viewportWidth);
     void updateSelectedCount();
 
     // Header & input controls
@@ -67,7 +70,10 @@ private:
 
     // Card grid view
     QWidget* m_gridContainer = nullptr;
+    QWidget* m_galleryViewport = nullptr;
     QGridLayout* m_gridLayout = nullptr;
+    QList<QWidget*> m_imageCards;
+    int m_gridColumns = 0;
 
     // Export action
     ElaPushButton* m_exportBtn = nullptr;

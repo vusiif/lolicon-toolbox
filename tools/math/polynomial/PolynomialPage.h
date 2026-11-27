@@ -2,6 +2,7 @@
 
 #include "tool/ToolPage.h"
 #include "PolynomialSolver.h"
+#include <array>
 
 class ElaComboBox;
 class ElaLineEdit;
@@ -46,6 +47,7 @@ private:
     QLabel* m_labelC{nullptr};
     QLabel* m_labelD{nullptr};
     QLabel* m_labelE{nullptr};
+    std::array<QWidget*, 5> m_coefficientTerms{};
 
     QLabel* m_presetsLabel{nullptr};
     QLabel* m_resHeaderLabel{nullptr};

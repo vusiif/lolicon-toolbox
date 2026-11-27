@@ -16,13 +16,14 @@
 #include <QEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
 #include <QFrame>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QResizeEvent>
 #include <QVBoxLayout>
 #include <QCheckBox>
 
@@ -32,7 +33,7 @@ class CutoutCanvas : public QWidget {
     Q_OBJECT
 public:
     explicit CutoutCanvas(QWidget* parent = nullptr) : QWidget(parent) {
-        setMinimumSize(320, 260);
+        setMinimumHeight(240);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         setCursor(Qt::CrossCursor);
     }
@@ -69,8 +70,9 @@ protected:
         drawCheckerboard(p);
 
         if (m_image.isNull()) {
-            p.setPen(QColor(160, 160, 170));
-            p.drawText(rect(), Qt::AlignCenter, tr("Drag & drop an image here, or click Open Image\nClick on the background to sample color / set magic wand seed"));
+            p.setPen(eTheme->getThemeColor(eTheme->getThemeMode(), ElaThemeType::BasicText));
+            p.drawText(rect().adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
+                       tr("Drag & drop an image here, or click Open Image\nClick on the background to sample color / set magic wand seed"));
             return;
         }
 
@@ -115,7 +117,7 @@ CutoutPage::CutoutPage(QWidget* parent) : ToolPage(parent) {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -163,6 +165,14 @@ void CutoutPage::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslate();
         processCutout();
+    }
+}
+
+void CutoutPage::resizeEvent(QResizeEvent* event) {
+    ToolPage::resizeEvent(event);
+    if (m_workspaceLayout) {
+        m_workspaceLayout->setDirection(event->size().width() >= 840
+            ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
     }
 }
 
@@ -229,124 +239,148 @@ void CutoutPage::retranslate() {
 
 void CutoutPage::setupUI(QWidget* content) {
     auto* contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(20, 20, 20, 20);
-    contentLayout->setSpacing(16);
+    contentLayout->setContentsMargins(16, 16, 16, 16);
+    contentLayout->setSpacing(14);
 
     // Title & Hint
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_title->setWordWrap(true);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     contentLayout->addWidget(m_title);
     contentLayout->addWidget(m_hint);
 
-    // Controls Card
-    auto* ctrlCard = new QFrame(content);
-    ui::styleCard(ctrlCard);
-    auto* ctrlLayout = new QVBoxLayout(ctrlCard);
-    ctrlLayout->setContentsMargins(16, 14, 16, 14);
-    ctrlLayout->setSpacing(12);
+    m_workspaceLayout = new QBoxLayout(QBoxLayout::TopToBottom);
+    m_workspaceLayout->setObjectName("cutoutWorkspace");
+    m_workspaceLayout->setSpacing(14);
+    contentLayout->addLayout(m_workspaceLayout, 1);
 
-    // Top buttons flow: Open, Save, Copy & Presets
+    auto* canvasCard = new QFrame(content);
+    ui::styleCard(canvasCard);
+    auto* cvsLayout = new QVBoxLayout(canvasCard);
+    cvsLayout->setContentsMargins(14, 12, 14, 12);
+    cvsLayout->setSpacing(8);
+    m_workspaceLayout->addWidget(canvasCard, 5);
+
     auto* fileRow = new ElaFlowLayout(0, 8, 8);
     fileRow->setIsAnimation(false);
-    m_openBtn = new ElaPushButton({}, ctrlCard);
+    m_openBtn = new ElaPushButton({}, canvasCard);
     connect(m_openBtn, &ElaPushButton::clicked, this, &CutoutPage::openImage);
     fileRow->addWidget(m_openBtn);
 
-    m_saveBtn = new ElaPushButton({}, ctrlCard);
+    m_saveBtn = new ElaPushButton({}, canvasCard);
     ui::primaryButton(m_saveBtn);
     connect(m_saveBtn, &ElaPushButton::clicked, this, &CutoutPage::saveImage);
     fileRow->addWidget(m_saveBtn);
 
-    m_copyBtn = new ElaPushButton({}, ctrlCard);
+    m_copyBtn = new ElaPushButton({}, canvasCard);
     connect(m_copyBtn, &ElaPushButton::clicked, this, &CutoutPage::copyToClipboard);
     fileRow->addWidget(m_copyBtn);
+    cvsLayout->addLayout(fileRow);
 
-    // Presets
-    m_presetsLabel = ui::label({}, 9, ui::Tone::Secondary, ctrlCard);
-    fileRow->addWidget(m_presetsLabel);
+    m_cvsHeaderLabel = ui::label({}, 10, ui::Tone::Primary, canvasCard);
+    m_cvsHeaderLabel->setWordWrap(true);
+    cvsLayout->addWidget(m_cvsHeaderLabel);
+
+    m_canvas = new CutoutCanvas(canvasCard);
+    m_canvas->setObjectName("cutoutCanvas");
+    connect(m_canvas, &CutoutCanvas::canvasClicked, this, &CutoutPage::onCanvasClicked);
+    cvsLayout->addWidget(m_canvas, 1);
+
+    m_statLabel = ui::label({}, 9, ui::Tone::Secondary, canvasCard);
+    m_statLabel->setWordWrap(true);
+    cvsLayout->addWidget(m_statLabel);
+
+    auto* ctrlCard = new QFrame(content);
+    ui::styleCard(ctrlCard);
+    auto* ctrlLayout = new QVBoxLayout(ctrlCard);
+    ctrlLayout->setContentsMargins(14, 12, 14, 12);
+    ctrlLayout->setSpacing(12);
+    m_workspaceLayout->addWidget(ctrlCard, 4, Qt::AlignTop);
+
+    m_presetsLabel = ui::label({}, 11, ui::Tone::Primary, ctrlCard);
+    ctrlLayout->addWidget(m_presetsLabel);
+    auto* presetRow = new ElaFlowLayout(0, 8, 6);
+    presetRow->setIsAnimation(false);
 
     m_pWhiteBtn = new ElaPushButton({}, ctrlCard);
     connect(m_pWhiteBtn, &ElaPushButton::clicked, this, [this] { applyPreset("white_trans"); });
-    fileRow->addWidget(m_pWhiteBtn);
+    presetRow->addWidget(m_pWhiteBtn);
 
     m_pIdBlueBtn = new ElaPushButton({}, ctrlCard);
     connect(m_pIdBlueBtn, &ElaPushButton::clicked, this, [this] { applyPreset("id_blue"); });
-    fileRow->addWidget(m_pIdBlueBtn);
+    presetRow->addWidget(m_pIdBlueBtn);
 
     m_pIdRedBtn = new ElaPushButton({}, ctrlCard);
     connect(m_pIdRedBtn, &ElaPushButton::clicked, this, [this] { applyPreset("id_red"); });
-    fileRow->addWidget(m_pIdRedBtn);
+    presetRow->addWidget(m_pIdRedBtn);
 
     m_pGreenBtn = new ElaPushButton({}, ctrlCard);
     connect(m_pGreenBtn, &ElaPushButton::clicked, this, [this] { applyPreset("green_screen"); });
-    fileRow->addWidget(m_pGreenBtn);
+    presetRow->addWidget(m_pGreenBtn);
+    ctrlLayout->addLayout(presetRow);
 
-    ctrlLayout->addLayout(fileRow);
-
-    // Configuration Flow 1: Mode, Key Color, Metric
-    auto* row1 = new ElaFlowLayout(0, 10, 8);
-    row1->setIsAnimation(false);
+    auto* form = new QFormLayout;
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setHorizontalSpacing(12);
+    form->setVerticalSpacing(10);
     m_modeLabel = ui::label({}, 10, ui::Tone::Primary, ctrlCard);
-    row1->addWidget(m_modeLabel);
     m_modeCombo = new ElaComboBox(ctrlCard);
-    m_modeCombo->setMinimumWidth(140);
     connect(m_modeCombo, &ElaComboBox::currentIndexChanged, this, &CutoutPage::processCutout);
-    row1->addWidget(m_modeCombo);
+    form->addRow(m_modeLabel, m_modeCombo);
 
     m_keyColorLabel = ui::label({}, 10, ui::Tone::Primary, ctrlCard);
-    row1->addWidget(m_keyColorLabel);
+    auto* keyColorRow = new QHBoxLayout;
 
     m_keyColorBox = new QFrame(ctrlCard);
     m_keyColorBox->setFixedSize(28, 28);
     m_keyColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_keyColor.name()));
-    row1->addWidget(m_keyColorBox);
+    keyColorRow->addWidget(m_keyColorBox);
 
     m_pickKeyBtn = new ElaPushButton({}, ctrlCard);
     connect(m_pickKeyBtn, &ElaPushButton::clicked, this, &CutoutPage::pickKeyColor);
-    row1->addWidget(m_pickKeyBtn);
+    keyColorRow->addWidget(m_pickKeyBtn);
+    keyColorRow->addStretch();
+    form->addRow(m_keyColorLabel, keyColorRow);
 
     m_metricLabel = ui::label({}, 10, ui::Tone::Primary, ctrlCard);
-    row1->addWidget(m_metricLabel);
     m_metricCombo = new ElaComboBox(ctrlCard);
     connect(m_metricCombo, &ElaComboBox::currentIndexChanged, this, &CutoutPage::processCutout);
-    row1->addWidget(m_metricCombo);
+    form->addRow(m_metricLabel, m_metricCombo);
 
-    ctrlLayout->addLayout(row1);
-
-    // Configuration Flow 2: Tolerance & Feathering Sliders, Replacement BG
-    auto* row2 = new ElaFlowLayout(0, 10, 8);
-    row2->setIsAnimation(false);
     m_toleranceLabel = ui::label({}, 10, ui::Tone::Primary, ctrlCard);
-    row2->addWidget(m_toleranceLabel);
+    auto* toleranceRow = new QHBoxLayout;
     m_toleranceSlider = new ElaSlider(Qt::Horizontal, ctrlCard);
     m_toleranceSlider->setRange(0, 100);
     m_toleranceSlider->setValue(25);
-    m_toleranceSlider->setMinimumWidth(120);
     m_toleranceValLabel = ui::label("25", 10, ui::Tone::Secondary, ctrlCard);
+    m_toleranceValLabel->setMinimumWidth(m_toleranceValLabel->fontMetrics().horizontalAdvance("100"));
     connect(m_toleranceSlider, &ElaSlider::valueChanged, this, [this](int v) {
         m_toleranceValLabel->setText(QString::number(v));
         processCutout();
     });
-    row2->addWidget(m_toleranceSlider);
-    row2->addWidget(m_toleranceValLabel);
+    toleranceRow->addWidget(m_toleranceSlider, 1);
+    toleranceRow->addWidget(m_toleranceValLabel);
+    form->addRow(m_toleranceLabel, toleranceRow);
 
     m_featherLabel = ui::label({}, 10, ui::Tone::Primary, ctrlCard);
-    row2->addWidget(m_featherLabel);
+    auto* featherRow = new QHBoxLayout;
     m_featherSlider = new ElaSlider(Qt::Horizontal, ctrlCard);
     m_featherSlider->setRange(0, 10);
     m_featherSlider->setValue(2);
-    m_featherSlider->setMinimumWidth(100);
     m_featherValLabel = ui::label("2 px", 10, ui::Tone::Secondary, ctrlCard);
+    m_featherValLabel->setMinimumWidth(m_featherValLabel->fontMetrics().horizontalAdvance("10 px"));
     connect(m_featherSlider, &ElaSlider::valueChanged, this, [this](int v) {
         m_featherValLabel->setText(QString("%1 px").arg(v));
         processCutout();
     });
-    row2->addWidget(m_featherSlider);
-    row2->addWidget(m_featherValLabel);
+    featherRow->addWidget(m_featherSlider, 1);
+    featherRow->addWidget(m_featherValLabel);
+    form->addRow(m_featherLabel, featherRow);
 
     m_bgReplacementLabel = ui::label({}, 10, ui::Tone::Primary, ctrlCard);
-    row2->addWidget(m_bgReplacementLabel);
+    auto* replacementRow = new QHBoxLayout;
     m_bgReplacementCombo = new ElaComboBox(ctrlCard);
     connect(m_bgReplacementCombo, &ElaComboBox::currentIndexChanged, this, [this](int) {
         QString data = m_bgReplacementCombo->currentData().toString();
@@ -361,42 +395,18 @@ void CutoutPage::setupUI(QWidget* content) {
             .arg(m_replacementColor.alpha() > 0 ? m_replacementColor.name() : "transparent"));
         processCutout();
     });
-    row2->addWidget(m_bgReplacementCombo);
+    replacementRow->addWidget(m_bgReplacementCombo, 1);
 
     m_bgColorBox = new QFrame(ctrlCard);
     m_bgColorBox->setFixedSize(24, 24);
     m_bgColorBox->setStyleSheet("background: transparent; border: 1px solid #555; border-radius: 4px;");
-    row2->addWidget(m_bgColorBox);
+    replacementRow->addWidget(m_bgColorBox);
+    form->addRow(m_bgReplacementLabel, replacementRow);
 
     m_invertCheck = new QCheckBox({}, ctrlCard);
     connect(m_invertCheck, &QCheckBox::toggled, this, &CutoutPage::processCutout);
-    row2->addWidget(m_invertCheck);
-
-    ctrlLayout->addLayout(row2);
-
-    contentLayout->addWidget(ctrlCard);
-
-    // Interactive Preview Canvas Card
-    auto* canvasCard = new QFrame(content);
-    ui::styleCard(canvasCard);
-    auto* cvsLayout = new QVBoxLayout(canvasCard);
-    cvsLayout->setContentsMargins(14, 12, 14, 12);
-    cvsLayout->setSpacing(8);
-
-    auto* cvsHeader = new QHBoxLayout;
-    m_cvsHeaderLabel = ui::label({}, 10, ui::Tone::Primary, canvasCard);
-    cvsHeader->addWidget(m_cvsHeaderLabel);
-    m_statLabel = ui::label("", 9, ui::Tone::Secondary, canvasCard);
-    cvsHeader->addStretch();
-    cvsHeader->addWidget(m_statLabel);
-    cvsLayout->addLayout(cvsHeader);
-
-    m_canvas = new CutoutCanvas(canvasCard);
-    m_canvas->setMinimumHeight(340);
-    connect(m_canvas, &CutoutCanvas::canvasClicked, this, &CutoutPage::onCanvasClicked);
-    cvsLayout->addWidget(m_canvas);
-
-    contentLayout->addWidget(canvasCard);
+    form->addRow(m_invertCheck);
+    ctrlLayout->addLayout(form);
 }
 
 void CutoutPage::dragEnterEvent(QDragEnterEvent* event) {

@@ -2,14 +2,26 @@
 #include "KMapSolver.h"
 
 #include <QPainter>
+#include <QPalette>
 #include <QMouseEvent>
-#include <QPainterPath>
+#include <QResizeEvent>
 #include <algorithm>
 
 namespace kmap {
 
+namespace {
+constexpr int boardPadding = 12;
+constexpr int subMapGap = 12;
+constexpr int subMapInset = 8;
+constexpr int labelColumnWidth = 44;
+constexpr int labelRowHeight = 26;
+constexpr int subMapTitleHeight = 22;
+constexpr int minimumCellWidth = 34;
+constexpr int preferredCellHeight = 38;
+}
+
 KMapView::KMapView(QWidget* parent) : QWidget(parent) {
-    setMinimumSize(320, 260);
+    setMinimumWidth(boardPadding * 2 + labelColumnWidth + subMapInset * 2 + minimumCellWidth * 4);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     setVariableCount(4);
 }
@@ -29,6 +41,7 @@ void KMapView::setVariableCount(int varCount, const std::vector<QString>& varNam
     m_cellStates.assign(total, CellState::Zero);
     m_cellRects.assign(total, QRect());
     m_solution = {};
+    setMinimumHeight(boardHeight());
     update();
 }
 
@@ -96,18 +109,31 @@ KMapView::MapLayout KMapView::calculateLayout() const {
         layout.colBits = 2;
         layout.subMapBits = 2;
     }
+    if (layout.subMaps > 1) {
+        const int subMapWidth = labelColumnWidth + 2 * subMapInset + 4 * minimumCellWidth;
+        const int twoColumnsWidth = 2 * boardPadding + 2 * subMapWidth + subMapGap;
+        if (width() < twoColumnsWidth) {
+            layout.subMapRows = layout.subMaps;
+            layout.subMapCols = 1;
+        }
+    }
     return layout;
 }
 
-QSize KMapView::sizeHint() const {
+int KMapView::boardHeight() const {
     const auto layout = calculateLayout();
-    const int cols = 1 << layout.colBits;
-    const int rows = 1 << layout.rowBits;
-    const int cellW = 48;
-    const int cellH = 44;
-    const int subW = (cols + 1) * cellW + 20;
-    const int subH = (rows + 1) * cellH + 30;
-    return QSize(subW * layout.subMapCols + 20, subH * layout.subMapRows + 20);
+    const int title = layout.subMapBits ? subMapTitleHeight : 0;
+    const int panelHeight = title + labelRowHeight + subMapInset * 2 + (1 << layout.rowBits) * preferredCellHeight;
+    return boardPadding * 2 + layout.subMapRows * panelHeight + (layout.subMapRows - 1) * subMapGap;
+}
+
+QSize KMapView::sizeHint() const {
+    return QSize(520, boardHeight());
+}
+
+void KMapView::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (event->oldSize().width() != event->size().width()) setMinimumHeight(boardHeight());
 }
 
 void KMapView::paintEvent(QPaintEvent*) {
@@ -115,26 +141,25 @@ void KMapView::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::Antialiasing, true);
 
     const QRect bounds = rect();
-    p.fillRect(bounds, QColor(28, 28, 34));
+    p.fillRect(bounds, palette().color(QPalette::Window));
 
     const auto layout = calculateLayout();
     const int total = 1 << m_varCount;
     m_cellRects.assign(total, QRect());
 
-    const int padding = 16;
-    const int availW = bounds.width() - padding * 2;
-    const int availH = bounds.height() - padding * 2;
+    const int availW = bounds.width() - boardPadding * 2;
+    const int availH = bounds.height() - boardPadding * 2;
 
-    const int subMapW = availW / layout.subMapCols;
-    const int subMapH = availH / layout.subMapRows;
+    const int subMapW = (availW - (layout.subMapCols - 1) * subMapGap) / layout.subMapCols;
+    const int subMapH = (availH - (layout.subMapRows - 1) * subMapGap) / layout.subMapRows;
 
     for (int smR = 0; smR < layout.subMapRows; ++smR) {
         for (int smC = 0; smC < layout.subMapCols; ++smC) {
             const int smIdx = smR * layout.subMapCols + smC;
             if (smIdx >= layout.subMaps) break;
 
-            const QRect smRect(padding + smC * subMapW,
-                               padding + smR * subMapH,
+            const QRect smRect(boardPadding + smC * (subMapW + subMapGap),
+                               boardPadding + smR * (subMapH + subMapGap),
                                subMapW, subMapH);
             drawSubMap(p, smIdx, smRect, layout);
         }
@@ -142,6 +167,9 @@ void KMapView::paintEvent(QPaintEvent*) {
 }
 
 void KMapView::drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const MapLayout& layout) {
+    const auto colors = palette();
+    const QColor secondary = colors.color(QPalette::PlaceholderText);
+    const bool dark = colors.color(QPalette::Window).lightness() < 128;
     const int rows = 1 << layout.rowBits;
     const int cols = 1 << layout.colBits;
 
@@ -162,9 +190,9 @@ void KMapView::drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const
         title = QString("%1%2 = %3").arg(m_varNames[0], m_varNames[1], bStr);
     }
 
-    const int headerH = title.isEmpty() ? 0 : 22;
+    const int headerH = title.isEmpty() ? 0 : subMapTitleHeight;
     if (!title.isEmpty()) {
-        p.setPen(QColor(200, 200, 210));
+        p.setPen(colors.color(QPalette::WindowText));
         QFont f = p.font();
         f.setBold(true);
         f.setPointSize(10);
@@ -173,16 +201,16 @@ void KMapView::drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const
     }
 
     // Grid geometry
-    const int labelColW = 44;
-    const int labelRowH = 26;
-    const int gridW = bounds.width() - labelColW - 16;
-    const int gridH = bounds.height() - headerH - labelRowH - 16;
+    const int labelColW = labelColumnWidth;
+    const int labelRowH = labelRowHeight;
+    const int gridW = bounds.width() - labelColW - subMapInset * 2;
+    const int gridH = bounds.height() - headerH - labelRowH - subMapInset * 2;
 
     const int cellW = std::clamp(gridW / cols, 34, 75);
     const int cellH = std::clamp(gridH / rows, 30, 65);
 
     const int startX = bounds.left() + (bounds.width() - (cellW * cols + labelColW)) / 2 + labelColW;
-    const int startY = bounds.top() + headerH + labelRowH + 8;
+    const int startY = bounds.top() + headerH + labelRowH + subMapInset;
 
     // Header label: e.g. "AB \ CD"
     QString rowVarStr;
@@ -191,11 +219,11 @@ void KMapView::drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const
     for (int i = 0; i < layout.rowBits; ++i) rowVarStr += m_varNames[offsetVars + i];
     for (int i = 0; i < layout.colBits; ++i) colVarStr += m_varNames[offsetVars + layout.rowBits + i];
 
-    p.setPen(QColor(160, 160, 175));
-    QFont font = p.font();
-    font.setPointSize(8);
-    font.setBold(true);
-    p.setFont(font);
+    p.setPen(secondary);
+    QFont headerFont = p.font();
+    headerFont.setPointSize(8);
+    headerFont.setBold(true);
+    p.setFont(headerFont);
 
     // Diagonal variable header
     p.drawText(QRect(startX - labelColW, startY - labelRowH, labelColW, labelRowH),
@@ -220,6 +248,8 @@ void KMapView::drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const
             lbl += ((val >> b) & 1) ? '1' : '0';
         }
         const QRect rowLabelRect(startX - labelColW, startY + r * cellH, labelColW, cellH);
+        p.setPen(secondary);
+        p.setFont(headerFont);
         p.drawText(rowLabelRect, Qt::AlignCenter, lbl);
 
         for (int c = 0; c < cols; ++c) {
@@ -244,12 +274,13 @@ void KMapView::drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const
             }
 
             // Draw Cell
-            p.setPen(QColor(60, 60, 70));
-            p.setBrush(QColor(36, 36, 44));
+            p.setPen(colors.color(QPalette::Mid));
+            p.setBrush(colors.color(QPalette::Base));
             p.drawRect(cellRect);
 
             // Minterm corner label (e.g. "m5")
-            p.setPen(QColor(110, 110, 125));
+            p.setPen(secondary);
+            QFont font = headerFont;
             font.setPointSize(7);
             font.setBold(false);
             p.setFont(font);
@@ -263,13 +294,13 @@ void KMapView::drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const
             p.setFont(font);
 
             if (state == CellState::One) {
-                p.setPen(QColor(64, 158, 255));
+                p.setPen(colors.color(QPalette::Highlight));
                 p.drawText(cellRect, Qt::AlignCenter, "1");
             } else if (state == CellState::DontCare) {
-                p.setPen(QColor(230, 162, 60));
+                p.setPen(dark ? QColor(230, 162, 60) : QColor(137, 81, 0));
                 p.drawText(cellRect, Qt::AlignCenter, "X");
             } else {
-                p.setPen(QColor(100, 100, 115));
+                p.setPen(colors.color(QPalette::Text));
                 p.drawText(cellRect, Qt::AlignCenter, "0");
             }
         }
@@ -279,23 +310,17 @@ void KMapView::drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const
     const QRect gridRect(startX, startY, cellW * cols, cellH * rows);
     for (size_t i = 0; i < m_solution.minimalCoverSop.size(); ++i) {
         const auto& imp = m_solution.minimalCoverSop[i];
-        drawImplicantLoops(p, imp, subMapIdx, gridRect, rows, cols, subMapBitVal);
+        drawImplicantLoops(p, imp, gridRect);
     }
 }
 
-void KMapView::drawImplicantLoops(QPainter& p,
-                                 const Implicant& imp,
-                                 int /*subMapIdx*/,
-                                 const QRect& /*gridRect*/,
-                                 int /*rows*/,
-                                 int /*cols*/,
-                                 int /*subMapBitVal*/) {
+void KMapView::drawImplicantLoops(QPainter& p, const Implicant& imp, const QRect& gridRect) {
     // Collect all cell rects that belong to this implicant and are valid
     std::vector<QRect> activeRects;
     for (int m : imp.minterms) {
         if (m >= 0 && m < static_cast<int>(m_cellRects.size())) {
             const QRect r = m_cellRects[m];
-            if (r.isValid() && !r.isEmpty()) {
+            if (r.isValid() && gridRect.contains(r)) {
                 activeRects.push_back(r);
             }
         }

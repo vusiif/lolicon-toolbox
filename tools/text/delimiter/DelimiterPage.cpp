@@ -1,13 +1,14 @@
 #include "DelimiterPage.h"
 #include "DelimiterEngine.h"
 #include "UiTheme.h"
-#include <ElaTabWidget.h>
+#include <QTabWidget>
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
 #include <ElaCheckBox.h>
 #include <ElaScrollArea.h>
 #include <ElaFlowLayout.h>
-#include <QHBoxLayout>
+#include <QFrame>
+#include <QFont>
 #include <QVBoxLayout>
 #include <QLabel>
 #include <QTableWidget>
@@ -28,8 +29,9 @@ DelimiterPage::DelimiterPage(QWidget* parent) : ToolPage(parent)
     outer->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setObjectName("delimiterScroll");
+    ui::styleToolScrollArea(scroll);
+    m_scroll = scroll;
 
     auto* content = new QWidget(scroll);
     scroll->setWidget(content);
@@ -38,7 +40,7 @@ DelimiterPage::DelimiterPage(QWidget* parent) : ToolPage(parent)
     outer->addWidget(scroll);
 
     auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(32, 28, 32, 28);
+    layout->setContentsMargins(20, 20, 20, 20);
     layout->setSpacing(12);
 
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
@@ -47,100 +49,108 @@ DelimiterPage::DelimiterPage(QWidget* parent) : ToolPage(parent)
     m_description->setWordWrap(true);
     layout->addWidget(m_title);
     layout->addWidget(m_description);
-    layout->addSpacing(4);
+    auto* inputCard = new QFrame(content);
+    ui::styleCard(inputCard);
+    auto* inputLayout = new QVBoxLayout(inputCard);
+    inputLayout->setContentsMargins(12, 12, 12, 12);
+    inputLayout->setSpacing(8);
+    layout->addWidget(inputCard);
 
-    // Status Banner
-    m_statusBanner = new QLabel(content);
-    m_statusBanner->setWordWrap(true);
-    m_statusBanner->setStyleSheet("QLabel { padding: 10px 14px; border-radius: 6px; font-weight: bold; }");
-    layout->addWidget(m_statusBanner);
+    auto* toolsRow = new ElaFlowLayout(0, 8, 6);
+    toolsRow->setIsAnimation(false);
+    m_loadSampleBtn = new ElaPushButton(inputCard);
+    m_loadSampleBtn->setCursor(Qt::PointingHandCursor);
+    toolsRow->addWidget(m_loadSampleBtn);
+    m_copyBtn = new ElaPushButton(inputCard);
+    m_copyBtn->setCursor(Qt::PointingHandCursor);
+    toolsRow->addWidget(m_copyBtn);
+    m_clearBtn = new ElaPushButton(inputCard);
+    m_clearBtn->setCursor(Qt::PointingHandCursor);
+    toolsRow->addWidget(m_clearBtn);
+    inputLayout->addLayout(toolsRow);
 
-    // Options Flow
+    m_editor = new ElaPlainTextEdit(inputCard);
+    m_editor->setObjectName("delimiterEditor");
+    m_editor->setStyleSheet(QStringLiteral("#delimiterEditor{background-color:transparent;}"));
+    m_editor->setFont(QFont("Consolas", 10));
+    m_editor->setMinimumHeight(104);
+    m_editor->setMaximumHeight(154);
+    inputLayout->addWidget(m_editor);
+
     auto* optionsRow = new ElaFlowLayout(0, 12, 8);
     optionsRow->setIsAnimation(false);
 
-    m_chkCodeBrackets = new ElaCheckBox(content);
+    m_chkCodeBrackets = new ElaCheckBox(inputCard);
     m_chkCodeBrackets->setChecked(true);
     optionsRow->addWidget(m_chkCodeBrackets);
 
-    m_chkAngleBrackets = new ElaCheckBox(content);
+    m_chkAngleBrackets = new ElaCheckBox(inputCard);
     m_chkAngleBrackets->setChecked(false);
     optionsRow->addWidget(m_chkAngleBrackets);
 
-    m_chkQuotes = new ElaCheckBox(content);
+    m_chkQuotes = new ElaCheckBox(inputCard);
     m_chkQuotes->setChecked(true);
     optionsRow->addWidget(m_chkQuotes);
 
-    m_chkChinese = new ElaCheckBox(content);
+    m_chkChinese = new ElaCheckBox(inputCard);
     m_chkChinese->setChecked(true);
     optionsRow->addWidget(m_chkChinese);
 
-    m_chkIgnoreEscaped = new ElaCheckBox(content);
+    m_chkIgnoreEscaped = new ElaCheckBox(inputCard);
     m_chkIgnoreEscaped->setChecked(true);
     optionsRow->addWidget(m_chkIgnoreEscaped);
 
-    layout->addLayout(optionsRow);
+    inputLayout->addLayout(optionsRow);
 
-    // Actions Flow
-    auto* actionsRow = new ElaFlowLayout(0, 8, 8);
-    actionsRow->setIsAnimation(false);
+    auto* resultCard = new QFrame(content);
+    ui::styleCard(resultCard);
+    auto* resultLayout = new QVBoxLayout(resultCard);
+    resultLayout->setContentsMargins(12, 12, 12, 12);
+    resultLayout->setSpacing(8);
+    m_statusBanner = ui::label({}, 10, ui::Tone::Secondary, resultCard);
+    auto statusFont = m_statusBanner->font();
+    statusFont.setBold(true);
+    m_statusBanner->setFont(statusFont);
+    resultLayout->addWidget(m_statusBanner);
 
-    m_autoCloseBtn = new ElaPushButton(content);
+    m_autoCloseBtn = new ElaPushButton(resultCard);
+    m_autoCloseBtn->setObjectName("delimiterAutoClose");
     m_autoCloseBtn->setCursor(Qt::PointingHandCursor);
     ui::primaryButton(m_autoCloseBtn);
-    actionsRow->addWidget(m_autoCloseBtn);
-
-    m_loadSampleBtn = new ElaPushButton(content);
-    m_loadSampleBtn->setCursor(Qt::PointingHandCursor);
-    actionsRow->addWidget(m_loadSampleBtn);
-
-    m_copyBtn = new ElaPushButton(content);
-    m_copyBtn->setCursor(Qt::PointingHandCursor);
-    actionsRow->addWidget(m_copyBtn);
-
-    m_clearBtn = new ElaPushButton(content);
-    m_clearBtn->setCursor(Qt::PointingHandCursor);
-    actionsRow->addWidget(m_clearBtn);
-
-    layout->addLayout(actionsRow);
-
-    // Text Editor
-    m_editor = new ElaPlainTextEdit(this);
-    m_editor->setFont(QFont("Consolas", 10));
-    m_editor->setMinimumHeight(180);
-    layout->addWidget(m_editor);
+    resultLayout->addWidget(m_autoCloseBtn, 0, Qt::AlignLeft);
 
     // Tab Widget for Issues and Statistics
-    m_tabWidget = new ElaTabWidget(this);
+    m_tabWidget = new QTabWidget(resultCard);
+    m_tabWidget->setObjectName("delimiterResults");
     ui::styleTabWidget(m_tabWidget);
 
     // Tab 1: Issues Table
-    m_issuesTable = new QTableWidget(0, 5, this);
+    m_issuesTable = new QTableWidget(0, 5, m_tabWidget);
+    m_issuesTable->setObjectName("delimiterIssues");
     ui::styleTableWidget(m_issuesTable);
-    m_issuesTable->setHorizontalHeaderLabels({tr("#"), tr("位置"), tr("类型"), tr("符号"), tr("说明与建议")});
     m_issuesTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_issuesTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_issuesTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     m_issuesTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-    m_issuesTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
+    m_issuesTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
+    m_issuesTable->setColumnWidth(4, 240);
     m_issuesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_issuesTable->setSelectionMode(QAbstractItemView::SingleSelection);
     m_issuesTable->setMinimumHeight(180);
-    m_tabWidget->addTab(m_issuesTable, tr("检测到的闭合问题"));
+    m_tabWidget->addTab(m_issuesTable, QString());
 
     // Tab 2: Pair Statistics
-    m_statsTable = new QTableWidget(0, 5, this);
+    m_statsTable = new QTableWidget(0, 3, m_tabWidget);
+    m_statsTable->setObjectName("delimiterPairStats");
     ui::styleTableWidget(m_statsTable);
-    m_statsTable->setHorizontalHeaderLabels({tr("符号类别"), tr("开启符"), tr("闭合符"), tr("开启/闭合次数"), tr("平衡状态")});
-    m_statsTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_statsTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_statsTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_statsTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    m_statsTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-    m_statsTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
     m_statsTable->setMinimumHeight(180);
-    m_tabWidget->addTab(m_statsTable, tr("成对符号统计清单"));
+    m_tabWidget->addTab(m_statsTable, QString());
 
-    layout->addWidget(m_tabWidget);
+    resultLayout->addWidget(m_tabWidget);
+    layout->addWidget(resultCard);
 
     connect(m_editor, &ElaPlainTextEdit::textChanged, this, &DelimiterPage::onAnalyze);
     connect(m_chkCodeBrackets, &ElaCheckBox::toggled, this, &DelimiterPage::onAnalyze);
@@ -179,19 +189,21 @@ void DelimiterPage::onAnalyze()
     opts.ignoreEscaped = m_chkIgnoreEscaped->isChecked();
 
     m_lastResult = DelimiterEngine::analyze(text, opts);
+    m_copyBtn->setEnabled(!text.isEmpty());
+    m_clearBtn->setEnabled(!text.isEmpty());
 
     // Update Status Banner
     if (text.trimmed().isEmpty()) {
-        m_statusBanner->setText(tr("请输入或粘贴文本以进行成对符号与括号闭合检测。"));
-        m_statusBanner->setStyleSheet("QLabel { background-color: rgba(144, 147, 153, 0.15); color: #909399; padding: 10px 14px; border-radius: 6px; }");
+        m_statusBanner->setText(tr("Enter or paste text to check."));
+        ui::setTone(m_statusBanner, ui::Tone::Secondary);
         m_autoCloseBtn->setEnabled(false);
     } else if (m_lastResult.isBalanced) {
-        m_statusBanner->setText(tr("✔ 所有成对符号与括号完全平衡闭合，未发现语法冲突或遗漏！"));
-        m_statusBanner->setStyleSheet("QLabel { background-color: rgba(103, 194, 58, 0.18); color: #67c23a; padding: 10px 14px; border-radius: 6px; }");
+        m_statusBanner->setText(tr("All delimiters are balanced."));
+        ui::setTone(m_statusBanner, ui::Tone::Success);
         m_autoCloseBtn->setEnabled(false);
     } else {
-        m_statusBanner->setText(tr("⚠ 检测到 %1 处闭合错误或不匹配符号！点击下方列表可快速跳转到对应位置。").arg(m_lastResult.issues.size()));
-        m_statusBanner->setStyleSheet("QLabel { background-color: rgba(245, 108, 108, 0.18); color: #f56c6c; padding: 10px 14px; border-radius: 6px; }");
+        m_statusBanner->setText(tr("Issues found: %1. Select an issue to jump to it.").arg(m_lastResult.issues.size()));
+        ui::setTone(m_statusBanner, ui::Tone::Danger);
         m_autoCloseBtn->setEnabled(!m_lastResult.autoClosedText.isEmpty() && m_lastResult.autoClosedText != text);
     }
 
@@ -213,20 +225,32 @@ void DelimiterPage::onAnalyze()
         const auto& issue = m_lastResult.issues[r];
         m_issuesTable->insertRow(r);
         m_issuesTable->setItem(r, 0, new QTableWidgetItem(QString::number(r + 1)));
-        m_issuesTable->setItem(r, 1, new QTableWidgetItem(QString("第 %1 行, 第 %2 列").arg(issue.line).arg(issue.column)));
+        m_issuesTable->setItem(r, 1, new QTableWidgetItem(tr("Line %1, column %2").arg(issue.line).arg(issue.column)));
 
         QString typeName;
+        QString suggestion;
         switch (issue.type) {
-        case DelimiterIssueType::Unclosed: typeName = tr("未闭合"); break;
-        case DelimiterIssueType::ExtraCloser: typeName = tr("多余闭合符"); break;
-        case DelimiterIssueType::Mismatched: typeName = tr("类型错配"); break;
+        case DelimiterIssueType::Unclosed:
+            typeName = tr("Unclosed");
+            suggestion = tr("Add %1 to close %2.").arg(issue.expectedChar, issue.foundChar);
+            break;
+        case DelimiterIssueType::ExtraCloser:
+            typeName = tr("Extra closer");
+            suggestion = tr("Remove the extra %1.").arg(issue.foundChar);
+            break;
+        case DelimiterIssueType::Mismatched:
+            typeName = tr("Mismatch");
+            suggestion = tr("Expected %1 here.").arg(issue.expectedChar);
+            break;
         }
         auto* typeItem = new QTableWidgetItem(typeName);
         typeItem->setForeground(QBrush(QColor(245, 108, 108)));
         m_issuesTable->setItem(r, 2, typeItem);
 
         m_issuesTable->setItem(r, 3, new QTableWidgetItem(issue.foundChar));
-        m_issuesTable->setItem(r, 4, new QTableWidgetItem(issue.description));
+        auto* description = new QTableWidgetItem(suggestion);
+        description->setToolTip(suggestion.toHtmlEscaped());
+        m_issuesTable->setItem(r, 4, description);
     }
 
     // Update Stats Table
@@ -234,24 +258,22 @@ void DelimiterPage::onAnalyze()
     for (int r = 0; r < m_lastResult.stats.size(); ++r) {
         const auto& stat = m_lastResult.stats[r];
         m_statsTable->insertRow(r);
-        m_statsTable->setItem(r, 0, new QTableWidgetItem(stat.name));
-        m_statsTable->setItem(r, 1, new QTableWidgetItem(stat.opener));
-        m_statsTable->setItem(r, 2, new QTableWidgetItem(stat.closer));
-        m_statsTable->setItem(r, 3, new QTableWidgetItem(QString("%1 / %2").arg(stat.openCount).arg(stat.closeCount)));
+        m_statsTable->setItem(r, 0, new QTableWidgetItem(QStringLiteral("%1 %2").arg(stat.opener, stat.closer)));
+        m_statsTable->setItem(r, 1, new QTableWidgetItem(QString("%1 / %2").arg(stat.openCount).arg(stat.closeCount)));
 
         QString balText;
         if (stat.balance == 0) {
-            balText = tr("✔ 完全平衡 (0)");
+            balText = tr("Balanced");
         } else if (stat.balance > 0) {
-            balText = tr("▲ 缺少 %1 个闭合").arg(stat.balance);
+            balText = tr("Missing %1 closers").arg(stat.balance);
         } else {
-            balText = tr("▼ 多出 %1 个闭合").arg(-stat.balance);
+            balText = tr("Extra closers: %1").arg(-stat.balance);
         }
         auto* balItem = new QTableWidgetItem(balText);
         if (stat.balance != 0) {
             balItem->setForeground(QBrush(QColor(230, 162, 60)));
         }
-        m_statsTable->setItem(r, 4, balItem);
+        m_statsTable->setItem(r, 2, balItem);
     }
 }
 
@@ -265,6 +287,7 @@ void DelimiterPage::onIssueSelected()
         cur.setPosition(issue.position + 1, QTextCursor::KeepAnchor);
         m_editor->setTextCursor(cur);
         m_editor->centerCursor();
+        m_scroll->ensureWidgetVisible(m_editor, 0, 8);
         m_editor->setFocus();
     }
 }
@@ -313,9 +336,9 @@ void DelimiterPage::onCopyText()
     QString text = m_editor->toPlainText();
     if (!text.isEmpty()) {
         QGuiApplication::clipboard()->setText(text);
-        m_copyBtn->setText(tr("已复制!"));
+        m_copyBtn->setText(tr("Copied"));
         QTimer::singleShot(1200, m_copyBtn, [btn = m_copyBtn]() {
-            if (btn) btn->setText(tr("复制"));
+            if (btn) btn->setText(tr("Copy"));
         });
     }
 }
@@ -328,25 +351,25 @@ void DelimiterPage::onClearText()
 
 void DelimiterPage::retranslateUi()
 {
-    m_title->setText(tr("引号与括号闭合检测器"));
-    m_description->setText(tr("智能检测代码与文本中的未闭合括号、多余孤立闭合符、类型错配及交叉非法嵌套，支持一键光标定位与自动补全闭合。"));
+    m_title->setText(tr("Delimiter Checker"));
+    m_description->setText(tr("Find unbalanced brackets or quotes in text or code."));
 
-    m_chkCodeBrackets->setText(tr("代码括号 () [] {}"));
-    m_chkAngleBrackets->setText(tr("尖括号 <> (泛型/标签)"));
-    m_chkQuotes->setText(tr("常用引号 \"\" '' ``"));
-    m_chkChinese->setText(tr("中文标点 （）【】《》「」『』“”‘’"));
-    m_chkIgnoreEscaped->setText(tr("识别转义符 (\\\" \\' \\\\)"));
+    m_chkCodeBrackets->setText(tr("Brackets () [] {}"));
+    m_chkAngleBrackets->setText(tr("Angle brackets <>"));
+    m_chkQuotes->setText(tr("Quotes"));
+    m_chkChinese->setText(tr("Chinese punctuation"));
+    m_chkIgnoreEscaped->setText(tr("Ignore escaped characters"));
 
-    m_autoCloseBtn->setText(tr("一键自动补全闭合"));
-    m_loadSampleBtn->setText(tr("载入示例"));
-    m_copyBtn->setText(tr("复制"));
-    m_clearBtn->setText(tr("清空"));
+    m_autoCloseBtn->setText(tr("Complete pairs"));
+    m_loadSampleBtn->setText(tr("Load example"));
+    m_copyBtn->setText(tr("Copy"));
+    m_clearBtn->setText(tr("Clear"));
 
-    m_tabWidget->setTabText(0, tr("检测到的闭合问题"));
-    m_tabWidget->setTabText(1, tr("成对符号统计清单"));
+    m_tabWidget->setTabText(0, tr("Issues"));
+    m_tabWidget->setTabText(1, tr("Pair counts"));
 
-    m_issuesTable->setHorizontalHeaderLabels({tr("#"), tr("位置"), tr("类型"), tr("符号"), tr("说明与建议")});
-    m_statsTable->setHorizontalHeaderLabels({tr("符号类别"), tr("开启符"), tr("闭合符"), tr("开启/闭合次数"), tr("平衡状态")});
+    m_issuesTable->setHorizontalHeaderLabels({tr("#"), tr("Location"), tr("Type"), tr("Character"), tr("Suggestion")});
+    m_statsTable->setHorizontalHeaderLabels({tr("Pair"), tr("Open / close"), tr("Status")});
 
     onAnalyze();
 }

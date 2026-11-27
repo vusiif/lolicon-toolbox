@@ -3,8 +3,8 @@
 #include "UiTheme.h"
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
-#include <ElaLineEdit.h>
 #include <ElaScrollArea.h>
+#include <ElaFlowLayout.h>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QGridLayout>
@@ -12,6 +12,8 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QEvent>
+#include <QFrame>
+#include <QResizeEvent>
 #include <QTimer>
 
 namespace case_converter {
@@ -24,8 +26,7 @@ CasePage::CasePage(QWidget* parent) : ToolPage(parent)
     outer->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    ui::styleToolScrollArea(scroll);
 
     auto* content = new QWidget(scroll);
     scroll->setWidget(content);
@@ -34,8 +35,8 @@ CasePage::CasePage(QWidget* parent) : ToolPage(parent)
     outer->addWidget(scroll);
 
     auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(32, 28, 32, 28);
-    layout->setSpacing(14);
+    layout->setContentsMargins(20, 20, 20, 20);
+    layout->setSpacing(12);
 
     m_title = ui::label({}, 18, ui::Tone::Primary, this);
     m_description = ui::label({}, 10, ui::Tone::Secondary, this);
@@ -45,120 +46,103 @@ CasePage::CasePage(QWidget* parent) : ToolPage(parent)
 
     layout->addWidget(m_title);
     layout->addWidget(m_description);
-    layout->addSpacing(6);
+    auto* inputCard = new QFrame(content);
+    ui::styleCard(inputCard);
+    auto* inputLayout = new QVBoxLayout(inputCard);
+    inputLayout->setContentsMargins(14, 12, 14, 12);
+    inputLayout->setSpacing(8);
+    layout->addWidget(inputCard);
 
-    layout->addWidget(m_inputLabel);
-    m_input = new ElaPlainTextEdit(this);
+    m_input = new ElaPlainTextEdit(inputCard);
     m_input->setObjectName("caseInputText");
-    m_input->setMinimumHeight(110);
+    m_input->setMinimumHeight(88);
+    m_input->setMaximumHeight(148);
     m_input->setFont(QFont("Consolas", 10));
-    layout->addWidget(m_input);
-
-    // Primary action button helper
-    auto makeButton = [this](const char* name, bool primary) {
-        auto* btn = new ElaPushButton(this);
+    auto makeButton = [inputCard](const char* name) {
+        auto* btn = new ElaPushButton(inputCard);
         btn->setObjectName(name);
-        btn->setMinimumWidth(90);
         btn->setCursor(Qt::PointingHandCursor);
-        if (primary) {
-            ui::primaryButton(btn);
-        }
         return btn;
     };
 
-    m_btnUpper = makeButton("btnUpper", true);
-    m_btnLower = makeButton("btnLower", true);
-    m_btnToggle = makeButton("btnToggle", true);
+    m_btnUpper = makeButton("btnUpper");
+    m_btnLower = makeButton("btnLower");
+    m_btnToggle = makeButton("btnToggle");
+    m_btnTitle = makeButton("btnTitle");
+    m_btnSentence = makeButton("btnSentence");
+    m_btnPaste = makeButton("btnPaste");
+    m_btnClear = makeButton("btnClear");
 
-    m_btnTitle = makeButton("btnTitle", false);
-    m_btnSentence = makeButton("btnSentence", false);
-    m_btnPaste = makeButton("btnPaste", false);
-    m_btnClear = makeButton("btnClear", false);
+    auto* inputHeader = new QHBoxLayout;
+    inputHeader->addWidget(m_inputLabel, 1);
+    inputHeader->addWidget(m_btnPaste);
+    inputHeader->addWidget(m_btnClear);
+    inputLayout->addLayout(inputHeader);
+    inputLayout->addWidget(m_input);
 
-    auto* actionLayout = new QHBoxLayout;
-    actionLayout->setSpacing(8);
-    actionLayout->addWidget(m_btnUpper);
-    actionLayout->addWidget(m_btnLower);
-    actionLayout->addWidget(m_btnToggle);
-    actionLayout->addWidget(m_btnTitle);
-    actionLayout->addWidget(m_btnSentence);
-    actionLayout->addStretch();
-    actionLayout->addWidget(m_btnPaste);
-    actionLayout->addWidget(m_btnClear);
-    layout->addLayout(actionLayout);
+    auto* actionLayout = new ElaFlowLayout(0, 8, 6);
+    actionLayout->setIsAnimation(false);
+    for (auto* button : {m_btnUpper, m_btnLower, m_btnToggle, m_btnTitle, m_btnSentence})
+        actionLayout->addWidget(button);
+    inputLayout->addLayout(actionLayout);
 
     layout->addWidget(m_statsLabel);
-    layout->addSpacing(8);
-
     layout->addWidget(m_previewSectionTitle);
 
     // Format cards grid layout
-    auto* gridLayout = new QGridLayout;
-    gridLayout->setSpacing(12);
+    m_previewGrid = new QGridLayout;
+    m_previewGrid->setObjectName("casePreviewGrid");
+    m_previewGrid->setSpacing(10);
 
-    auto addCard = [this, gridLayout](int row, int col, CaseMode mode, const QString& titleKey) {
-        FormatCard card;
-        card.mode = mode;
-        card.titleKey = titleKey;
-
-        auto* cardContainer = new QWidget(this);
+    auto addCard = [this, content](CaseMode mode, const char* titleKey) {
+        FormatCard card{.mode = mode, .titleKey = titleKey};
+        auto* cardContainer = new QFrame(content);
+        card.container = cardContainer;
+        ui::styleCard(cardContainer);
         auto* cardLayout = new QVBoxLayout(cardContainer);
-        cardLayout->setContentsMargins(0, 0, 0, 0);
-        cardLayout->setSpacing(4);
+        cardLayout->setContentsMargins(12, 8, 12, 10);
+        cardLayout->setSpacing(6);
 
-        card.label = ui::label(titleKey, 9, ui::Tone::Secondary, cardContainer);
-        cardLayout->addWidget(card.label);
-
-        auto* rowLayout = new QHBoxLayout;
-        rowLayout->setContentsMargins(0, 0, 0, 0);
-        rowLayout->setSpacing(6);
-
-        card.edit = new ElaLineEdit(cardContainer);
+        card.label = ui::label({}, 10, ui::Tone::Primary, cardContainer);
+        card.edit = new ElaPlainTextEdit(cardContainer);
+        card.edit->setObjectName(QStringLiteral("casePreview%1").arg(m_cards.size()));
         card.edit->setReadOnly(true);
         card.edit->setFont(QFont("Consolas", 10));
-        rowLayout->addWidget(card.edit, 1);
+        card.edit->setMinimumHeight(62);
+        card.edit->setMaximumHeight(86);
+        card.edit->setTabChangesFocus(true);
 
         card.copyBtn = new ElaPushButton(cardContainer);
-        card.copyBtn->setText(tr("复制"));
-        card.copyBtn->setFixedWidth(64);
         card.copyBtn->setCursor(Qt::PointingHandCursor);
 
-        connect(card.copyBtn, &ElaPushButton::clicked, this, [card]() {
-            if (card.edit && !card.edit->text().isEmpty()) {
-                QGuiApplication::clipboard()->setText(card.edit->text());
-                card.copyBtn->setText(tr("已复制!"));
-                QTimer::singleShot(1200, card.copyBtn, [btn = card.copyBtn]() {
-                    if (btn) btn->setText(tr("复制"));
-                });
-            }
+        connect(card.copyBtn, &ElaPushButton::clicked, this, [edit = card.edit, button = card.copyBtn] {
+            QGuiApplication::clipboard()->setText(edit->toPlainText());
+            button->setText(tr("Copied"));
+            QTimer::singleShot(1200, button, [button] { button->setText(tr("Copy")); });
         });
-        rowLayout->addWidget(card.copyBtn);
-        cardLayout->addLayout(rowLayout);
+        auto* header = new QHBoxLayout;
+        header->addWidget(card.label, 1);
+        header->addWidget(card.copyBtn);
+        cardLayout->addLayout(header);
+        cardLayout->addWidget(card.edit);
 
-        gridLayout->addWidget(cardContainer, row, col);
         m_cards.append(card);
     };
 
-    // Row 0: 3 primary modes
-    addCard(0, 0, CaseMode::Uppercase, "全部大写 (UPPERCASE)");
-    addCard(0, 1, CaseMode::Lowercase, "全部小写 (lowercase)");
-    addCard(0, 2, CaseMode::ToggleCase, "对应反转 (tOGGLE cASE)");
+    addCard(CaseMode::Uppercase, QT_TRANSLATE_NOOP("case_converter::CasePage", "Uppercase"));
+    addCard(CaseMode::Lowercase, QT_TRANSLATE_NOOP("case_converter::CasePage", "Lowercase"));
+    addCard(CaseMode::ToggleCase, QT_TRANSLATE_NOOP("case_converter::CasePage", "Toggle case"));
+    addCard(CaseMode::TitleCase, QT_TRANSLATE_NOOP("case_converter::CasePage", "Title case"));
+    addCard(CaseMode::SentenceCase, QT_TRANSLATE_NOOP("case_converter::CasePage", "Sentence case"));
+    addCard(CaseMode::ConstantCase, QT_TRANSLATE_NOOP("case_converter::CasePage", "CONSTANT_CASE"));
+    addCard(CaseMode::CamelCase, QT_TRANSLATE_NOOP("case_converter::CasePage", "camelCase"));
+    addCard(CaseMode::PascalCase, QT_TRANSLATE_NOOP("case_converter::CasePage", "PascalCase"));
+    addCard(CaseMode::SnakeCase, QT_TRANSLATE_NOOP("case_converter::CasePage", "snake_case"));
+    addCard(CaseMode::KebabCase, QT_TRANSLATE_NOOP("case_converter::CasePage", "kebab-case"));
+    addCard(CaseMode::DotCase, QT_TRANSLATE_NOOP("case_converter::CasePage", "dot.case"));
 
-    // Row 1: Title and Sentence case
-    addCard(1, 0, CaseMode::TitleCase, "词首大写 (Title Case)");
-    addCard(1, 1, CaseMode::SentenceCase, "句首大写 (Sentence Case)");
-    addCard(1, 2, CaseMode::ConstantCase, "常量大写 (CONSTANT_CASE)");
-
-    // Row 2: Code Identifiers
-    addCard(2, 0, CaseMode::CamelCase, "小驼峰 (camelCase)");
-    addCard(2, 1, CaseMode::PascalCase, "大驼峰 (PascalCase)");
-    addCard(2, 2, CaseMode::SnakeCase, "下划线 (snake_case)");
-
-    // Row 3: Additional Naming
-    addCard(3, 0, CaseMode::KebabCase, "中划线 (kebab-case)");
-    addCard(3, 1, CaseMode::DotCase, "点号命名 (dot.case)");
-
-    layout->addLayout(gridLayout);
+    layout->addLayout(m_previewGrid);
+    updatePreviewColumns(width());
     layout->addStretch();
 
     // Signal connections
@@ -174,7 +158,27 @@ CasePage::CasePage(QWidget* parent) : ToolPage(parent)
     connect(m_btnClear, &ElaPushButton::clicked, this, &CasePage::onClear);
 
     retranslateUi();
-    updateStats();
+    updatePreviews();
+}
+
+void CasePage::resizeEvent(QResizeEvent* event)
+{
+    ToolPage::resizeEvent(event);
+    updatePreviewColumns(event->size().width());
+}
+
+void CasePage::updatePreviewColumns(int width)
+{
+    const int columns = width >= 900 ? 3 : width >= 580 ? 2 : 1;
+    if (!m_previewGrid || m_previewColumns == columns) return;
+    for (int column = 0; column < m_previewColumns; ++column) m_previewGrid->setColumnStretch(column, 0);
+    m_previewColumns = columns;
+    for (int index = 0; index < m_cards.size(); ++index) {
+        auto* card = m_cards[index].container;
+        m_previewGrid->removeWidget(card);
+        m_previewGrid->addWidget(card, index / columns, index % columns);
+    }
+    for (int column = 0; column < columns; ++column) m_previewGrid->setColumnStretch(column, 1);
 }
 
 void CasePage::changeEvent(QEvent* event)
@@ -187,23 +191,25 @@ void CasePage::changeEvent(QEvent* event)
 
 void CasePage::retranslateUi()
 {
-    m_title->setText(tr("大小写转换与代码命名转换"));
-    m_description->setText(tr("提供全部大写、全部小写、对应反转三种核心切换，并支持词首大写、句首大写及多种代码命名风格（驼峰/下划线/中划线等）实时转换与一键复制。"));
-    m_inputLabel->setText(tr("输入文本："));
-    m_previewSectionTitle->setText(tr("格式实时预览与一键复制"));
+    m_title->setText(tr("Case Converter"));
+    m_description->setText(tr("Change letter case or copy a code naming style."));
+    m_inputLabel->setText(tr("Input"));
+    m_previewSectionTitle->setText(tr("Previews"));
 
-    m_btnUpper->setText(tr("全部大写"));
-    m_btnLower->setText(tr("全部小写"));
-    m_btnToggle->setText(tr("对应反转"));
-    m_btnTitle->setText(tr("词首大写"));
-    m_btnSentence->setText(tr("句首大写"));
-    m_btnPaste->setText(tr("粘贴"));
-    m_btnClear->setText(tr("清空"));
+    m_btnUpper->setText(tr("Uppercase"));
+    m_btnLower->setText(tr("Lowercase"));
+    m_btnToggle->setText(tr("Toggle case"));
+    m_btnTitle->setText(tr("Title case"));
+    m_btnSentence->setText(tr("Sentence case"));
+    m_btnPaste->setText(tr("Paste"));
+    m_btnClear->setText(tr("Clear"));
 
     for (auto& card : m_cards) {
-        if (card.label) {
-            card.label->setText(tr(card.titleKey.toUtf8().constData()));
-        }
+        const QString name = tr(card.titleKey);
+        card.label->setText(name);
+        card.edit->setAccessibleName(name);
+        card.copyBtn->setText(tr("Copy"));
+        card.copyBtn->setAccessibleName(tr("Copy %1").arg(name));
     }
     updateStats();
 }
@@ -238,15 +244,11 @@ void CasePage::onClear()
 
 void CasePage::updatePreviews()
 {
-    QString text = m_input->toPlainText();
+    const QString text = m_input->toPlainText();
     for (auto& card : m_cards) {
-        if (card.edit) {
-            if (text.isEmpty()) {
-                card.edit->clear();
-            } else {
-                card.edit->setText(CaseConverter::convert(text, card.mode));
-            }
-        }
+        const auto result = text.isEmpty() ? QString() : CaseConverter::convert(text, card.mode);
+        card.edit->setPlainText(result);
+        card.copyBtn->setEnabled(!result.isEmpty());
     }
 }
 
@@ -255,7 +257,7 @@ void CasePage::updateStats()
     QString text = m_input ? m_input->toPlainText() : QString();
     CaseStats stats = CaseConverter::analyze(text);
 
-    m_statsLabel->setText(tr("字符数: %1 | 无空格: %2 | 单词数: %3 | 大写字母: %4 | 小写字母: %5 | 数字: %6 | 行数: %7")
+    m_statsLabel->setText(tr("Characters %1 · Without spaces %2 · Words %3 · Upper %4 · Lower %5 · Digits %6 · Lines %7")
         .arg(stats.charCount)
         .arg(stats.charWithoutSpaces)
         .arg(stats.wordCount)

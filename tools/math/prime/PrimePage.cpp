@@ -3,19 +3,20 @@
 #include "UiTheme.h"
 
 #include <ElaPushButton.h>
+#include <ElaFlowLayout.h>
 #include <ElaLineEdit.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaScrollArea.h>
-#include <ElaTheme.h>
 
 #include <QApplication>
 #include <QClipboard>
 #include <QEvent>
 #include <QFrame>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QResizeEvent>
+#include <QTextOption>
 #include <QVBoxLayout>
 
 namespace prime {
@@ -27,8 +28,8 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setObjectName("primeScroll");
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -41,8 +42,9 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     contentLayout->setSpacing(16);
 
     // Title & Hint
-    m_title = ui::label(tr("Prime Factorization & Primality Tester"), 18, ui::Tone::Primary, content);
-    m_hint = ui::label(tr("64-bit deterministic Miller-Rabin primality test, Pollard's rho prime factorization, divisor enumeration, and adjacent prime lookup."),
+    m_title = ui::label(tr("Prime Numbers"), 18, ui::Tone::Primary, content);
+    m_title->setWordWrap(true);
+    m_hint = ui::label(tr("Test primality, factor an integer, and find nearby primes."),
                        10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     contentLayout->addWidget(m_title);
@@ -55,31 +57,33 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     inputCardLayout->setContentsMargins(16, 14, 16, 14);
     inputCardLayout->setSpacing(10);
 
-    auto* inputHeader = ui::label(tr("Enter positive integer (up to 2^64 - 1):"), 10, ui::Tone::Primary, inputCard);
-    inputCardLayout->addWidget(inputHeader);
+    m_inputHeader = ui::label(tr("Enter positive integer (up to 2^64 - 1):"), 10, ui::Tone::Primary, inputCard);
+    m_inputHeader->setWordWrap(true);
+    inputCardLayout->addWidget(m_inputHeader);
 
     auto* inputRow = new QHBoxLayout;
+    m_inputLayout = inputRow;
     inputRow->setSpacing(10);
 
     m_inputEdit = new ElaLineEdit(inputCard);
+    m_inputEdit->setObjectName("primeInput");
+    m_inputHeader->setBuddy(m_inputEdit);
     m_inputEdit->setPlaceholderText(tr("e.g. 75600, 2147483647, 1000000007, or 1234567890123456789"));
     m_inputEdit->setText("75600");
 
     m_analyzeBtn = new ElaPushButton(tr("🔍 Factorize & Test"), inputCard);
+    m_analyzeBtn->setObjectName("primeAnalyze");
     ui::primaryButton(m_analyzeBtn);
     m_analyzeBtn->setMinimumHeight(36);
-    m_analyzeBtn->setMinimumWidth(150);
 
     inputRow->addWidget(m_inputEdit, 1);
-    inputRow->addWidget(m_analyzeBtn);
+    inputRow->addWidget(m_analyzeBtn, 0, Qt::AlignLeft);
     inputCardLayout->addLayout(inputRow);
 
-    // Presets and navigation row
-    auto* presetRow = new QHBoxLayout;
-    presetRow->setSpacing(8);
-
-    auto* quickLabel = ui::label(tr("Presets:"), 9, ui::Tone::Secondary, inputCard);
-    presetRow->addWidget(quickLabel);
+    m_presetsLabel = ui::label(tr("Presets:"), 9, ui::Tone::Secondary, inputCard);
+    inputCardLayout->addWidget(m_presetsLabel);
+    auto* presetRow = new ElaFlowLayout(0, 8, 6);
+    presetRow->setIsAnimation(false);
 
     m_preset1Btn = new ElaPushButton("75600", inputCard);
     m_preset2Btn = new ElaPushButton("2147483647 (2^31 - 1)", inputCard);
@@ -89,40 +93,37 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     for (auto* btn : {m_preset1Btn, m_preset2Btn, m_preset3Btn, m_preset4Btn}) {
         presetRow->addWidget(btn);
     }
-    presetRow->addStretch();
-
-    m_prevPrimeBtn = new ElaPushButton(tr("← Prev Prime"), inputCard);
-    m_nextPrimeBtn = new ElaPushButton(tr("Next Prime →"), inputCard);
-    presetRow->addWidget(m_prevPrimeBtn);
-    presetRow->addWidget(m_nextPrimeBtn);
-
     inputCardLayout->addLayout(presetRow);
     contentLayout->addWidget(inputCard);
 
     // Primality Status Card
     auto* statusCard = new QFrame(content);
     ui::styleCard(statusCard);
-    auto* statusCardLayout = new QHBoxLayout(statusCard);
+    auto* statusCardLayout = new QVBoxLayout(statusCard);
     statusCardLayout->setContentsMargins(16, 14, 16, 14);
-    statusCardLayout->setSpacing(16);
+    statusCardLayout->setSpacing(8);
 
-    m_statusBadge = new QLabel("-", statusCard);
-    m_statusBadge->setMinimumWidth(180);
-    m_statusBadge->setAlignment(Qt::AlignCenter);
-    QFont badgeFont = m_statusBadge->font();
-    badgeFont.setPointSize(12);
-    badgeFont.setBold(true);
-    m_statusBadge->setFont(badgeFont);
-    m_statusBadge->setStyleSheet("padding: 8px 16px; border-radius: 8px; background: #262632; color: #FFFFFF;");
-    statusCardLayout->addWidget(m_statusBadge);
-
-    m_formattedNumberLabel = new QLabel("-", statusCard);
+    m_formattedNumberLabel = ui::label("-", 13, ui::Tone::Primary, statusCard);
     QFont numFont("Consolas");
-    numFont.setPointSize(15);
+    numFont.setPointSize(13);
     numFont.setBold(true);
     m_formattedNumberLabel->setFont(numFont);
+    m_formattedNumberLabel->setWordWrap(true);
     m_formattedNumberLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    statusCardLayout->addWidget(m_formattedNumberLabel, 1);
+    statusCardLayout->addWidget(m_formattedNumberLabel);
+
+    m_statusBadge = ui::label("-", 11, ui::Tone::Secondary, statusCard);
+    m_statusBadge->setStyleSheet("font-weight: bold;");
+    m_statusBadge->setWordWrap(true);
+    statusCardLayout->addWidget(m_statusBadge);
+
+    auto* nearbyPrimes = new ElaFlowLayout(0, 8, 6);
+    nearbyPrimes->setIsAnimation(false);
+    m_prevPrimeBtn = new ElaPushButton(tr("← Prev Prime"), statusCard);
+    m_nextPrimeBtn = new ElaPushButton(tr("Next Prime →"), statusCard);
+    nearbyPrimes->addWidget(m_prevPrimeBtn);
+    nearbyPrimes->addWidget(m_nextPrimeBtn);
+    statusCardLayout->addLayout(nearbyPrimes);
 
     contentLayout->addWidget(statusCard);
 
@@ -134,22 +135,22 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     factorCardLayout->setSpacing(10);
 
     auto* factorHeaderRow = new QHBoxLayout;
-    auto* factorTitle = ui::label(tr("Prime Factorization Expression (标准分解式):"), 11, ui::Tone::Primary, factorCard);
+    m_factorTitle = ui::label(tr("Prime Factorization Expression (标准分解式):"), 11, ui::Tone::Primary, factorCard);
+    m_factorTitle->setWordWrap(true);
     m_copyFactorsBtn = new ElaPushButton(tr("Copy Expression"), factorCard);
 
-    factorHeaderRow->addWidget(factorTitle);
-    factorHeaderRow->addStretch();
+    factorHeaderRow->addWidget(m_factorTitle, 1);
     factorHeaderRow->addWidget(m_copyFactorsBtn);
     factorCardLayout->addLayout(factorHeaderRow);
 
-    m_factorsLabel = new QLabel("-", factorCard);
-    QFont exprFont("Consolas");
-    exprFont.setPointSize(16);
-    exprFont.setBold(true);
-    m_factorsLabel->setFont(exprFont);
-    m_factorsLabel->setStyleSheet("color: #409EFF; padding: 6px 0;");
-    m_factorsLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    factorCardLayout->addWidget(m_factorsLabel);
+    m_factorsView = new ElaPlainTextEdit(factorCard);
+    m_factorsView->setObjectName("primeFactors");
+    m_factorsView->setReadOnly(true);
+    m_factorsView->setFont(QFont("Consolas", 11));
+    m_factorsView->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    m_factorsView->setMinimumHeight(58);
+    m_factorsView->setMaximumHeight(104);
+    factorCardLayout->addWidget(m_factorsView);
 
     contentLayout->addWidget(factorCard);
 
@@ -161,25 +162,29 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     divisorCardLayout->setSpacing(10);
 
     auto* divHeaderRow = new QHBoxLayout;
-    auto* divTitle = ui::label(tr("Divisor Properties & Enumeration (因数列表):"), 11, ui::Tone::Primary, divisorCard);
+    m_divisorTitle = ui::label(tr("Divisor Properties & Enumeration (因数列表):"), 11, ui::Tone::Primary, divisorCard);
+    m_divisorTitle->setWordWrap(true);
     m_copyDivisorsBtn = new ElaPushButton(tr("Copy All Divisors"), divisorCard);
 
-    divHeaderRow->addWidget(divTitle);
-    divHeaderRow->addStretch();
+    divHeaderRow->addWidget(m_divisorTitle, 1);
     divHeaderRow->addWidget(m_copyDivisorsBtn);
     divisorCardLayout->addLayout(divHeaderRow);
 
     m_statsLabel = ui::label(tr("Number of Divisors: - | Sum of Divisors: -"), 10, ui::Tone::Secondary, divisorCard);
+    m_statsLabel->setWordWrap(true);
     divisorCardLayout->addWidget(m_statsLabel);
 
     m_divisorsView = new ElaPlainTextEdit(divisorCard);
+    m_divisorsView->setObjectName("primeDivisors");
     m_divisorsView->setReadOnly(true);
     m_divisorsView->setFont(QFont("Consolas", 10));
+    m_divisorsView->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     m_divisorsView->setMinimumHeight(110);
     m_divisorsView->setMaximumHeight(160);
     divisorCardLayout->addWidget(m_divisorsView);
 
     m_timeLabel = ui::label(tr("Ready."), 9, ui::Tone::Secondary, divisorCard);
+    m_timeLabel->setWordWrap(true);
     divisorCardLayout->addWidget(m_timeLabel);
 
     contentLayout->addWidget(divisorCard);
@@ -203,6 +208,11 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     runAnalysis(75600);
 }
 
+void PrimePage::resizeEvent(QResizeEvent* event) {
+    ToolPage::resizeEvent(event);
+    m_inputLayout->setDirection(event->size().width() < 480 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+}
+
 void PrimePage::onAnalyzeClicked() {
     QString clean = m_inputEdit->text().trimmed();
     clean.remove(',');
@@ -213,8 +223,8 @@ void PrimePage::onAnalyzeClicked() {
     uint64_t val = clean.toULongLong(&ok);
     if (!ok) {
         m_statusBadge->setText(tr("INVALID NUMBER"));
-        m_statusBadge->setStyleSheet("padding: 8px 16px; border-radius: 8px; background: #402020; border: 1px solid #F56C6C; color: #F56C6C;");
-        m_factorsLabel->setText(tr("Please enter a valid 64-bit unsigned integer (0 ~ 18,446,744,073,709,551,615)."));
+        ui::setTone(m_statusBadge, ui::Tone::Danger);
+        m_factorsView->setPlainText(tr("Please enter a valid 64-bit unsigned integer (0 ~ 18,446,744,073,709,551,615)."));
         return;
     }
 
@@ -250,20 +260,20 @@ void PrimePage::runAnalysis(uint64_t n) {
     // Primality badge styling
     if (m_lastResult.isSpecial) {
         m_statusBadge->setText(tr("SPECIAL"));
-        m_statusBadge->setStyleSheet("padding: 8px 16px; border-radius: 8px; background: #352c1a; border: 1px solid #E6A23C; color: #E6A23C;");
+        ui::setTone(m_statusBadge, ui::Tone::Secondary);
     } else if (m_lastResult.isPrime) {
         m_statusBadge->setText(tr("PRIME (素数 / 质数)"));
-        m_statusBadge->setStyleSheet("padding: 8px 16px; border-radius: 8px; background: #1b3b24; border: 1px solid #67C23A; color: #67C23A;");
+        ui::setTone(m_statusBadge, ui::Tone::Success);
     } else {
         m_statusBadge->setText(tr("COMPOSITE (合数)"));
-        m_statusBadge->setStyleSheet("padding: 8px 16px; border-radius: 8px; background: #1a2d42; border: 1px solid #409EFF; color: #409EFF;");
+        ui::setTone(m_statusBadge, ui::Tone::Primary);
     }
 
     // Factors formula
     if (m_lastResult.primeFactors.empty()) {
-        m_factorsLabel->setText(m_lastResult.factorizationExpression);
+        m_factorsView->setPlainText(m_lastResult.factorizationExpression);
     } else {
-        m_factorsLabel->setText(QString("%1 = %2").arg(n).arg(m_lastResult.factorizationExpression));
+        m_factorsView->setPlainText(QString("%1 = %2").arg(n).arg(m_lastResult.factorizationExpression));
     }
 
     // Divisors stats
@@ -295,8 +305,9 @@ void PrimePage::runAnalysis(uint64_t n) {
 }
 
 void PrimePage::onCopyFactorsClicked() {
-    if (!m_factorsLabel->text().isEmpty()) {
-        QApplication::clipboard()->setText(m_factorsLabel->text());
+    const auto expression = m_factorsView->toPlainText();
+    if (!expression.isEmpty()) {
+        QApplication::clipboard()->setText(expression);
         m_timeLabel->setText(tr("Factorization expression copied to clipboard!"));
     }
 }
@@ -316,11 +327,16 @@ void PrimePage::changeEvent(QEvent* event) {
 }
 
 void PrimePage::retranslate() {
-    m_title->setText(tr("Prime Factorization & Primality Tester"));
-    m_hint->setText(tr("64-bit deterministic Miller-Rabin primality test, Pollard's rho prime factorization, divisor enumeration, and adjacent prime lookup."));
+    m_title->setText(tr("Prime Numbers"));
+    m_hint->setText(tr("Test primality, factor an integer, and find nearby primes."));
+    m_inputHeader->setText(tr("Enter positive integer (up to 2^64 - 1):"));
+    m_inputEdit->setPlaceholderText(tr("e.g. 75600, 2147483647, 1000000007, or 1234567890123456789"));
+    m_presetsLabel->setText(tr("Presets:"));
     m_analyzeBtn->setText(tr("🔍 Factorize & Test"));
     m_prevPrimeBtn->setText(tr("← Prev Prime"));
     m_nextPrimeBtn->setText(tr("Next Prime →"));
+    m_factorTitle->setText(tr("Prime Factorization Expression (标准分解式):"));
+    m_divisorTitle->setText(tr("Divisor Properties & Enumeration (因数列表):"));
     m_copyFactorsBtn->setText(tr("Copy Expression"));
     m_copyDivisorsBtn->setText(tr("Copy All Divisors"));
 }

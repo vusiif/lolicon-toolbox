@@ -3111,23 +3111,23 @@ Uses the voice API address, key and model saved in Settings.</source>
         <name>carrier::ImageCarrierPage</name>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="88" />
-            <source>Select or drop a cover image (PNG, JPEG, WebP, GIF)...</source>
-            <translation>選取或拖拽封面圖片 (PNG, JPEG, WebP, GIF)...</translation>
+            <source>Choose or drop an image</source>
+            <translation>選擇或拖入圖片</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="103" />
-            <source>Select an archive or data file to hide (.zip, .7z, .rar, etc.)...</source>
-            <translation>選取要隱藏的壓縮檔或資料檔案 (.zip, .7z, .rar 等)...</translation>
+            <source>Choose or drop a file</source>
+            <translation>選擇或拖入檔案</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="120" />
-            <source>1. Choose Cover Image:</source>
-            <translation>1. 選取封面圖片：</translation>
+            <source>Cover image</source>
+            <translation>載體圖片</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="123" />
-            <source>2. Choose File to Hide:</source>
-            <translation>2. 選取要隱藏的檔案：</translation>
+            <source>Attachment</source>
+            <translation>附件</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="131" />
@@ -3137,8 +3137,8 @@ Uses the voice API address, key and model saved in Settings.</source>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="143" />
-            <source>Select or drop a carrier image to inspect...</source>
-            <translation>選取或拖拽待檢測的圖種圖片...</translation>
+            <source>Choose or drop a carrier</source>
+            <translation>選擇或拖入圖種</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="175" />
@@ -3153,13 +3153,13 @@ Uses the voice API address, key and model saved in Settings.</source>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="205" />
-            <source>Image Carrier &amp; Steganography</source>
-            <translation>圖種制作与解離</translation>
+            <source>Image Carrier</source>
+            <translation>圖種工具</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="206" />
-            <source>Pack archives or hidden data into images, or detect and unpack hidden files from carrier images.</source>
-            <translation>将壓縮檔或私密資料打包偽裝进圖片，或快速檢測并解離圖種中的隱藏附件。</translation>
+            <source>Attach a file to an image or extract an existing attachment.</source>
+            <translation>在圖片中附加檔案，或擷取既有附件。</translation>
         </message>
         <message>
             <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="211" />
@@ -3302,88 +3302,101 @@ Uses the voice API address, key and model saved in Settings.</source>
     <context>
         <name>case_converter::CasePage</name>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="123" />
-            <location filename="../tools/text/case/CasePage.cpp" line="132" />
-            <source>复制</source>
-            <translation>複製</translation>
+            <source>Case Converter</source>
+            <translation>大小寫轉換</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="130" />
-            <source>已复制!</source>
-            <translation>已複製!</translation>
+            <source>Change letter case or copy a code naming style.</source>
+            <translation>轉換字母大小寫，或複製程式碼命名格式。</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="191" />
-            <source>大小写转换与代码命名转换</source>
-            <translation>大小寫轉換與代碼命名轉換</translation>
+            <source>Input</source>
+            <translation>輸入</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="192" />
-            <source>提供全部大写、全部小写、对应反转三种核心切换，并支持词首大写、句首大写及多种代码命名风格（驼峰/下划线/中划线等）实时转换与一键复制。</source>
-            <translation>提供全部大寫、全部小寫、對應反轉三種核心切換，並支援詞首大寫、句首大寫及多種代碼命名風格（駝峰/底線/連字符等）即時轉換與一鍵複製。</translation>
+            <source>Previews</source>
+            <translation>格式預覽</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="193" />
-            <source>输入文本：</source>
-            <translation>輸入文字：</translation>
+            <source>Uppercase</source>
+            <translation>大寫</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="194" />
-            <source>格式实时预览与一键复制</source>
-            <translation>格式即時預覽與一鍵複製</translation>
+            <source>Lowercase</source>
+            <translation>小寫</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="196" />
-            <source>全部大写</source>
-            <translation>全部大寫</translation>
+            <source>Toggle case</source>
+            <translation>反轉大小寫</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="197" />
-            <source>全部小写</source>
-            <translation>全部小寫</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="198" />
-            <source>对应反转</source>
-            <translation>對應反轉</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="199" />
-            <source>词首大写</source>
+            <source>Title case</source>
             <translation>詞首大寫</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="200" />
-            <source>句首大写</source>
+            <source>Sentence case</source>
             <translation>句首大寫</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="201" />
-            <source>粘贴</source>
+            <source>Paste</source>
             <translation>貼上</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="202" />
-            <source>清空</source>
-            <translation>清空</translation>
+            <source>Clear</source>
+            <translation>清除</translation>
         </message>
         <message>
-            <location filename="../tools/text/case/CasePage.cpp" line="259" />
-            <source>字符数: %1 | 无空格: %2 | 单词数: %3 | 大写字母: %4 | 小写字母: %5 | 数字: %6 | 行数: %7</source>
-            <translation>字元數: %1 | 無空格: %2 | 單詞數: %3 | 大寫字母: %4 | 小寫字母: %5 | 數字: %6 | 行數: %7</translation>
+            <source>Copy</source>
+            <translation>複製</translation>
+        </message>
+        <message>
+            <source>Copied</source>
+            <translation>已複製</translation>
+        </message>
+        <message>
+            <source>Copy %1</source>
+            <translation>複製 %1</translation>
+        </message>
+        <message>
+            <source>CONSTANT_CASE</source>
+            <translation>CONSTANT_CASE</translation>
+        </message>
+        <message>
+            <source>camelCase</source>
+            <translation>camelCase</translation>
+        </message>
+        <message>
+            <source>PascalCase</source>
+            <translation>PascalCase</translation>
+        </message>
+        <message>
+            <source>snake_case</source>
+            <translation>snake_case</translation>
+        </message>
+        <message>
+            <source>kebab-case</source>
+            <translation>kebab-case</translation>
+        </message>
+        <message>
+            <source>dot.case</source>
+            <translation>dot.case</translation>
+        </message>
+        <message>
+            <source>Characters %1 · Without spaces %2 · Words %3 · Upper %4 · Lower %5 · Digits %6 · Lines %7</source>
+            <translation>字元 %1 · 非空格 %2 · 單詞 %3 · 大寫 %4 · 小寫 %5 · 數字 %6 · 行數 %7</translation>
         </message>
     </context>
     <context>
         <name>circuit::CircuitPage</name>
         <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="54" />
-            <source>Parallel &amp; Impedance Circuit Calculator</source>
-            <translation>並聯与阻抗电路計算器</translation>
+            <source>Circuit Calculator</source>
+            <translation>電路計算器</translation>
         </message>
         <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="55" />
-            <source>Parallel resistor networks, AC capacitive &amp; inductive reactance, and LC resonant frequency solver with engineering units.</source>
-            <translation>電阻並聯分流网络、交流容抗与感抗分析、LC 諧振迴路參數精确求解（支持工程单位换算）。</translation>
+            <source>Calculate parallel resistance, AC reactance, or LC resonance.</source>
+            <translation>計算並聯電阻、交流電抗或 LC 諧振。</translation>
         </message>
         <message>
             <location filename="../tools/physics/circuit/CircuitPage.cpp" line="66" />
@@ -3654,16 +3667,16 @@ Uses the voice API address, key and model saved in Settings.</source>
             <translation>輸入無效</translation>
         </message>
         <message>
-            <source>Parallel Resistors &amp; Current</source>
-            <translation>電阻並聯與分流</translation>
+            <source>Parallel</source>
+            <translation>並聯</translation>
         </message>
         <message>
-            <source>AC Reactance &amp; Impedance</source>
-            <translation>交流容抗與感抗</translation>
+            <source>AC Reactance</source>
+            <translation>交流電抗</translation>
         </message>
         <message>
-            <source>LC Resonance Solver</source>
-            <translation>LC 諧振求解器</translation>
+            <source>LC Resonance</source>
+            <translation>LC 諧振</translation>
         </message>
         <message>
             <source>Capacitance (C)</source>
@@ -3919,182 +3932,144 @@ Click on the background to sample color / set magic wand seed</source>
     <context>
         <name>delimiter_tool::DelimiterPage</name>
         <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="118" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="345" />
+            <source>Enter or paste text to check.</source>
+            <translation>輸入或貼上要檢查的文字。</translation>
+        </message>
+        <message>
+            <source>All delimiters are balanced.</source>
+            <translation>所有成對符號均已閉合。</translation>
+        </message>
+        <message>
+            <source>Issues found: %1. Select an issue to jump to it.</source>
+            <translation>發現 %1 處問題。選取問題可跳轉到對應位置。</translation>
+        </message>
+        <message>
+            <source>Line %1, column %2</source>
+            <translation>第 %1 行，第 %2 欄</translation>
+        </message>
+        <message>
+            <source>Unclosed</source>
+            <translation>未閉合</translation>
+        </message>
+        <message>
+            <source>Add %1 to close %2.</source>
+            <translation>加入 %1 以閉合 %2。</translation>
+        </message>
+        <message>
+            <source>Extra closer</source>
+            <translation>多餘閉合符</translation>
+        </message>
+        <message>
+            <source>Remove the extra %1.</source>
+            <translation>移除多餘的 %1。</translation>
+        </message>
+        <message>
+            <source>Mismatch</source>
+            <translation>類型不符</translation>
+        </message>
+        <message>
+            <source>Expected %1 here.</source>
+            <translation>此處應為 %1。</translation>
+        </message>
+        <message>
+            <source>Balanced</source>
+            <translation>已平衡</translation>
+        </message>
+        <message>
+            <source>Missing %1 closers</source>
+            <translation>缺少 %1 個閉合符</translation>
+        </message>
+        <message>
+            <source>Extra closers: %1</source>
+            <translation>多出 %1 個閉合符</translation>
+        </message>
+        <message>
+            <source>Copied</source>
+            <translation>已複製</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>複製</translation>
+        </message>
+        <message>
+            <source>Delimiter Checker</source>
+            <translation>分隔符檢查</translation>
+        </message>
+        <message>
+            <source>Find unbalanced brackets or quotes in text or code.</source>
+            <translation>查找文字或程式碼中未配對的括號與引號。</translation>
+        </message>
+        <message>
+            <source>Brackets () [] {}</source>
+            <translation>括號 () [] {}</translation>
+        </message>
+        <message>
+            <source>Angle brackets &lt;&gt;</source>
+            <translation>尖括號 &lt;&gt;</translation>
+        </message>
+        <message>
+            <source>Quotes</source>
+            <translation>引號</translation>
+        </message>
+        <message>
+            <source>Chinese punctuation</source>
+            <translation>中文標點</translation>
+        </message>
+        <message>
+            <source>Ignore escaped characters</source>
+            <translation>忽略跳脫字元</translation>
+        </message>
+        <message>
+            <source>Complete pairs</source>
+            <translation>補全配對</translation>
+        </message>
+        <message>
+            <source>Load example</source>
+            <translation>載入範例</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>清除</translation>
+        </message>
+        <message>
+            <source>Issues</source>
+            <translation>問題</translation>
+        </message>
+        <message>
+            <source>Pair counts</source>
+            <translation>配對統計</translation>
+        </message>
+        <message>
             <source>#</source>
             <translation>#</translation>
         </message>
         <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="118" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="345" />
-            <source>位置</source>
+            <source>Location</source>
             <translation>位置</translation>
         </message>
         <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="118" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="345" />
-            <source>类型</source>
+            <source>Type</source>
             <translation>類型</translation>
         </message>
         <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="118" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="345" />
-            <source>符号</source>
+            <source>Character</source>
             <translation>符號</translation>
         </message>
         <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="118" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="345" />
-            <source>说明与建议</source>
-            <translation>說明與建議</translation>
+            <source>Suggestion</source>
+            <translation>建議</translation>
         </message>
         <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="127" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="342" />
-            <source>检测到的闭合问题</source>
-            <translation>檢測到的閉合問題</translation>
+            <source>Pair</source>
+            <translation>符號對</translation>
         </message>
         <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="131" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="346" />
-            <source>符号类别</source>
-            <translation>符號類別</translation>
+            <source>Open / close</source>
+            <translation>開啟 / 閉合</translation>
         </message>
         <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="131" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="346" />
-            <source>开启符</source>
-            <translation>開啟符</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="131" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="346" />
-            <source>闭合符</source>
-            <translation>閉合符</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="131" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="346" />
-            <source>开启/闭合次数</source>
-            <translation>開啟/閉合次數</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="131" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="346" />
-            <source>平衡状态</source>
-            <translation>平衡狀態</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="138" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="343" />
-            <source>成对符号统计清单</source>
-            <translation>成對符號統計清單</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="182" />
-            <source>请输入或粘贴文本以进行成对符号与括号闭合检测。</source>
-            <translation>請輸入或貼上文字以進行成對符號與括號閉合檢測。</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="186" />
-            <source>✔ 所有成对符号与括号完全平衡闭合，未发现语法冲突或遗漏！</source>
-            <translation>✔ 所有成對符號與括號完全平衡閉合，未發現語法衝突或遺漏！</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="190" />
-            <source>⚠ 检测到 %1 处闭合错误或不匹配符号！点击下方列表可快速跳转到对应位置。</source>
-            <translation>⚠ 檢測到 %1 處閉合錯誤或不匹配符號！點擊下方清單可快速跳轉到對應位置。</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="217" />
-            <source>未闭合</source>
-            <translation>未閉合</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="218" />
-            <source>多余闭合符</source>
-            <translation>多餘閉合符</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="219" />
-            <source>类型错配</source>
-            <translation>類型錯配</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="241" />
-            <source>✔ 完全平衡 (0)</source>
-            <translation>✔ 完全平衡 (0)</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="243" />
-            <source>▲ 缺少 %1 个闭合</source>
-            <translation>▲ 缺少 %1 個閉合</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="245" />
-            <source>▼ 多出 %1 个闭合</source>
-            <translation>▼ 多出 %1 個閉合</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="313" />
-            <source>已复制!</source>
-            <translation>已複製!</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="315" />
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="339" />
-            <source>复制</source>
-            <translation>複製</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="328" />
-            <source>引号与括号闭合检测器</source>
-            <translation>引號與括號閉合檢測器</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="329" />
-            <source>智能检测代码与文本中的未闭合括号、多余孤立闭合符、类型错配及交叉非法嵌套，支持一键光标定位与自动补全闭合。</source>
-            <translation>智慧檢測程式碼與文字中的未閉合括號、多餘孤立閉合符、類型錯配及交叉非法巢狀，支援一鍵游標定位與自動補全閉合。</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="331" />
-            <source>代码括号 () [] {}</source>
-            <translation>程式碼括號 () [] {}</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="332" />
-            <source>尖括号 &lt;&gt; (泛型/标签)</source>
-            <translation>尖括號 &lt;&gt; (泛型/標籤)</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="333" />
-            <source>常用引号 "" '' ``</source>
-            <translation>常用引號 "" '' ``</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="334" />
-            <source>中文标点 （）【】《》「」『』“”‘’</source>
-            <translation>中文標點 （）【】《》「」『』“”‘’</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="335" />
-            <source>识别转义符 (\" \' \\)</source>
-            <translation>識別跳脫符 (\" \' \\)</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="337" />
-            <source>一键自动补全闭合</source>
-            <translation>一鍵自動補全閉合</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="338" />
-            <source>载入示例</source>
-            <translation>載入範例</translation>
-        </message>
-        <message>
-            <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="340" />
-            <source>清空</source>
-            <translation>清空</translation>
+            <source>Status</source>
+            <translation>狀態</translation>
         </message>
     </context>
     <context>
@@ -4110,14 +4085,14 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/casual/dice/DicePage.cpp" line="58" />
             <location filename="../tools/casual/dice/DicePage.cpp" line="415" />
-            <source>Multi-sided Dice Roller</source>
-            <translation>多面骰子模擬器</translation>
+            <source>Dice Roller</source>
+            <translation>擲骰子</translation>
         </message>
         <message>
             <location filename="../tools/casual/dice/DicePage.cpp" line="59" />
             <location filename="../tools/casual/dice/DicePage.cpp" line="416" />
-            <source>TRPG &amp; Tabletop dice simulator. Supports D2 to D100+, multiple dice counts, +/- modifiers, rolling animation, and history.</source>
-            <translation>跑团 TRPG 与桌面游戏擲骰模擬器。支持 D2 至 D100+、多骰組合、加減修正值、投擲動畫与歷史紀錄。</translation>
+            <source>Roll dice with a formula or preset and keep a history of results.</source>
+            <translation>用公式或預設擲骰子，並查看歷史結果。</translation>
         </message>
         <message>
             <location filename="../tools/casual/dice/DicePage.cpp" line="72" />
@@ -4287,14 +4262,14 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="57" />
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="454" />
-            <source>Interactive Karnaugh Map (K-Map) Solver</source>
-            <translation>卡諾圖化簡求解器</translation>
+            <source>Karnaugh Map</source>
+            <translation>卡諾圖</translation>
         </message>
         <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="58" />
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="455" />
-            <source>Exact 2~6 variable Boolean minimization using Quine-McCluskey &amp; Branch-and-Bound algorithms. Interactive map with loop overlay, SOP/POS, Verilog, and C++ code export.</source>
-            <translation>基于 Quine-McCluskey 与分支界定演算法的 2~6 變數精确布林最小化工具。支持交互式網格卡诺圈覆層、積之和/和之積化簡、Verilog 及 C++ 代码匯出。</translation>
+            <source>Simplify Boolean functions of 2–6 variables and inspect logic groups.</source>
+            <translation>化簡 2 至 6 變數的布林函數，並查看卡諾圈。</translation>
         </message>
         <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="71" />
@@ -4378,8 +4353,8 @@ Click on the background to sample color / set magic wand seed</source>
         </message>
         <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="132" />
-            <source>Minterm &amp; Don't-Care List (Σm + d)</source>
-            <translation>最小項与無關項列表 (Σm + d)</translation>
+            <source>Minterms</source>
+            <translation>最小項</translation>
         </message>
         <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="140" />
@@ -4399,8 +4374,8 @@ Click on the background to sample color / set magic wand seed</source>
         </message>
         <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="150" />
-            <source>Boolean Expression Parser</source>
-            <translation>邏輯運算式解析器</translation>
+            <source>Expression</source>
+            <translation>布林運算式</translation>
         </message>
         <message>
             <location filename="../tools/dev/kmap/KMapPage.cpp" line="162" />
@@ -4496,13 +4471,13 @@ Click on the background to sample color / set magic wand seed</source>
         <name>matrix::MatrixPage</name>
         <message>
             <location filename="../tools/math/matrix/MatrixPage.cpp" line="52" />
-            <source>Matrix Calculator &amp; Linear Algebra Analysis</source>
-            <translation>矩陣分析与线性代数求解器</translation>
+            <source>Matrix Calculator</source>
+            <translation>矩陣計算器</translation>
         </message>
         <message>
             <location filename="../tools/math/matrix/MatrixPage.cpp" line="53" />
-            <source>Matrix arithmetic (A ± B, A × B), inverse, determinant, rank, RREF, eigenvalues, and linear system solver (Ax = b). Supports Excel/TSV paste.</source>
-            <translation>矩陣四則運算 (A ± B, A × B)、求逆、行列式、秩、行列階梯形變換 (RREF)、特徵值与线性方程組 (Ax = b) 求解。支持 Excel/TSV 表格貼上。</translation>
+            <source>Analyze matrices, perform arithmetic, or solve a linear system. Paste directly from Excel or TSV.</source>
+            <translation>分析矩陣、執行矩陣運算或求解線性方程組。支援貼上 Excel 或 TSV 資料。</translation>
         </message>
         <message>
             <location filename="../tools/math/matrix/MatrixPage.cpp" line="64" />
@@ -5210,8 +5185,8 @@ Click on the background to sample color / set magic wand seed</source>
             <translation>基於 Hilbert/Gilbert 空間填充曲線的像素置換，100% 相容社區主流「小番茄」標準。</translation>
         </message>
         <message>
-            <source>Image Obfuscation &amp; Scrambler Studio</source>
-            <translation>圖片高級混淆與逆向工坊</translation>
+            <source>Image Obfuscation</source>
+            <translation>圖片混淆</translation>
         </message>
         <message>
             <source>Key:</source>
@@ -5226,8 +5201,8 @@ Click on the background to sample color / set magic wand seed</source>
             <translation>Logistic 混沌初值 (0~1)：</translation>
         </message>
         <message>
-            <source>Lossless image scrambling and restoration compatible with RePix, PicEncrypt, and community Gilbert-curve standards.</source>
-            <translation>無損圖像混淆打亂與解密還原，全相容 RePix、PicEncrypt 及社區小番茄 Gilbert 空間填充曲線標準。</translation>
+            <source>Scramble an image or restore it with the matching method and key.</source>
+            <translation>混淆圖片，或使用對應方法和金鑰還原。</translation>
         </message>
         <message>
             <source>Multiplier:</source>
@@ -5443,8 +5418,8 @@ Click on the background to sample color / set magic wand seed</source>
         </message>
         <message>
             <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="414" />
-            <source>Scan complete: Found %1 images across %2 pages.</source>
-            <translation>掃描完成：共从 %2 页中发现 %1 张內嵌圖片。</translation>
+            <source>Scan complete. Images %1 · Pages %2</source>
+            <translation>掃描完成。圖片 %1 張 · %2 頁</translation>
         </message>
         <message>
             <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="452" />
@@ -5768,13 +5743,13 @@ Click on the background to sample color / set magic wand seed</source>
         <name>poly::PolynomialPage</name>
         <message>
             <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="58" />
-            <source>Polynomial Equation Solver (Up to Quartic)</source>
-            <translation>高次代數方程求解器 (最高四次)</translation>
+            <source>Polynomial Solver</source>
+            <translation>多項式求解</translation>
         </message>
         <message>
             <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="59" />
-            <source>Analytic and exact numerical roots for degrees 1 to 4 using Cardano, Ferrari, and trigonometric Casus Irreducibilis methods with complex root support.</source>
-            <translation>基于卡尔丹公式、费拉里法及三角函數法（不可約情形）解析求解 1 至 4 次代數方程，支持高精度复数根。</translation>
+            <source>Find real and complex roots of equations of degree 1–4.</source>
+            <translation>求解一到四次多項式的實根與複根。</translation>
         </message>
         <message>
             <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="73" />
@@ -5876,14 +5851,14 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/math/prime/PrimePage.cpp" line="54" />
             <location filename="../tools/math/prime/PrimePage.cpp" line="330" />
-            <source>Prime Factorization &amp; Primality Tester</source>
-            <translation>分解质因數与素性檢測器</translation>
+            <source>Prime Numbers</source>
+            <translation>質數工具</translation>
         </message>
         <message>
             <location filename="../tools/math/prime/PrimePage.cpp" line="55" />
             <location filename="../tools/math/prime/PrimePage.cpp" line="331" />
-            <source>64-bit deterministic Miller-Rabin primality test, Pollard's rho prime factorization, divisor enumeration, and adjacent prime lookup.</source>
-            <translation>支持 64 位整數確定性 Miller-Rabin 素性檢驗、Pollard's rho 快速质因數分解、全因數列舉及鄰近質數搜尋。</translation>
+            <source>Test primality, factor an integer, and find nearby primes.</source>
+            <translation>判斷質數、分解質因數並尋找相鄰質數。</translation>
         </message>
         <message>
             <location filename="../tools/math/prime/PrimePage.cpp" line="68" />
@@ -6248,13 +6223,13 @@ Click on the background to sample color / set magic wand seed</source>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="469" />
-            <source>Prism Tank Maker &amp; Optical Revealer</source>
-            <translation>光稜坦克制作与显示</translation>
+            <source>Prism Tank</source>
+            <translation>稜鏡坦克</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="470" />
-            <source>Synthesize optical illusion images via pixel interleaving or spatial frequency multiplexing, decodeable using digital slit gratings.</source>
-            <translation>通过像素微米級空間交错或高低頻多工合成光学錯覺图，可利用虚拟狹縫光柵或縮放距离顯露隱藏画面。</translation>
+            <source>Combine two images and use the reveal preview to see each one.</source>
+            <translation>合成兩張圖片，再用顯示預覽分別查看兩張圖。</translation>
         </message>
         <message>
             <location filename="../tools/image/prism/PrismTankPage.cpp" line="520" />
@@ -6336,14 +6311,14 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="61" />
             <location filename="../tools/security/hash/HashPage.cpp" line="342" />
-            <source>Multi-Algorithm Hash &amp; Checksum Verifier</source>
-            <translation>雜湊計算与檔案校驗工具</translation>
+            <source>Hash &amp; Checksum</source>
+            <translation>雜湊與總和檢查</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="62" />
             <location filename="../tools/security/hash/HashPage.cpp" line="343" />
-            <source>Calculate MD5, SHA-1, SHA-256, SHA-512, SHA3-256, and CRC32 for text or files. Real-time checksum comparison and anti-tampering verification.</source>
-            <translation>支持文本与本地檔案的 MD5、SHA-1、SHA-256、SHA-512、SHA3-256 及 CRC32 快速雜湊校驗，提供实时散列对比与完整性防篡改验证。</translation>
+            <source>Calculate hashes for text or files, then compare with an expected value.</source>
+            <translation>計算文字或檔案的雜湊，並與預期值比較。</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="84" />
@@ -6353,8 +6328,8 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="88" />
             <location filename="../tools/security/hash/HashPage.cpp" line="344" />
-            <source>Text Hash (文本哈希)</source>
-            <translation>文本雜湊計算</translation>
+            <source>Text</source>
+            <translation>文字</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="97" />
@@ -6370,14 +6345,14 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="110" />
             <location filename="../tools/security/hash/HashPage.cpp" line="345" />
-            <source>File Checksum (文件哈希校验)</source>
-            <translation>檔案雜湊与散列校驗</translation>
+            <source>File</source>
+            <translation>檔案</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="118" />
             <location filename="../tools/security/hash/HashPage.cpp" line="347" />
-            <source>Uppercase Hex (大写输出)</source>
-            <translation>大寫字母輸出 (HEX)</translation>
+            <source>Uppercase hex</source>
+            <translation>大寫十六進位</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="133" />
@@ -6393,13 +6368,13 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="137" />
             <location filename="../tools/security/hash/HashPage.cpp" line="281" />
-            <source>WAITING</source>
-            <translation>等待比對</translation>
+            <source>Waiting for a value</source>
+            <translation>等待輸入</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="160" />
-            <source>Computed Hash Values:</source>
-            <translation>各演算法計算出的雜湊值：</translation>
+            <source>Hashes</source>
+            <translation>雜湊值</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="161" />
@@ -6429,13 +6404,13 @@ Click on the background to sample color / set magic wand seed</source>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="288" />
-            <source>✅ MATCHED (%1)</source>
-            <translation>✅ 校驗相符一致 (%1)</translation>
+            <source>Match (%1)</source>
+            <translation>相符（%1）</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="291" />
-            <source>❌ NO MATCH</source>
-            <translation>❌ 未相符任何演算法结果</translation>
+            <source>No match</source>
+            <translation>不相符</translation>
         </message>
         <message>
             <location filename="../tools/security/hash/HashPage.cpp" line="314" />
@@ -6842,197 +6817,197 @@ Click on the background to sample color / set magic wand seed</source>
         <name>tree_generator::TreePage</name>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="69" />
-            <source>选择文件夹路径或直接将文件夹拖拽至此...</source>
+            <source>Select or drop a folder</source>
             <translation>選擇資料夾路徑或直接將資料夾拖曳至此...</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="96" />
-            <source>ASCII 树状图 (Markdown 代码块)</source>
+            <source>ASCII tree (Markdown)</source>
             <translation>ASCII 樹狀圖 (Markdown 程式碼區塊)</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="97" />
-            <source>Markdown 缩进列表 (- item)</source>
+            <source>Markdown list</source>
             <translation>Markdown 縮排清單 (- item)</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="98" />
-            <source>JSON 树状结构</source>
+            <source>JSON tree</source>
             <translation>JSON 樹狀結構</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="144" />
-            <source>排除通配符 (分号分隔，如: *.log; *.tmp; cache)</source>
-            <translation>排除萬用字元 (分號分隔，如: *.log; *.tmp; cache)</translation>
+            <source>Exclude patterns, e.g. *.log; *.tmp</source>
+            <translation>排除規則，如 *.log; *.tmp</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="148" />
-            <source>仅包含通配符 (分号分隔，如: *.cpp; *.h; *.py)</source>
-            <translation>僅包含萬用字元 (分號分隔，如: *.cpp; *.h; *.py)</translation>
+            <source>Include only, e.g. *.cpp; *.h</source>
+            <translation>僅包含，如 *.cpp; *.h</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="194" />
             <location filename="../tools/dev/tree/TreePage.cpp" line="362" />
-            <source>不限</source>
+            <source>Unlimited</source>
             <translation>不限</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="196" />
             <location filename="../tools/dev/tree/TreePage.cpp" line="362" />
-            <source>%1 层</source>
+            <source>%1 levels</source>
             <translation>%1 層</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="237" />
-            <source>选择文件夹</source>
+            <source>Select Folder</source>
             <translation>選擇資料夾</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="277" />
-            <source>请先选择或输入要扫描的目录路径。</source>
+            <source>Select a folder to generate its tree.</source>
             <translation>請先選擇或輸入要掃描的目錄路徑。</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="285" />
-            <source>生成失败：%1</source>
+            <source>Could not generate the tree: %1</source>
             <translation>產生失敗：%1</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="286" />
-            <source>扫描错误</source>
+            <source>Scan failed</source>
             <translation>掃描錯誤</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="291" />
-            <source>目录数: %1 | 文件数: %2 | 累计大小: %3</source>
+            <source>%1 folders · %2 files · %3</source>
             <translation>目錄數: %1 | 檔案數: %2 | 累計大小: %3</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="302" />
-            <source>已复制!</source>
+            <source>Copied</source>
             <translation>已複製!</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="304" />
             <location filename="../tools/dev/tree/TreePage.cpp" line="373" />
-            <source>复制</source>
+            <source>Copy</source>
             <translation>複製</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="316" />
-            <source>Markdown 文件 (*.md)</source>
+            <source>Markdown files (*.md)</source>
             <translation>Markdown 檔案 (*.md)</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="318" />
-            <source>JSON 文件 (*.json)</source>
+            <source>JSON files (*.json)</source>
             <translation>JSON 檔案 (*.json)</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="320" />
-            <source>文本文件 (*.txt)</source>
+            <source>Text files (*.txt)</source>
             <translation>文字檔案 (*.txt)</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="325" />
-            <source>保存文件树</source>
+            <source>Save Directory Tree</source>
             <translation>儲存檔案樹</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="327" />
-            <source>文本文件 (*.txt);;Markdown 文件 (*.md);;JSON 文件 (*.json);;所有文件 (*.*)</source>
+            <source>Text files (*.txt);;Markdown files (*.md);;JSON files (*.json);;All files (*.*)</source>
             <translation>文字檔案 (*.txt);;Markdown 檔案 (*.md);;JSON 檔案 (*.json);;所有檔案 (*.*)</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="337" />
-            <source>已保存!</source>
+            <source>Saved</source>
             <translation>已儲存!</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="339" />
             <location filename="../tools/dev/tree/TreePage.cpp" line="374" />
-            <source>导出为文件...</source>
-            <translation>匯出為檔案...</translation>
+            <source>Export…</source>
+            <translation>匯出…</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="349" />
             <location filename="../tools/dev/tree/TreePage.cpp" line="377" />
-            <source>目录数: 0 | 文件数: 0 | 累计大小: 0 B</source>
+            <source>0 folders · 0 files · 0 B</source>
             <translation>目錄數: 0 | 檔案數: 0 | 累計大小: 0 B</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="354" />
-            <source>文件树生成器</source>
-            <translation>檔案樹產生器</translation>
+            <source>Directory Tree</source>
+            <translation>目錄樹</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="355" />
-            <source>一键生成优雅的项目目录结构树，支持递归深度限制、.gitignore 规则过滤、常见构建目录自动排除与多种导出格式。</source>
-            <translation>一鍵產生優雅的專案目錄結構樹，支援遞迴深度限制、.gitignore 規則過濾、常見建置目錄自動排除與多種匯出格式。</translation>
+            <source>Preview a folder as text, Markdown, or JSON.</source>
+            <translation>以文字、Markdown 或 JSON 預覽目錄結構。</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="356" />
-            <source>目标文件夹：</source>
-            <translation>目標資料夾：</translation>
+            <source>Folder</source>
+            <translation>資料夾</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="357" />
-            <source>最大扫描深度：</source>
-            <translation>最大掃描深度：</translation>
+            <source>Scan depth</source>
+            <translation>掃描深度</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="358" />
-            <source>输出样式格式：</source>
-            <translation>輸出樣式格式：</translation>
+            <source>Output format</source>
+            <translation>輸出格式</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="359" />
-            <source>自定义通配符规则：</source>
-            <translation>自訂萬用字元規則：</translation>
+            <source>Filters (separate with semicolons)</source>
+            <translation>篩選規則（以分號分隔）</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="364" />
-            <source>自动忽略常见冗余 (.git, node_modules, build, .vs, .idea...)</source>
-            <translation>自動忽略常見冗餘 (.git, node_modules, build, .vs, .idea...)</translation>
+            <source>Skip common build folders</source>
+            <translation>略過常見建置目錄</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="365" />
-            <source>自动读取并遵循当前项目的 .gitignore 规则</source>
-            <translation>自動讀取並遵循目前專案的 .gitignore 規則</translation>
+            <source>Respect .gitignore</source>
+            <translation>遵循 .gitignore</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="366" />
-            <source>仅显示文件夹</source>
+            <source>Folders only</source>
             <translation>僅顯示資料夾</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="367" />
-            <source>显示文件大小</source>
+            <source>File sizes</source>
             <translation>顯示檔案大小</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="368" />
-            <source>使用 Emoji 图标 (📁/📄)</source>
-            <translation>使用 Emoji 圖示 (📁/📄)</translation>
+            <source>Use emoji icons</source>
+            <translation>使用 Emoji 圖示</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="369" />
-            <source>显示隐藏文件</source>
+            <source>Hidden files</source>
             <translation>顯示隱藏檔案</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="371" />
-            <source>浏览...</source>
-            <translation>瀏覽...</translation>
+            <source>Browse…</source>
+            <translation>瀏覽…</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="372" />
-            <source>生成文件树</source>
-            <translation>產生檔案樹</translation>
+            <source>Generate</source>
+            <translation>產生</translation>
         </message>
         <message>
             <location filename="../tools/dev/tree/TreePage.cpp" line="375" />
-            <source>清空</source>
+            <source>Clear</source>
             <translation>清空</translation>
         </message>
     </context>
@@ -7041,14 +7016,14 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="55" />
             <location filename="../tools/encoding/url/UrlPage.cpp" line="325" />
-            <source>URL Percent-Encoding &amp; Malformed Escape Repair</source>
-            <translation>URL 编解碼与畸變跳脫修复</translation>
+            <source>URL Codec</source>
+            <translation>URL 編解碼</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="56" />
             <location filename="../tools/encoding/url/UrlPage.cpp" line="326" />
-            <source>Decode/Encode URLs, eliminate double or nested %25 escapes, recover GBK/UTF-8 percent-encoded text, and parse query parameters.</source>
-            <translation>URL 百分比编解碼、多重嵌套 %25 畸變化解、GBK/UTF-8 字元集錯配还原比對及 Query 请求參數解析。</translation>
+            <source>Encode, decode, or unwrap nested escapes. Inspect text encodings and query parameters.</source>
+            <translation>編碼、解碼或展開多層跳脫，並查看字元集與查詢參數。</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="69" />
@@ -7063,20 +7038,20 @@ Click on the background to sample color / set magic wand seed</source>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="84" />
             <location filename="../tools/encoding/url/UrlPage.cpp" line="327" />
-            <source>🔓 Standard Decode</source>
-            <translation>🔓 標準單層解碼</translation>
+            <source>Decode</source>
+            <translation>解碼</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="85" />
             <location filename="../tools/encoding/url/UrlPage.cpp" line="328" />
-            <source>⚡ Deep Unescape (Auto Fix %25)</source>
-            <translation>⚡ 深度解離修复 (自动化解多重 %25)</translation>
+            <source>Decode all layers</source>
+            <translation>解碼所有層</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="88" />
             <location filename="../tools/encoding/url/UrlPage.cpp" line="329" />
-            <source>🔒 Encode</source>
-            <translation>🔒 URL 百分比編碼</translation>
+            <source>Encode</source>
+            <translation>編碼</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="89" />
@@ -7086,8 +7061,8 @@ Click on the background to sample color / set magic wand seed</source>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="102" />
-            <source>Samples:</source>
-            <translation>典型範例：</translation>
+            <source>Samples…</source>
+            <translation>範例…</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="105" />
@@ -7109,8 +7084,8 @@ Click on the background to sample color / set magic wand seed</source>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="125" />
-            <source>Decoded / Processed Output:</source>
-            <translation>解碼与处理结果：</translation>
+            <source>Result</source>
+            <translation>結果</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="126" />
@@ -7126,8 +7101,8 @@ Click on the background to sample color / set magic wand seed</source>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="153" />
-            <source>Charset Mismatch Recovery Candidates (字符集还原比对):</source>
-            <translation>多編碼字元集还原比對候選：</translation>
+            <source>Text encodings</source>
+            <translation>文字編碼</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="160" />
@@ -7141,18 +7116,18 @@ Click on the background to sample color / set magic wand seed</source>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="170" />
-            <source>Big5 (繁体):</source>
+            <source>Big5:</source>
             <translation>Big5 (繁体):</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="175" />
-            <source>Shift-JIS (日文):</source>
+            <source>Shift-JIS:</source>
             <translation>Shift-JIS (日文):</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="200" />
-            <source>URL Query Parameters Breakdown (参数表格):</source>
-            <translation>URL Query 请求參數結構解析：</translation>
+            <source>Query parameters</source>
+            <translation>查詢參數</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="201" />
@@ -7161,12 +7136,12 @@ Click on the background to sample color / set magic wand seed</source>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="210" />
-            <source>Key (键)</source>
+            <source>Key</source>
             <translation>參數名稱 (Key)</translation>
         </message>
         <message>
             <location filename="../tools/encoding/url/UrlPage.cpp" line="210" />
-            <source>Value (值)</source>
+            <source>Value</source>
             <translation>參數值 (Value)</translation>
         </message>
         <message>
@@ -7188,24 +7163,24 @@ Click on the background to sample color / set magic wand seed</source>
     <context>
         <name>vault::VaultPage</name>
         <message>
-            <source>Secure Vault &amp; Encrypted Container Studio</source>
-            <translation>安全保險箱與加密容器工作台</translation>
+            <source>Secure Vault</source>
+            <translation>保險箱</translation>
         </message>
         <message>
-            <source>Military-grade authenticated encryption (AES-256-GCM + PBKDF2 60,000 iterations) seamlessly interoperable with Android RePix .rpx vault containers.</source>
-            <translation>軍工級認證加密（AES-256-GCM + PBKDF2 60,000 輪雜湊），完美相容 Android RePix .rpx 保險箱容器規範。</translation>
+            <source>Encrypt a file to an .rpx container or decrypt an existing container.</source>
+            <translation>將檔案加密為 .rpx 容器，或解密既有容器。</translation>
         </message>
         <message>
-            <source>Pack Container (.rpx)</source>
-            <translation>打包加密 (.rpx)</translation>
+            <source>Encrypt</source>
+            <translation>加密</translation>
         </message>
         <message>
-            <source>Extract Container (.rpx)</source>
-            <translation>驗證並解離 (.rpx)</translation>
+            <source>Decrypt</source>
+            <translation>解密</translation>
         </message>
         <message>
-            <source>1. Choose Target File to Encrypt</source>
-            <translation>1. 選擇要加密的目標檔案</translation>
+            <source>Source file</source>
+            <translation>來源檔案</translation>
         </message>
         <message>
             <source>No file selected. Drag and drop file here, or click Browse.</source>
@@ -7220,8 +7195,8 @@ Click on the background to sample color / set magic wand seed</source>
             <translation>原檔案：%1 | 大小：%2</translation>
         </message>
         <message>
-            <source>2. Configure Encryption Credentials</source>
-            <translation>2. 配置加密憑證與輸出路徑</translation>
+            <source>Encryption settings</source>
+            <translation>加密設定</translation>
         </message>
         <message>
             <source>Container Password:</source>
@@ -7268,16 +7243,16 @@ Click on the background to sample color / set magic wand seed</source>
             <translation>另存為...</translation>
         </message>
         <message>
-            <source>🔒 Encrypt &amp; Pack to .rpx</source>
-            <translation>🔒 開始加密並打包為 .rpx</translation>
+            <source>Encrypt file</source>
+            <translation>加密檔案</translation>
         </message>
         <message>
             <source>Ready.</source>
             <translation>就緒。</translation>
         </message>
         <message>
-            <source>1. Choose Encrypted Container (.rpx)</source>
-            <translation>1. 選擇待解密保險箱容器 (.rpx)</translation>
+            <source>Encrypted container</source>
+            <translation>加密容器</translation>
         </message>
         <message>
             <source>No .rpx file selected. Drag and drop file here, or click Browse.</source>
@@ -7300,8 +7275,8 @@ Click on the background to sample color / set magic wand seed</source>
             <translation>在上方選擇一個 .rpx 容器即可自動校驗並讀取其安全屬性與原檔案元信息。</translation>
         </message>
         <message>
-            <source>2. Unlock &amp; Extract</source>
-            <translation>2. 憑證解密與提取</translation>
+            <source>Extraction settings</source>
+            <translation>擷取設定</translation>
         </message>
         <message>
             <source>Extract Folder:</source>
@@ -7312,8 +7287,8 @@ Click on the background to sample color / set magic wand seed</source>
             <translation>選擇目錄...</translation>
         </message>
         <message>
-            <source>🔓 Verify &amp; Decrypt Payload</source>
-            <translation>🔓 驗證完整性並解密提取</translation>
+            <source>Decrypt file</source>
+            <translation>解密檔案</translation>
         </message>
         <message>
             <source>Generated strong 16-character random password.</source>
@@ -7380,7 +7355,7 @@ Click on the background to sample color / set magic wand seed</source>
             <translation>解密驗證失敗：%1</translation>
         </message>
     </context>
-<context><name>regex_tool::RegexPage</name><message><source>Regular Expression Assistant</source><translation>正則表達式構建與測試助手</translation></message><message><source>Live regex tester, modular block builder, scenario wizards, and plain-human syntax explainer.</source><translation>集即時測試比對、零門檻積木拼接、高頻場景填空精靈與人話語法拆解於一體，讓正則表達式直觀易用。</translation></message><message><source>Tester &amp; Replace</source><translation>正則測試與取代</translation></message><message><source>Visual Block Builder</source><translation>零門檻積木構建</translation></message><message><source>Wizards &amp; Presets</source><translation>場景精靈與範本庫</translation></message><message><source>Syntax Explainer</source><translation>正則人話拆解器</translation></message><message><source>Regular Expression:</source><translation>正則表達式：</translation></message><message><source>Enter regular expression (e.g. \d+, [a-z]+)...</source><translation>輸入正則表達式 (如: \d+, [a-z]+)...</translation></message><message><source>Copy Pattern</source><translation>複製正則</translation></message><message><source>Case Insensitive (i)</source><translation>忽略大小寫 (i)</translation></message><message><source>Multiline (m)</source><translation>多行模式 (m)</translation></message><message><source>Dot Matches All (s)</source><translation>點號比對全部 (s)</translation></message><message><source>Ready</source><translation>準備就緒</translation></message><message><source>Test Text:</source><translation>待比對測試文字：</translation></message><message><source>Paste or enter test text here...</source><translation>在此貼上或輸入待測試的文字...</translation></message><message><source>Replacement Expression:</source><translation>取代表達式：</translation></message><message><source>Replacement expression (e.g. $1, [redacted])...</source><translation>取代表達式 (如: $1, [已去識別化])...</translation></message><message><source>Copy Replaced</source><translation>複製取代結果</translation></message><message><source>Match Details:</source><translation>比對項目詳細清單：</translation></message><message><source>Copy All Matches</source><translation>複製全部比對結果</translation></message><message><source>Clear</source><translation>清空</translation></message><message><source>#</source><translation>#</translation></message><message><source>Span</source><translation>位置</translation></message><message><source>Matched Content</source><translation>比對內容</translation></message><message><source>Capture Groups</source><translation>擷取分組</translation></message><message><source>Copied!</source><translation>已複製!</translation></message><message><source>Syntax error (offset %1): %2</source><translation>語法錯誤 (位置 %1)：%2</translation></message><message><source>Total matches: %1</source><translation>比對項目總數: %1</translation></message><message><source>Match Content:</source><translation>比對內容：</translation></message><message><source>Digits (0-9, \d)</source><translation>數字 (0-9, \d)</translation></message><message><source>Letters (a-zA-Z)</source><translation>英文字母 (a-zA-Z)</translation></message><message><source>Chinese Characters (CJK)</source><translation>中文字元 (漢字)</translation></message><message><source>Any Character (.)</source><translation>任意字元 (.)</translation></message><message><source>Whitespace (\s)</source><translation>空白字元 (\s)</translation></message><message><source>Word Character (\w)</source><translation>單詞字元 (\w)</translation></message><message><source>Custom Text</source><translation>自訂特定文字</translation></message><message><source>Enter specific characters or words...</source><translation>輸入特定字元或單詞...</translation></message><message><source>Occurrence:</source><translation>出現次數：</translation></message><message><source>Exactly 1 time</source><translation>出現 1 次</translation></message><message><source>At least 1 time (+)</source><translation>至少 1 次 (+)</translation></message><message><source>0 or more times (*)</source><translation>0 次或多次 (*)</translation></message><message><source>Optional (0 or 1 time, ?)</source><translation>可選 (0 或 1 次 ?)</translation></message><message><source>Exact N times {n}</source><translation>精確 N 次 {n}</translation></message><message><source>N to M times {n,m}</source><translation>N 到 M 次 {n,m}</translation></message><message><source>Capture as group ()</source><translation>作為獨立擷取組 ()</translation></message><message><source>Add Block</source><translation>新增積木塊</translation></message><message><source>Move Up</source><translation>上移</translation></message><message><source>Move Down</source><translation>下移</translation></message><message><source>Remove Selected</source><translation>移除選取積木</translation></message><message><source>Clear All Blocks</source><translation>清空積木</translation></message><message><source>Line Start (^)</source><translation>必須在行首 (^)</translation></message><message><source>Line End ($)</source><translation>必須在行尾 ($)</translation></message><message><source>Generated Regular Expression:</source><translation>自動拼接生成的正則表達式：</translation></message><message><source>Send to Tester</source><translation>傳送至測試區</translation></message><message><source>Digits (0-9)</source><translation>數字 (0-9)</translation></message><message><source>Letters (a-z, A-Z)</source><translation>英文字母</translation></message><message><source>Chinese (CJK)</source><translation>漢字</translation></message><message><source>Any Character</source><translation>任意字元</translation></message><message><source>Whitespace</source><translation>空白</translation></message><message><source>Word Character</source><translation>單詞字元</translation></message><message><source>Text "%1"</source><translation>文字「%1」</translation></message><message><source>1 time</source><translation>1 次</translation></message><message><source>1+ times (+)</source><translation>至少 1 次 (+)</translation></message><message><source>0+ times (*)</source><translation>0 次或多次 (*)</translation></message><message><source>Optional (?)</source><translation>可選 (?)</translation></message><message><source>Exactly %1 times</source><translation>正好 %1 次</translation></message><message><source>%1 to %2 times</source><translation>%1 到 %2 次</translation></message><message><source>Block #%1</source><translation>積木 #%1</translation></message><message><source> [Capture Group]</source><translation> [擷取分組]</translation></message><message><source>Wizard 1: Extract Content Between Two Delimiters</source><translation>場景精靈一：擷取兩符號之間的內容</translation></message><message><source>Left delimiter (e.g. [, ", &lt;tag&gt;)</source><translation>左定界符 (如: 【, ", &lt;tag&gt;)</translation></message><message><source>Right delimiter (e.g. ], ", &lt;/tag&gt;)</source><translation>右定界符 (如: 】, ", &lt;/tag&gt;)</translation></message><message><source>Include Delimiters</source><translation>包含外層定界符</translation></message><message><source>Greedy Mode (Outermost)</source><translation>貪婪模式 (比對最外層)</translation></message><message><source>Generate &amp; Send to Tester</source><translation>生成並傳送至測試區</translation></message><message><source>Live preview: (Enter delimiters above)</source><translation>即時生成規則預覽：(請先輸入左右定界符)</translation></message><message><source>Live preview: %1</source><translation>即時生成規則預覽：%1</translation></message><message><source>Wizard 2: Fixed Prefix + Number Range + Suffix</source><translation>場景精靈二：固定前綴 + 數字編號 + 後綴比對</translation></message><message><source>Prefix (e.g. ORD-, ID:)</source><translation>前綴 (如: ORD-, ID:)</translation></message><message><source>Suffix (e.g. .txt, optional)</source><translation>後綴 (如: .txt, 可空)</translation></message><message><source>High-Frequency Practical Regex Templates</source><translation>高頻內建實用正則表達式範本庫</translation></message><message><source>Category</source><translation>範本分類</translation></message><message><source>Name</source><translation>規則名稱</translation></message><message><source>Pattern</source><translation>正則表達式</translation></message><message><source>Description</source><translation>說明</translation></message><message><source>Action</source><translation>操作</translation></message><message><source>Load into Tester</source><translation>載入測試</translation></message><message><source>Reverse Humanizer / Syntax Explainer</source><translation>逆向人話語法拆解器（逐段分析正則含義）</translation></message><message><source>Input or paste a regular expression to explain...</source><translation>在此輸入或貼上正則表達式以進行通俗解析...</translation></message><message><source>Load from Tester</source><translation>載入測試區正則並拆解</translation></message><message><source>Explain Pattern</source><translation>開始拆解分析</translation></message><message><source>Token / Sub-pattern</source><translation>正則元素 (Token)</translation></message><message><source>Plain-Human Explanation</source><translation>通俗人話解釋 (Plain Meaning)</translation></message></context><context><name>regex_tool::RegexEngine</name><message><source>Positive lookbehind: Preceded immediately by "%1" (not included in match)</source><translation>正向肯定後顧查找：前面必須緊鄰「%1」，但不計入比對結果</translation></message><message><source>Negative lookbehind: Must NOT be preceded by "%1"</source><translation>正向否定後顧查找：前面不能緊鄰「%1」</translation></message><message><source>Positive lookahead: Followed immediately by "%1" (not included in match)</source><translation>正向肯定前瞻查找：後面必須緊跟「%1」，但不計入比對結果</translation></message><message><source>Negative lookahead: Must NOT be followed by "%1"</source><translation>正向否定前瞻查找：後面不能緊跟「%1」</translation></message><message><source>Non-capturing group: Groups "%1" as a unit without capturing group index</source><translation>非擷取組：將「%1」組合為一個單元，不建立獨立的提取分組編號</translation></message><message><source>Named capture group "%1": Captures matched text into group named "%1"</source><translation>命名擷取組「%1」：將比對內容擷取並繫結到名稱「%1」</translation></message><message><source>Named capture group</source><translation>命名擷取組</translation></message><message><source>Special pattern group</source><translation>特殊模式分組</translation></message><message><source>Negated character class: Matches any single character NOT in "%1"</source><translation>否定字元集：比對不在「%1」中的任意單個字元</translation></message><message><source>Matches any single uppercase or lowercase English letter (a-z, A-Z)</source><translation>比對任意單個英文字母（大小寫皆可）</translation></message><message><source>Matches any single decimal digit (0-9)</source><translation>比對任意單個阿拉伯數字 (0-9)</translation></message><message><source>Matches any single common Chinese CJK ideograph</source><translation>比對任意單個常用漢字字元</translation></message><message><source>Character class: Matches any single character in "%1"</source><translation>字元集：比對集合「%1」中的任意單個字元</translation></message><message><source> (lazy / non-greedy: matches as few as possible)</source><translation>（非貪婪模式：盡可能少重複）</translation></message><message><source>Quantifier: Repeat %1 to %2 times%3</source><translation>量詞條件約束：重複出現 %1 到 %2 次 %3</translation></message><message><source>unlimited</source><translation>無窮多</translation></message><message><source>Quantifier: Repeat exactly %1 times%2</source><translation>量詞條件約束：精確重複出現正好 %1 次 %2</translation></message><message><source>Unicode code point: Matches character with hex code U+%1</source><translation>Unicode 碼位：精確比對十六進位為 U+%1 的字元</translation></message><message><source>Matches any single non-digit character</source><translation>比對任意單個非數字字元</translation></message><message><source>Matches any word character (alphanumeric and underscore)</source><translation>比對任意單個單詞字元（字母、數字、底線）</translation></message><message><source>Matches any non-word character</source><translation>比對任意單個非單詞字元</translation></message><message><source>Matches any whitespace character (space, tab, newline)</source><translation>比對任意單個空白字元（空格、定位字元 Tab、換行符號）</translation></message><message><source>Matches any non-whitespace character</source><translation>比對任意單個非空白字元</translation></message><message><source>Matches word boundary (position between word and non-word characters)</source><translation>比對單詞邊界（單詞與空格/標點的交界處）</translation></message><message><source>Matches non-word boundary</source><translation>比對非單詞邊界</translation></message><message><source>Matches line feed character (LF)</source><translation>比對換行符號 (Line Feed)</translation></message><message><source>Matches carriage return character (CR)</source><translation>比對歸位字元 (Carriage Return)</translation></message><message><source>Matches horizontal tab character (Tab)</source><translation>比對定位字元 (Tab)</translation></message><message><source>Escaped literal: Matches character "%1"</source><translation>逸出常值：精確比對字元「%1」</translation></message><message><source>Line start assertion: Matches beginning of string or line</source><translation>判斷提示行首：比對一行的開始位置</translation></message><message><source>Line end assertion: Matches end of string or line</source><translation>判斷提示行尾：比對一行的結束位置</translation></message><message><source>Matches any single character except newline (matches all in dotAll mode)</source><translation>比對除換行符號以外的任意單個字元（dotAll模式下比對全部）</translation></message><message><source>Lazy quantifier: Matches 1 or more times (as few as possible)</source><translation>非貪婪量詞：比對至少 1 次（盡可能少比對）</translation></message><message><source>Greedy quantifier: Matches 1 or more times (as many as possible)</source><translation>貪婪量詞：比對前一個元素至少 1 次（盡可能多比對）</translation></message><message><source>Lazy quantifier: Matches 0 or more times (as few as possible)</source><translation>非貪婪量词：比對 0 次或多次（盡可能少比對）</translation></message><message><source>Greedy quantifier: Matches 0 or more times (as many as possible)</source><translation>貪婪量詞：比對前一個元素 0 次或多次（盡可能多比對）</translation></message><message><source>Optional quantifier: Preceding element appears 0 or 1 time</source><translation>可選量詞：前一個元素可選（出現 0 次或 1 次）</translation></message><message><source>Alternation branch: Matches sub-pattern on left OR right</source><translation>邏輯或分支：比對左側或右側的子模式</translation></message><message><source>Start capturing group: Extracts enclosed sub-pattern as a group</source><translation>開始擷取分組：將內部比對內容提取為一個單獨的 Group</translation></message><message><source>End capturing group</source><translation>結束擷取分組</translation></message><message><source>Literal text: Matches "%1"</source><translation>常值文字：精確比對「%1」</translation></message><message><source>China Mobile Phone Number</source><translation>中國大陸手機號</translation></message><message><source>Validation</source><translation>常用校驗</translation></message><message><source>Matches 11-digit China mainland mobile numbers (starts with 1, second digit 3-9)</source><translation>比對 11 位中國大陸手機號碼（以 1 開頭，第二位 3-9）</translation></message><message><source>Email Address</source><translation>電子信箱地址 (Email)</translation></message><message><source>Standard email address format matching</source><translation>標準電子信箱格式比對</translation></message><message><source>IPv4 Address</source><translation>IPv4 地址</translation></message><message><source>Network</source><translation>網路通訊</translation></message><message><source>Strict dotted-decimal IPv4 address (0.0.0.0 ~ 255.255.255.255)</source><translation>嚴格合法的 IPv4 點分十進位地址 (0.0.0.0 ~ 255.255.255.255)</translation></message><message><source>URL Web Address</source><translation>URL 網頁地址</translation></message><message><source>Matches URLs starting with http:// or https://</source><translation>比對以 http:// 或 https:// 開頭的網址連結</translation></message><message><source>China National ID Card</source><translation>中國二代身分證號</translation></message><message><source>Matches 18-digit China 2nd-gen national resident ID card</source><translation>比對 18 位中國大陸二代居民身分證號碼</translation></message><message><source>Standard Date (YYYY-MM-DD)</source><translation>標準日期 (YYYY-MM-DD)</translation></message><message><source>Text &amp; Data</source><translation>文字資料</translation></message><message><source>Matches ISO standard YYYY-MM-DD date</source><translation>比對 YYYY-MM-DD 格式日期</translation></message><message><source>Hex Color Code (#HEX)</source><translation>16 進位顏色代碼 (#HEX)</translation></message><message><source>Design &amp; Web</source><translation>開發設計</translation></message><message><source>Matches 3-digit or 6-digit hex web color values</source><translation>比對 3 位或 6 位的十六進位 Web 顏色值</translation></message><message><source>Consecutive Chinese Characters</source><translation>連續中文字元</translation></message><message><source>Matches a continuous sequence of Chinese CJK characters</source><translation>比對一段純中文漢字文字</translation></message><message><source>Content Inside Parentheses</source><translation>括號內部內容擷取</translation></message><message><source>Extracts text inside ASCII or full-width parentheses without the brackets</source><translation>擷取中英文圓括號內部包含的文字（不含括號本身）</translation></message><message><source>Integer or Float Number</source><translation>整數或浮點數</translation></message><message><source>Math &amp; Number</source><translation>數學符號</translation></message><message><source>Supports signed integers, decimals, and scientific notation floats</source><translation>支援正負號、小數與科學記號浮點數或整數</translation></message></context><context><name>exif_tool::ExifPage</name><message><source>#</source><translation>#</translation></message><message><source>%1 images loaded in queue.</source><translation>已載入 %1 張圖片至處理佇列。</translation></message><message><source>Add Images...</source><translation>新增圖片...</translation></message><message><source>Altitude: %1 m</source><translation>海拔高度：%1 公尺</translation></message><message><source>Altitude: N/A</source><translation>海拔高度：無</translation></message><message><source>Batch Privacy Stripper</source><translation>批次隱私去識別化工作坊</translation></message><message><source>Batch complete! Successfully stripped %1 / %2 images.</source><translation>批次處理完成！成功去除 %1 / %2 張圖片之隱私資料。</translation></message><message><source>Browse...</source><translation>瀏覽...</translation></message><message><source>Choose Batch Output Directory</source><translation>選擇批次輸出儲存目錄</translation></message><message><source>Choose Output Dir...</source><translation>選擇輸出目錄...</translation></message><message><source>Clean</source><translation>純淨無隱私</translation></message><message><source>Clear List</source><translation>清空清單</translation></message><message><source>Coordinates: %1</source><translation>地理座標：%1</translation></message><message><source>Copied!</source><translation>已複製!</translation></message><message><source>Copy Coordinates</source><translation>複製座標</translation></message><message><source>Default: Same folder with _clean suffix</source><translation>預設：同目錄儲存（附加 _clean 後綴）</translation></message><message><source>Device Model</source><translation>拍攝裝置型號</translation></message><message><source>Device: %1</source><translation>裝置廠牌與型號：%1</translation></message><message><source>Device: -</source><translation>裝置：-</translation></message><message><source>Device: Unknown</source><translation>裝置：未知</translation></message><message><source>Digitized Time: %1</source><translation>數位化時間：%1</translation></message><message><source>Digitized Time: -</source><translation>數位化時間：-</translation></message><message><source>Digitized Time: N/A</source><translation>數位化時間：無</translation></message><message><source>Drag &amp; Drop Image Here</source><translation>拖曳或選擇圖片至此處檢視</translation></message><message><source>EXIF Privacy &amp; Metadata Inspector</source><translation>EXIF 隱私與中繼資料分析工作坊</translation></message><message><source>Failed</source><translation>處理失敗</translation></message><message><source>File Name</source><translation>檔案名稱</translation></message><message><source>Filter metadata tags...</source><translation>輸入關鍵字搜尋中繼資料標籤...</translation></message><message><source>Format</source><translation>格式</translation></message><message><source>Full Raw Metadata Tags:</source><translation>完整原始中繼資料標籤：</translation></message><message><source>GPS Geolocation</source><translation>GPS 地理定位</translation></message><message><source>GPS Privacy</source><translation>GPS 隱私風險</translation></message><message><source>GPS Time: %1</source><translation>GPS 授時：%1</translation></message><message><source>GPS Time: N/A</source><translation>GPS 授時：無</translation></message><message><source>Images (*.jpg *.jpeg *.png *.webp *.tif *.tiff);;All Files (*.*)</source><translation>圖片檔案 (*.jpg *.jpeg *.png *.webp *.tif *.tiff);;所有檔案 (*.*)</translation></message><message><source>Inspect &amp; Strip Single Image</source><translation>單圖深度分析與無損去識別化</translation></message><message><source>Inspect camera parameters, GPS coordinates, timestamps, and losslessly strip all privacy metadata.</source><translation>深度檢視拍攝裝置、光圈快門、GPS 經緯度地理位置、時間戳記，並一鍵無損剔除所有隱私中繼資料。</translation></message><message><source>Lens: %1</source><translation>鏡頭型號：%1</translation></message><message><source>Lens: -</source><translation>鏡頭：-</translation></message><message><source>Lens: Unknown</source><translation>鏡頭：未知</translation></message><message><source>Modified Time: %1</source><translation>檔案修改時間：%1</translation></message><message><source>Modified Time: -</source><translation>修改時間：-</translation></message><message><source>Modified Time: N/A</source><translation>修改時間：無</translation></message><message><source>No Preview Available</source><translation>無可用預覽圖</translation></message><message><source>No image loaded</source><translation>未載入任何圖片</translation></message><message><source>No location coordinates found in this image.</source><translation>此圖片未偵測到任何 GPS 定位資訊。</translation></message><message><source>No location coordinates found.</source><translation>未偵測到地理座標。</translation></message><message><source>Original Captured: %1</source><translation>原始拍攝時間：%1</translation></message><message><source>Original Captured: -</source><translation>原始拍攝時間：-</translation></message><message><source>Original Captured: N/A</source><translation>原始拍攝時間：無</translation></message><message><source>Parameters: %1</source><translation>拍攝參數：%1</translation></message><message><source>Parameters: -</source><translation>參數：-</translation></message><message><source>Ready</source><translation>準備就緒</translation></message><message><source>Save Clean Image (Privacy Stripped)</source><translation>儲存去識別化後的純淨圖片</translation></message><message><source>Select Image to Inspect</source><translation>選擇要分析的圖片</translation></message><message><source>Select Images for Batch Stripping</source><translation>選擇批次去識別化的圖片</translation></message><message><source>Select or drag &amp; drop an image to inspect (JPEG, PNG, WebP, TIFF)...</source><translation>選擇或拖曳圖片至此處分析 (支援 JPEG, PNG, WebP, TIFF)...</translation></message><message><source>Shooting Parameters: N/A</source><translation>拍攝參數：無</translation></message><message><source>Size</source><translation>大小</translation></message><message><source>Software: %1</source><translation>韌體/軟體版本：%1</translation></message><message><source>Software: -</source><translation>軟體：-</translation></message><message><source>Software: N/A</source><translation>軟體版本：無</translation></message><message><source>Status</source><translation>狀態</translation></message><message><source>Strip failed: %1</source><translation>去識別化失敗：%1</translation></message><message><source>Stripped (%1)</source><translation>已去識別化 (縮減 %1)</translation></message><message><source>Successfully stripped metadata! Saved to: %1 (Saved %2)</source><translation>成功無損去除隱私中繼資料！已儲存至：%1 (檔案縮減 %2)</translation></message><message><source>Tag Name</source><translation>標籤名稱</translation></message><message><source>Tag Value</source><translation>標籤值</translation></message><message><source>View on Map</source><translation>在線上地圖檢視</translation></message><message><source>⚠️ GPS Found</source><translation>⚠️ 存在 GPS 座標</translation></message><message><source>⚠️ GPS Geolocation Detected (Privacy Risk)</source><translation>⚠️ 偵測到精確 GPS 地理定位（存在隱私外洩風險）</translation></message><message><source>⚡ Losslessly Strip Privacy Metadata &amp; Save As...</source><translation>⚡ 一鍵無損剔除隱私中繼資料並另存新檔...</translation></message><message><source>📷 Device &amp; Shooting Specifications</source><translation>📷 拍攝裝置與相機參數</translation></message><message><source>🕒 Capture &amp; Modification Timestamps</source><translation>🕒 拍攝與修改時間戳記</translation></message><message><source>🚀 Strip All Privacy Metadata Now</source><translation>🚀 立即全部無損去除並匯出</translation></message><message><source>🛡️ No GPS Geolocation (Clean)</source><translation>🛡️ 未偵測到 GPS 定位（安全純淨）</translation></message></context>    <context>
+<context><name>regex_tool::RegexPage</name><message><source>Regular Expression Assistant</source><translation>正則表達式構建與測試助手</translation></message><message><source>Live regex tester, modular block builder, scenario wizards, and plain-human syntax explainer.</source><translation>集即時測試比對、零門檻積木拼接、高頻場景填空精靈與人話語法拆解於一體，讓正則表達式直觀易用。</translation></message><message><source>Tester &amp; Replace</source><translation>正則測試與取代</translation></message><message><source>Visual Block Builder</source><translation>零門檻積木構建</translation></message><message><source>Wizards &amp; Presets</source><translation>場景精靈與範本庫</translation></message><message><source>Syntax Explainer</source><translation>正則人話拆解器</translation></message><message><source>Regular Expression:</source><translation>正則表達式：</translation></message><message><source>Enter regular expression (e.g. \d+, [a-z]+)...</source><translation>輸入正則表達式 (如: \d+, [a-z]+)...</translation></message><message><source>Copy Pattern</source><translation>複製正則</translation></message><message><source>Case Insensitive (i)</source><translation>忽略大小寫 (i)</translation></message><message><source>Multiline (m)</source><translation>多行模式 (m)</translation></message><message><source>Dot Matches All (s)</source><translation>點號比對全部 (s)</translation></message><message><source>Ready</source><translation>準備就緒</translation></message><message><source>Test Text:</source><translation>待比對測試文字：</translation></message><message><source>Paste or enter test text here...</source><translation>在此貼上或輸入待測試的文字...</translation></message><message><source>Replacement Expression:</source><translation>取代表達式：</translation></message><message><source>Replacement expression (e.g. $1, [redacted])...</source><translation>取代表達式 (如: $1, [已去識別化])...</translation></message><message><source>Copy Replaced</source><translation>複製取代結果</translation></message><message><source>Match Details:</source><translation>比對項目詳細清單：</translation></message><message><source>Copy All Matches</source><translation>複製全部比對結果</translation></message><message><source>Clear</source><translation>清空</translation></message><message><source>#</source><translation>#</translation></message><message><source>Span</source><translation>位置</translation></message><message><source>Matched Content</source><translation>比對內容</translation></message><message><source>Capture Groups</source><translation>擷取分組</translation></message><message><source>Copied!</source><translation>已複製!</translation></message><message><source>Syntax error (offset %1): %2</source><translation>語法錯誤 (位置 %1)：%2</translation></message><message><source>Total matches: %1</source><translation>比對項目總數: %1</translation></message><message><source>Match Content:</source><translation>比對內容：</translation></message><message><source>Digits (0-9, \d)</source><translation>數字 (0-9, \d)</translation></message><message><source>Letters (a-zA-Z)</source><translation>英文字母 (a-zA-Z)</translation></message><message><source>Chinese Characters (CJK)</source><translation>中文字元 (漢字)</translation></message><message><source>Any Character (.)</source><translation>任意字元 (.)</translation></message><message><source>Whitespace (\s)</source><translation>空白字元 (\s)</translation></message><message><source>Word Character (\w)</source><translation>單詞字元 (\w)</translation></message><message><source>Custom Text</source><translation>自訂特定文字</translation></message><message><source>Enter specific characters or words...</source><translation>輸入特定字元或單詞...</translation></message><message><source>Occurrence:</source><translation>出現次數：</translation></message><message><source>Exactly 1 time</source><translation>出現 1 次</translation></message><message><source>At least 1 time (+)</source><translation>至少 1 次 (+)</translation></message><message><source>0 or more times (*)</source><translation>0 次或多次 (*)</translation></message><message><source>Optional (0 or 1 time, ?)</source><translation>可選 (0 或 1 次 ?)</translation></message><message><source>Exact N times {n}</source><translation>精確 N 次 {n}</translation></message><message><source>N to M times {n,m}</source><translation>N 到 M 次 {n,m}</translation></message><message><source>Capture as group ()</source><translation>作為獨立擷取組 ()</translation></message><message><source>Add Block</source><translation>新增積木塊</translation></message><message><source>Move Up</source><translation>上移</translation></message><message><source>Move Down</source><translation>下移</translation></message><message><source>Remove Selected</source><translation>移除選取積木</translation></message><message><source>Clear All Blocks</source><translation>清空積木</translation></message><message><source>Line Start (^)</source><translation>必須在行首 (^)</translation></message><message><source>Line End ($)</source><translation>必須在行尾 ($)</translation></message><message><source>Generated Regular Expression:</source><translation>自動拼接生成的正則表達式：</translation></message><message><source>Send to Tester</source><translation>傳送至測試區</translation></message><message><source>Digits (0-9)</source><translation>數字 (0-9)</translation></message><message><source>Letters (a-z, A-Z)</source><translation>英文字母</translation></message><message><source>Chinese (CJK)</source><translation>漢字</translation></message><message><source>Any Character</source><translation>任意字元</translation></message><message><source>Whitespace</source><translation>空白</translation></message><message><source>Word Character</source><translation>單詞字元</translation></message><message><source>Text "%1"</source><translation>文字「%1」</translation></message><message><source>1 time</source><translation>1 次</translation></message><message><source>1+ times (+)</source><translation>至少 1 次 (+)</translation></message><message><source>0+ times (*)</source><translation>0 次或多次 (*)</translation></message><message><source>Optional (?)</source><translation>可選 (?)</translation></message><message><source>Exactly %1 times</source><translation>正好 %1 次</translation></message><message><source>%1 to %2 times</source><translation>%1 到 %2 次</translation></message><message><source>Block #%1</source><translation>積木 #%1</translation></message><message><source> [Capture Group]</source><translation> [擷取分組]</translation></message><message><source>Wizard 1: Extract Content Between Two Delimiters</source><translation>場景精靈一：擷取兩符號之間的內容</translation></message><message><source>Left delimiter (e.g. [, ", &lt;tag&gt;)</source><translation>左定界符 (如: 【, ", &lt;tag&gt;)</translation></message><message><source>Right delimiter (e.g. ], ", &lt;/tag&gt;)</source><translation>右定界符 (如: 】, ", &lt;/tag&gt;)</translation></message><message><source>Include Delimiters</source><translation>包含外層定界符</translation></message><message><source>Greedy Mode (Outermost)</source><translation>貪婪模式 (比對最外層)</translation></message><message><source>Generate &amp; Send to Tester</source><translation>生成並傳送至測試區</translation></message><message><source>Live preview: (Enter delimiters above)</source><translation>即時生成規則預覽：(請先輸入左右定界符)</translation></message><message><source>Live preview: %1</source><translation>即時生成規則預覽：%1</translation></message><message><source>Wizard 2: Fixed Prefix + Number Range + Suffix</source><translation>場景精靈二：固定前綴 + 數字編號 + 後綴比對</translation></message><message><source>Prefix (e.g. ORD-, ID:)</source><translation>前綴 (如: ORD-, ID:)</translation></message><message><source>Suffix (e.g. .txt, optional)</source><translation>後綴 (如: .txt, 可空)</translation></message><message><source>High-Frequency Practical Regex Templates</source><translation>高頻內建實用正則表達式範本庫</translation></message><message><source>Category</source><translation>範本分類</translation></message><message><source>Name</source><translation>規則名稱</translation></message><message><source>Pattern</source><translation>正則表達式</translation></message><message><source>Description</source><translation>說明</translation></message><message><source>Action</source><translation>操作</translation></message><message><source>Load into Tester</source><translation>載入測試</translation></message><message><source>Reverse Humanizer / Syntax Explainer</source><translation>逆向人話語法拆解器（逐段分析正則含義）</translation></message><message><source>Input or paste a regular expression to explain...</source><translation>在此輸入或貼上正則表達式以進行通俗解析...</translation></message><message><source>Load from Tester</source><translation>載入測試區正則並拆解</translation></message><message><source>Explain Pattern</source><translation>開始拆解分析</translation></message><message><source>Token / Sub-pattern</source><translation>正則元素 (Token)</translation></message><message><source>Plain-Human Explanation</source><translation>通俗人話解釋 (Plain Meaning)</translation></message></context><context><name>regex_tool::RegexEngine</name><message><source>Positive lookbehind: Preceded immediately by "%1" (not included in match)</source><translation>正向肯定後顧查找：前面必須緊鄰「%1」，但不計入比對結果</translation></message><message><source>Negative lookbehind: Must NOT be preceded by "%1"</source><translation>正向否定後顧查找：前面不能緊鄰「%1」</translation></message><message><source>Positive lookahead: Followed immediately by "%1" (not included in match)</source><translation>正向肯定前瞻查找：後面必須緊跟「%1」，但不計入比對結果</translation></message><message><source>Negative lookahead: Must NOT be followed by "%1"</source><translation>正向否定前瞻查找：後面不能緊跟「%1」</translation></message><message><source>Non-capturing group: Groups "%1" as a unit without capturing group index</source><translation>非擷取組：將「%1」組合為一個單元，不建立獨立的提取分組編號</translation></message><message><source>Named capture group "%1": Captures matched text into group named "%1"</source><translation>命名擷取組「%1」：將比對內容擷取並繫結到名稱「%1」</translation></message><message><source>Named capture group</source><translation>命名擷取組</translation></message><message><source>Special pattern group</source><translation>特殊模式分組</translation></message><message><source>Negated character class: Matches any single character NOT in "%1"</source><translation>否定字元集：比對不在「%1」中的任意單個字元</translation></message><message><source>Matches any single uppercase or lowercase English letter (a-z, A-Z)</source><translation>比對任意單個英文字母（大小寫皆可）</translation></message><message><source>Matches any single decimal digit (0-9)</source><translation>比對任意單個阿拉伯數字 (0-9)</translation></message><message><source>Matches any single common Chinese CJK ideograph</source><translation>比對任意單個常用漢字字元</translation></message><message><source>Character class: Matches any single character in "%1"</source><translation>字元集：比對集合「%1」中的任意單個字元</translation></message><message><source> (lazy / non-greedy: matches as few as possible)</source><translation>（非貪婪模式：盡可能少重複）</translation></message><message><source>Quantifier: Repeat %1 to %2 times%3</source><translation>量詞條件約束：重複出現 %1 到 %2 次 %3</translation></message><message><source>unlimited</source><translation>無窮多</translation></message><message><source>Quantifier: Repeat exactly %1 times%2</source><translation>量詞條件約束：精確重複出現正好 %1 次 %2</translation></message><message><source>Unicode code point: Matches character with hex code U+%1</source><translation>Unicode 碼位：精確比對十六進位為 U+%1 的字元</translation></message><message><source>Matches any single non-digit character</source><translation>比對任意單個非數字字元</translation></message><message><source>Matches any word character (alphanumeric and underscore)</source><translation>比對任意單個單詞字元（字母、數字、底線）</translation></message><message><source>Matches any non-word character</source><translation>比對任意單個非單詞字元</translation></message><message><source>Matches any whitespace character (space, tab, newline)</source><translation>比對任意單個空白字元（空格、定位字元 Tab、換行符號）</translation></message><message><source>Matches any non-whitespace character</source><translation>比對任意單個非空白字元</translation></message><message><source>Matches word boundary (position between word and non-word characters)</source><translation>比對單詞邊界（單詞與空格/標點的交界處）</translation></message><message><source>Matches non-word boundary</source><translation>比對非單詞邊界</translation></message><message><source>Matches line feed character (LF)</source><translation>比對換行符號 (Line Feed)</translation></message><message><source>Matches carriage return character (CR)</source><translation>比對歸位字元 (Carriage Return)</translation></message><message><source>Matches horizontal tab character (Tab)</source><translation>比對定位字元 (Tab)</translation></message><message><source>Escaped literal: Matches character "%1"</source><translation>逸出常值：精確比對字元「%1」</translation></message><message><source>Line start assertion: Matches beginning of string or line</source><translation>判斷提示行首：比對一行的開始位置</translation></message><message><source>Line end assertion: Matches end of string or line</source><translation>判斷提示行尾：比對一行的結束位置</translation></message><message><source>Matches any single character except newline (matches all in dotAll mode)</source><translation>比對除換行符號以外的任意單個字元（dotAll模式下比對全部）</translation></message><message><source>Lazy quantifier: Matches 1 or more times (as few as possible)</source><translation>非貪婪量詞：比對至少 1 次（盡可能少比對）</translation></message><message><source>Greedy quantifier: Matches 1 or more times (as many as possible)</source><translation>貪婪量詞：比對前一個元素至少 1 次（盡可能多比對）</translation></message><message><source>Lazy quantifier: Matches 0 or more times (as few as possible)</source><translation>非貪婪量词：比對 0 次或多次（盡可能少比對）</translation></message><message><source>Greedy quantifier: Matches 0 or more times (as many as possible)</source><translation>貪婪量詞：比對前一個元素 0 次或多次（盡可能多比對）</translation></message><message><source>Optional quantifier: Preceding element appears 0 or 1 time</source><translation>可選量詞：前一個元素可選（出現 0 次或 1 次）</translation></message><message><source>Alternation branch: Matches sub-pattern on left OR right</source><translation>邏輯或分支：比對左側或右側的子模式</translation></message><message><source>Start capturing group: Extracts enclosed sub-pattern as a group</source><translation>開始擷取分組：將內部比對內容提取為一個單獨的 Group</translation></message><message><source>End capturing group</source><translation>結束擷取分組</translation></message><message><source>Literal text: Matches "%1"</source><translation>常值文字：精確比對「%1」</translation></message><message><source>China Mobile Phone Number</source><translation>中國大陸手機號</translation></message><message><source>Validation</source><translation>常用校驗</translation></message><message><source>Matches 11-digit China mainland mobile numbers (starts with 1, second digit 3-9)</source><translation>比對 11 位中國大陸手機號碼（以 1 開頭，第二位 3-9）</translation></message><message><source>Email Address</source><translation>電子信箱地址 (Email)</translation></message><message><source>Standard email address format matching</source><translation>標準電子信箱格式比對</translation></message><message><source>IPv4 Address</source><translation>IPv4 地址</translation></message><message><source>Network</source><translation>網路通訊</translation></message><message><source>Strict dotted-decimal IPv4 address (0.0.0.0 ~ 255.255.255.255)</source><translation>嚴格合法的 IPv4 點分十進位地址 (0.0.0.0 ~ 255.255.255.255)</translation></message><message><source>URL Web Address</source><translation>URL 網頁地址</translation></message><message><source>Matches URLs starting with http:// or https://</source><translation>比對以 http:// 或 https:// 開頭的網址連結</translation></message><message><source>China National ID Card</source><translation>中國二代身分證號</translation></message><message><source>Matches 18-digit China 2nd-gen national resident ID card</source><translation>比對 18 位中國大陸二代居民身分證號碼</translation></message><message><source>Standard Date (YYYY-MM-DD)</source><translation>標準日期 (YYYY-MM-DD)</translation></message><message><source>Text &amp; Data</source><translation>文字資料</translation></message><message><source>Matches ISO standard YYYY-MM-DD date</source><translation>比對 YYYY-MM-DD 格式日期</translation></message><message><source>Hex Color Code (#HEX)</source><translation>16 進位顏色代碼 (#HEX)</translation></message><message><source>Design &amp; Web</source><translation>開發設計</translation></message><message><source>Matches 3-digit or 6-digit hex web color values</source><translation>比對 3 位或 6 位的十六進位 Web 顏色值</translation></message><message><source>Consecutive Chinese Characters</source><translation>連續中文字元</translation></message><message><source>Matches a continuous sequence of Chinese CJK characters</source><translation>比對一段純中文漢字文字</translation></message><message><source>Content Inside Parentheses</source><translation>括號內部內容擷取</translation></message><message><source>Extracts text inside ASCII or full-width parentheses without the brackets</source><translation>擷取中英文圓括號內部包含的文字（不含括號本身）</translation></message><message><source>Integer or Float Number</source><translation>整數或浮點數</translation></message><message><source>Math &amp; Number</source><translation>數學符號</translation></message><message><source>Supports signed integers, decimals, and scientific notation floats</source><translation>支援正負號、小數與科學記號浮點數或整數</translation></message></context><context><name>exif_tool::ExifPage</name><message><source>#</source><translation>#</translation></message><message><source>%1 images loaded in queue.</source><translation>已載入 %1 張圖片至處理佇列。</translation></message><message><source>Add Images...</source><translation>新增圖片...</translation></message><message><source>Altitude: %1 m</source><translation>海拔高度：%1 公尺</translation></message><message><source>Altitude: N/A</source><translation>海拔高度：無</translation></message><message><source>Batch Cleanup</source><translation>批次清理</translation></message><message><source>Batch complete! Successfully stripped %1 / %2 images.</source><translation>批次處理完成！成功去除 %1 / %2 張圖片之隱私資料。</translation></message><message><source>Browse...</source><translation>瀏覽...</translation></message><message><source>Choose Batch Output Directory</source><translation>選擇批次輸出儲存目錄</translation></message><message><source>Choose Output Dir...</source><translation>選擇輸出目錄...</translation></message><message><source>Clean</source><translation>純淨無隱私</translation></message><message><source>Clear List</source><translation>清空清單</translation></message><message><source>Coordinates: %1</source><translation>地理座標：%1</translation></message><message><source>Copied!</source><translation>已複製!</translation></message><message><source>Copy Coordinates</source><translation>複製座標</translation></message><message><source>Default: Same folder with _clean suffix</source><translation>預設：同目錄儲存（附加 _clean 後綴）</translation></message><message><source>Device Model</source><translation>拍攝裝置型號</translation></message><message><source>Device: %1</source><translation>裝置廠牌與型號：%1</translation></message><message><source>Device: -</source><translation>裝置：-</translation></message><message><source>Device: Unknown</source><translation>裝置：未知</translation></message><message><source>Digitized Time: %1</source><translation>數位化時間：%1</translation></message><message><source>Digitized Time: -</source><translation>數位化時間：-</translation></message><message><source>Digitized Time: N/A</source><translation>數位化時間：無</translation></message><message><source>Drag &amp; Drop Image Here</source><translation>拖曳或選擇圖片至此處檢視</translation></message><message><source>Image Metadata</source><translation>圖片中繼資料</translation></message><message><source>Failed</source><translation>處理失敗</translation></message><message><source>File Name</source><translation>檔案名稱</translation></message><message><source>Filter metadata tags...</source><translation>輸入關鍵字搜尋中繼資料標籤...</translation></message><message><source>Format</source><translation>格式</translation></message><message><source>Full Raw Metadata Tags:</source><translation>完整原始中繼資料標籤：</translation></message><message><source>GPS Geolocation</source><translation>GPS 地理定位</translation></message><message><source>GPS Privacy</source><translation>GPS 隱私風險</translation></message><message><source>GPS Time: %1</source><translation>GPS 授時：%1</translation></message><message><source>GPS Time: N/A</source><translation>GPS 授時：無</translation></message><message><source>Images (*.jpg *.jpeg *.png *.webp *.tif *.tiff);;All Files (*.*)</source><translation>圖片檔案 (*.jpg *.jpeg *.png *.webp *.tif *.tiff);;所有檔案 (*.*)</translation></message><message><source>Single Image</source><translation>單張圖片</translation></message><message><source>Inspect camera data, dates, and location. Remove metadata before sharing.</source><translation>查看拍攝參數、日期與位置。分享前可清理中繼資料。</translation></message><message><source>Lens: %1</source><translation>鏡頭型號：%1</translation></message><message><source>Lens: -</source><translation>鏡頭：-</translation></message><message><source>Lens: Unknown</source><translation>鏡頭：未知</translation></message><message><source>Modified Time: %1</source><translation>檔案修改時間：%1</translation></message><message><source>Modified Time: -</source><translation>修改時間：-</translation></message><message><source>Modified Time: N/A</source><translation>修改時間：無</translation></message><message><source>No Preview Available</source><translation>無可用預覽圖</translation></message><message><source>No image loaded</source><translation>未載入任何圖片</translation></message><message><source>No location coordinates found in this image.</source><translation>此圖片未偵測到任何 GPS 定位資訊。</translation></message><message><source>No location coordinates found.</source><translation>未偵測到地理座標。</translation></message><message><source>Original Captured: %1</source><translation>原始拍攝時間：%1</translation></message><message><source>Original Captured: -</source><translation>原始拍攝時間：-</translation></message><message><source>Original Captured: N/A</source><translation>原始拍攝時間：無</translation></message><message><source>Parameters: %1</source><translation>拍攝參數：%1</translation></message><message><source>Parameters: -</source><translation>參數：-</translation></message><message><source>Ready</source><translation>準備就緒</translation></message><message><source>Save Clean Image (Privacy Stripped)</source><translation>儲存去識別化後的純淨圖片</translation></message><message><source>Select Image to Inspect</source><translation>選擇要分析的圖片</translation></message><message><source>Select Images for Batch Stripping</source><translation>選擇批次去識別化的圖片</translation></message><message><source>Select or drag &amp; drop an image to inspect (JPEG, PNG, WebP, TIFF)...</source><translation>選擇或拖曳圖片至此處分析 (支援 JPEG, PNG, WebP, TIFF)...</translation></message><message><source>Shooting Parameters: N/A</source><translation>拍攝參數：無</translation></message><message><source>Size</source><translation>大小</translation></message><message><source>Software: %1</source><translation>韌體/軟體版本：%1</translation></message><message><source>Software: -</source><translation>軟體：-</translation></message><message><source>Software: N/A</source><translation>軟體版本：無</translation></message><message><source>Status</source><translation>狀態</translation></message><message><source>Strip failed: %1</source><translation>去識別化失敗：%1</translation></message><message><source>Stripped (%1)</source><translation>已去識別化 (縮減 %1)</translation></message><message><source>Successfully stripped metadata! Saved to: %1 (Saved %2)</source><translation>成功無損去除隱私中繼資料！已儲存至：%1 (檔案縮減 %2)</translation></message><message><source>Tag Name</source><translation>標籤名稱</translation></message><message><source>Tag Value</source><translation>標籤值</translation></message><message><source>View on Map</source><translation>在線上地圖檢視</translation></message><message><source>⚠️ GPS Found</source><translation>⚠️ 存在 GPS 座標</translation></message><message><source>⚠️ GPS Geolocation Detected (Privacy Risk)</source><translation>⚠️ 偵測到精確 GPS 地理定位（存在隱私外洩風險）</translation></message><message><source>⚡ Losslessly Strip Privacy Metadata &amp; Save As...</source><translation>⚡ 一鍵無損剔除隱私中繼資料並另存新檔...</translation></message><message><source>📷 Device &amp; Shooting Specifications</source><translation>📷 拍攝裝置與相機參數</translation></message><message><source>🕒 Capture &amp; Modification Timestamps</source><translation>🕒 拍攝與修改時間戳記</translation></message><message><source>🚀 Strip All Privacy Metadata Now</source><translation>🚀 立即全部無損去除並匯出</translation></message><message><source>🛡️ No GPS Geolocation (Clean)</source><translation>🛡️ 未偵測到 GPS 定位（安全純淨）</translation></message></context>    <context>
         <name>batch_rename::RenamePage</name>
         <message>
             <source>Could not restore %1 file(s). Check the original and current paths, then retry undo.</source>
@@ -7419,16 +7394,16 @@ Click on the background to sample color / set magic wand seed</source>
             <translation>套用至副檔名</translation>
         </message>
         <message>
-            <source>Batch File Rename &amp; Pattern Transform</source>
-            <translation>批次重新命名與模式替換助手</translation>
+            <source>Batch Rename</source>
+            <translation>批次重新命名</translation>
         </message>
         <message>
             <source>Batch rename completed! Successfully renamed: %1 / %2 file(s).</source>
             <translation>批次重新命名完成！已成功重新命名 %1 / %2 個檔案。</translation>
         </message>
         <message>
-            <source>Batch rename files using text replacement, regular expressions, numbering sequences, prefixes/suffixes, and case conversions with zero-loss rollback and collision safety.</source>
-            <translation>支援普通文字取代、正規表示式捕獲群組反向參照、遞增序號補零、前後綴插入以及大小寫轉換，具備衝突防禦與一鍵無損還原保障。</translation>
+            <source>Replace text, add numbering, or change case. Preview the new names before applying.</source>
+            <translation>取代文字、加入編號或轉換大小寫。執行前可預覽新檔名。</translation>
         </message>
         <message>
             <source>Case sensitive</source>

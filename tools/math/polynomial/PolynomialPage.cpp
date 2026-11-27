@@ -6,13 +6,11 @@
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
 #include <ElaFlowLayout.h>
-#include <ElaTheme.h>
 
 #include <QApplication>
 #include <QClipboard>
 #include <QEvent>
 #include <QFrame>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -28,8 +26,8 @@ PolynomialPage::PolynomialPage(QWidget* parent) : ToolPage(parent) {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setObjectName("polynomialScroll");
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -51,8 +49,8 @@ void PolynomialPage::changeEvent(QEvent* event) {
 }
 
 void PolynomialPage::retranslate() {
-    m_title->setText(tr("Polynomial Equation Solver (Up to Quartic)"));
-    m_hint->setText(tr("Analytic and exact numerical roots for degrees 1 to 4 using Cardano, Ferrari, and trigonometric Casus Irreducibilis methods with complex root support."));
+    m_title->setText(tr("Polynomial Solver"));
+    m_hint->setText(tr("Find real and complex roots of equations of degree 1–4."));
 
     if (m_degreeLabel) m_degreeLabel->setText(tr("Equation Degree:"));
     if (m_degreeCombo) {
@@ -63,7 +61,11 @@ void PolynomialPage::retranslate() {
         m_degreeCombo->addItem(tr("Degree 2: Quadratic (ax² + bx + c = 0)"), 2);
         m_degreeCombo->addItem(tr("Degree 3: Cubic (ax³ + bx² + cx + d = 0)"), 3);
         m_degreeCombo->addItem(tr("Degree 4: Quartic (ax⁴ + bx³ + cx² + dx + e = 0)"), 4);
+        for (int i = 0; i < m_degreeCombo->count(); ++i) {
+            m_degreeCombo->setItemData(i, m_degreeCombo->itemText(i), Qt::ToolTipRole);
+        }
         m_degreeCombo->setCurrentIndex(cur >= 0 ? cur : 1);
+        m_degreeCombo->setToolTip(m_degreeCombo->currentText());
         m_degreeCombo->blockSignals(false);
     }
 
@@ -85,6 +87,7 @@ void PolynomialPage::setupUI(QWidget* content) {
 
     // Title & Hint
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_title->setWordWrap(true);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     contentLayout->addWidget(m_title);
@@ -97,14 +100,14 @@ void PolynomialPage::setupUI(QWidget* content) {
     inputLayout->setContentsMargins(16, 14, 16, 14);
     inputLayout->setSpacing(12);
 
-    auto* degreeRow = new ElaFlowLayout(0, 8, 8);
-    degreeRow->setIsAnimation(false);
     m_degreeLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    degreeRow->addWidget(m_degreeLabel);
     m_degreeCombo = new ElaComboBox(inputCard);
-    m_degreeCombo->setMinimumWidth(140);
-    degreeRow->addWidget(m_degreeCombo);
-    inputLayout->addLayout(degreeRow);
+    m_degreeCombo->setObjectName("polynomialDegree");
+    m_degreeCombo->setMinimumContentsLength(14);
+    m_degreeCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_degreeLabel->setBuddy(m_degreeCombo);
+    inputLayout->addWidget(m_degreeLabel);
+    inputLayout->addWidget(m_degreeCombo);
 
     // Coefficients Flow
     auto* coeffRow = new ElaFlowLayout(0, 6, 8);
@@ -115,10 +118,6 @@ void PolynomialPage::setupUI(QWidget* content) {
     m_coeffC = new ElaLineEdit(inputCard);
     m_coeffD = new ElaLineEdit(inputCard);
     m_coeffE = new ElaLineEdit(inputCard);
-    for (auto* ed : {m_coeffA, m_coeffB, m_coeffC, m_coeffD, m_coeffE}) {
-        ed->setMinimumWidth(56);
-        ed->setMaximumWidth(84);
-    }
 
     m_coeffA->setText("1");
     m_coeffB->setText("-5");
@@ -132,23 +131,30 @@ void PolynomialPage::setupUI(QWidget* content) {
     m_labelD = ui::label("x +", 10, ui::Tone::Secondary, inputCard);
     m_labelE = ui::label("= 0", 10, ui::Tone::Secondary, inputCard);
 
-    coeffRow->addWidget(m_coeffA);
-    coeffRow->addWidget(m_labelA);
-    coeffRow->addWidget(m_coeffB);
-    coeffRow->addWidget(m_labelB);
-    coeffRow->addWidget(m_coeffC);
-    coeffRow->addWidget(m_labelC);
-    coeffRow->addWidget(m_coeffD);
-    coeffRow->addWidget(m_labelD);
-    coeffRow->addWidget(m_coeffE);
-    coeffRow->addWidget(m_labelE);
+    const std::array edits{m_coeffA, m_coeffB, m_coeffC, m_coeffD, m_coeffE};
+    const std::array suffixes{m_labelA, m_labelB, m_labelC, m_labelD, m_labelE};
+    for (int i = 0; i < static_cast<int>(m_coefficientTerms.size()); ++i) {
+        auto* term = new QWidget(inputCard);
+        term->setObjectName(QStringLiteral("polynomialTerm%1").arg(i));
+        auto* termLayout = new QHBoxLayout(term);
+        termLayout->setContentsMargins(0, 0, 0, 0);
+        termLayout->setSpacing(6);
+        edits[i]->setObjectName(QStringLiteral("polynomialCoefficient%1").arg(i));
+        edits[i]->setMinimumWidth(56);
+        edits[i]->setMaximumWidth(100);
+        suffixes[i]->setBuddy(edits[i]);
+        termLayout->addWidget(edits[i]);
+        termLayout->addWidget(suffixes[i]);
+        m_coefficientTerms[i] = term;
+        coeffRow->addWidget(term);
+    }
     inputLayout->addLayout(coeffRow);
 
     // Quick Presets Flow
     auto* pRow = new ElaFlowLayout(0, 8, 8);
     pRow->setIsAnimation(false);
     m_presetsLabel = ui::label({}, 9, ui::Tone::Secondary, inputCard);
-    pRow->addWidget(m_presetsLabel);
+    inputLayout->addWidget(m_presetsLabel);
 
     auto* p1 = new ElaPushButton("x² - 5x + 6 = 0", inputCard);
     connect(p1, &ElaPushButton::clicked, this, [this] { applyPreset(2, {1, -5, 6}); });
@@ -194,7 +200,8 @@ void PolynomialPage::setupUI(QWidget* content) {
 
     auto* resHeader = new QHBoxLayout;
     m_resHeaderLabel = ui::label({}, 11, ui::Tone::Primary, resCard);
-    resHeader->addWidget(m_resHeaderLabel);
+    m_resHeaderLabel->setWordWrap(true);
+    resHeader->addWidget(m_resHeaderLabel, 1);
     m_copyBtn = new ElaPushButton({}, resCard);
     connect(m_copyBtn, &ElaPushButton::clicked, this, [this] {
         if (!m_rootsTable) return;
@@ -210,26 +217,27 @@ void PolynomialPage::setupUI(QWidget* content) {
         }
         qApp->clipboard()->setText(lines.join("\n"));
     });
-    resHeader->addStretch();
     resHeader->addWidget(m_copyBtn);
     resLayout->addLayout(resHeader);
 
     m_equationLabel = ui::label("-", 14, ui::Tone::Primary, resCard);
-    m_equationLabel->setStyleSheet("font-weight: bold; color: #4FC3F7;");
+    m_equationLabel->setStyleSheet("font-weight: bold;");
+    m_equationLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_equationLabel->setWordWrap(true);
     resLayout->addWidget(m_equationLabel);
 
-    auto* statRow = new QHBoxLayout;
     m_summaryLabel = ui::label("-", 10, ui::Tone::Secondary, resCard);
+    m_summaryLabel->setWordWrap(true);
     m_discriminantLabel = ui::label("", 10, ui::Tone::Secondary, resCard);
-    statRow->addWidget(m_summaryLabel);
-    statRow->addSpacing(16);
-    statRow->addWidget(m_discriminantLabel);
-    statRow->addStretch();
-    resLayout->addLayout(statRow);
+    m_discriminantLabel->setWordWrap(true);
+    resLayout->addWidget(m_summaryLabel);
+    resLayout->addWidget(m_discriminantLabel);
 
     m_rootsTable = new QTableWidget(resCard);
+    m_rootsTable->setObjectName("polynomialRoots");
     ui::styleTableWidget(m_rootsTable);
     m_rootsTable->setColumnCount(4);
+    m_rootsTable->horizontalHeader()->setMinimumSectionSize(64);
     m_rootsTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_rootsTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_rootsTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
@@ -244,35 +252,19 @@ void PolynomialPage::setupUI(QWidget* content) {
 }
 
 void PolynomialPage::updateInputVisibility(int degree) {
-    // Hide all first
-    m_coeffA->setVisible(false); m_labelA->setVisible(false);
-    m_coeffB->setVisible(false); m_labelB->setVisible(false);
-    m_coeffC->setVisible(false); m_labelC->setVisible(false);
-    m_coeffD->setVisible(false); m_labelD->setVisible(false);
-    m_coeffE->setVisible(false); m_labelE->setVisible(false);
-
-    if (degree == 1) {
-        m_coeffA->setVisible(true); m_labelA->setText("x +"); m_labelA->setVisible(true);
-        m_coeffB->setVisible(true); m_labelB->setText("= 0"); m_labelB->setVisible(true);
-    } else if (degree == 2) {
-        m_coeffA->setVisible(true); m_labelA->setText("x² +"); m_labelA->setVisible(true);
-        m_coeffB->setVisible(true); m_labelB->setText("x +"); m_labelB->setVisible(true);
-        m_coeffC->setVisible(true); m_labelC->setText("= 0"); m_labelC->setVisible(true);
-    } else if (degree == 3) {
-        m_coeffA->setVisible(true); m_labelA->setText("x³ +"); m_labelA->setVisible(true);
-        m_coeffB->setVisible(true); m_labelB->setText("x² +"); m_labelB->setVisible(true);
-        m_coeffC->setVisible(true); m_labelC->setText("x +"); m_labelC->setVisible(true);
-        m_coeffD->setVisible(true); m_labelD->setText("= 0"); m_labelD->setVisible(true);
-    } else if (degree == 4) {
-        m_coeffA->setVisible(true); m_labelA->setText("x⁴ +"); m_labelA->setVisible(true);
-        m_coeffB->setVisible(true); m_labelB->setText("x³ +"); m_labelB->setVisible(true);
-        m_coeffC->setVisible(true); m_labelC->setText("x² +"); m_labelC->setVisible(true);
-        m_coeffD->setVisible(true); m_labelD->setText("x +"); m_labelD->setVisible(true);
-        m_coeffE->setVisible(true); m_labelE->setText("= 0"); m_labelE->setVisible(true);
+    const std::array labels{m_labelA, m_labelB, m_labelC, m_labelD, m_labelE};
+    static const std::array suffixes{QStringLiteral("= 0"), QStringLiteral("x +"), QStringLiteral("x² +"),
+                                     QStringLiteral("x³ +"), QStringLiteral("x⁴ +")};
+    for (int i = 0; i < static_cast<int>(m_coefficientTerms.size()); ++i) {
+        const int power = degree - i;
+        const bool visible = power >= 0 && power < static_cast<int>(suffixes.size());
+        if (visible) labels[i]->setText(suffixes[power]);
+        m_coefficientTerms[i]->setVisible(visible);
     }
 }
 
 void PolynomialPage::onDegreeChanged(int) {
+    m_degreeCombo->setToolTip(m_degreeCombo->currentText());
     int degree = m_degreeCombo->currentData().toInt();
     updateInputVisibility(degree);
     solvePolynomial();
@@ -343,15 +335,16 @@ void PolynomialPage::solvePolynomial() {
 
     if (res.hasDiscriminant) {
         m_discriminantLabel->setText(QString("%1 = %2").arg(tr("Discriminant Δ")).arg(QString::number(res.discriminant, 'g', 6)));
-    } else {
-        m_discriminantLabel->setText("");
     }
+    m_discriminantLabel->setVisible(res.hasDiscriminant);
 
     m_rootsTable->setRowCount(res.roots.size());
     for (int i = 0; i < res.roots.size(); ++i) {
         const auto& r = res.roots[i];
         m_rootsTable->setItem(i, 0, new QTableWidgetItem(QString("x_%1").arg(i + 1)));
-        m_rootsTable->setItem(i, 1, new QTableWidgetItem(r.formatted));
+        auto* value = new QTableWidgetItem(r.formatted);
+        value->setToolTip(r.formatted);
+        m_rootsTable->setItem(i, 1, value);
 
         QString typeStr = r.isReal
             ? (r.multiplicity > 1 ? tr("Real (Multiple)") : tr("Real (Simple)"))

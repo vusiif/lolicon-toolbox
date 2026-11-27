@@ -12,8 +12,8 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QEvent>
+#include <QFormLayout>
 #include <QFrame>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -24,6 +24,18 @@
 
 namespace timecalc {
 
+namespace {
+QFormLayout* wrappingForm()
+{
+    auto* form = new QFormLayout;
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setHorizontalSpacing(12);
+    form->setVerticalSpacing(8);
+    return form;
+}
+}
+
 TimePage::TimePage(QWidget* parent) : ToolPage(parent) {
     setObjectName("timePage");
 
@@ -31,8 +43,7 @@ TimePage::TimePage(QWidget* parent) : ToolPage(parent) {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -46,6 +57,7 @@ TimePage::TimePage(QWidget* parent) : ToolPage(parent) {
 
     // Title & Hint
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_title->setWordWrap(true);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     contentLayout->addWidget(m_title);
@@ -53,6 +65,7 @@ TimePage::TimePage(QWidget* parent) : ToolPage(parent) {
 
     // Tabs
     m_tabWidget = new QTabWidget(content);
+    m_tabWidget->setObjectName("timeTabs");
     ui::styleTabWidget(m_tabWidget);
 
     auto* durationTab = new QWidget(m_tabWidget);
@@ -168,14 +181,15 @@ void TimePage::setupDurationTab(QWidget* tab) {
     inputLayout->setContentsMargins(16, 14, 16, 14);
     inputLayout->setSpacing(12);
 
+    auto* dateForm = wrappingForm();
     auto* row1 = new QHBoxLayout;
     m_startLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    row1->addWidget(m_startLabel);
     m_startDateTimeEdit = new QDateTimeEdit(QDateTime::currentDateTime(), inputCard);
+    m_startDateTimeEdit->setObjectName("timeStartDateTime");
     m_startDateTimeEdit->setDisplayFormat("yyyy-MM-dd HH:mm:ss");
     m_startDateTimeEdit->setCalendarPopup(true);
     m_startDateTimeEdit->setMinimumWidth(180);
-    row1->addWidget(m_startDateTimeEdit);
+    row1->addWidget(m_startDateTimeEdit, 1);
 
     m_nowStartBtn = new ElaPushButton({}, inputCard);
     connect(m_nowStartBtn, &ElaPushButton::clicked, this, [this] {
@@ -183,17 +197,16 @@ void TimePage::setupDurationTab(QWidget* tab) {
         calculateDuration();
     });
     row1->addWidget(m_nowStartBtn);
-    row1->addStretch();
-    inputLayout->addLayout(row1);
+    dateForm->addRow(m_startLabel, row1);
 
     auto* row2 = new QHBoxLayout;
     m_endLabel = ui::label({}, 10, ui::Tone::Primary, inputCard);
-    row2->addWidget(m_endLabel);
     m_endDateTimeEdit = new QDateTimeEdit(QDateTime::currentDateTime().addDays(7), inputCard);
+    m_endDateTimeEdit->setObjectName("timeEndDateTime");
     m_endDateTimeEdit->setDisplayFormat("yyyy-MM-dd HH:mm:ss");
     m_endDateTimeEdit->setCalendarPopup(true);
     m_endDateTimeEdit->setMinimumWidth(180);
-    row2->addWidget(m_endDateTimeEdit);
+    row2->addWidget(m_endDateTimeEdit, 1);
 
     m_nowEndBtn = new ElaPushButton({}, inputCard);
     connect(m_nowEndBtn, &ElaPushButton::clicked, this, [this] {
@@ -201,7 +214,11 @@ void TimePage::setupDurationTab(QWidget* tab) {
         calculateDuration();
     });
     row2->addWidget(m_nowEndBtn);
+    dateForm->addRow(m_endLabel, row2);
+    inputLayout->addLayout(dateForm);
 
+    auto* options = new ElaFlowLayout(0, 10, 6);
+    options->setIsAnimation(false);
     m_swapDatesBtn = new ElaPushButton({}, inputCard);
     connect(m_swapDatesBtn, &ElaPushButton::clicked, this, [this] {
         auto dt1 = m_startDateTimeEdit->dateTime();
@@ -209,20 +226,19 @@ void TimePage::setupDurationTab(QWidget* tab) {
         m_endDateTimeEdit->setDateTime(dt1);
         calculateDuration();
     });
-    row2->addWidget(m_swapDatesBtn);
-    row2->addStretch();
-    inputLayout->addLayout(row2);
+    options->addWidget(m_swapDatesBtn);
 
-    // Options and Presets
-    auto* optRow = new QHBoxLayout;
     m_includeEndDateCheck = new QCheckBox({}, inputCard);
     m_includeEndDateCheck->setChecked(false);
     connect(m_includeEndDateCheck, &QCheckBox::toggled, this, &TimePage::calculateDuration);
-    optRow->addWidget(m_includeEndDateCheck);
+    options->addWidget(m_includeEndDateCheck);
+    inputLayout->addLayout(options);
 
-    optRow->addSpacing(16);
     m_quickAddLabel = ui::label({}, 9, ui::Tone::Secondary, inputCard);
-    optRow->addWidget(m_quickAddLabel);
+    m_quickAddLabel->setWordWrap(true);
+    inputLayout->addWidget(m_quickAddLabel);
+    auto* optRow = new ElaFlowLayout(0, 8, 6);
+    optRow->setIsAnimation(false);
 
     auto addDays = [this](int days) {
         m_endDateTimeEdit->setDateTime(m_startDateTimeEdit->dateTime().addDays(days));
@@ -249,7 +265,6 @@ void TimePage::setupDurationTab(QWidget* tab) {
     connect(dYearBtn, &ElaPushButton::clicked, this, [addDays] { addDays(365); });
     optRow->addWidget(dYearBtn);
 
-    optRow->addStretch();
     inputLayout->addLayout(optRow);
 
     connect(m_startDateTimeEdit, &QDateTimeEdit::dateTimeChanged, this, &TimePage::calculateDuration);
@@ -266,56 +281,49 @@ void TimePage::setupDurationTab(QWidget* tab) {
 
     auto* resHeaderRow = new QHBoxLayout;
     m_durResHeader = ui::label({}, 11, ui::Tone::Primary, resultCard);
-    resHeaderRow->addWidget(m_durResHeader);
+    m_durResHeader->setWordWrap(true);
+    resHeaderRow->addWidget(m_durResHeader, 1);
     m_copyDurBtn = new ElaPushButton({}, resultCard);
     connect(m_copyDurBtn, &ElaPushButton::clicked, this, [this] {
         if (m_durationSummaryLabel) {
             qApp->clipboard()->setText(m_durationSummaryLabel->text());
         }
     });
-    resHeaderRow->addStretch();
     resHeaderRow->addWidget(m_copyDurBtn);
     resLayout->addLayout(resHeaderRow);
 
     m_durationSummaryLabel = ui::label("", 14, ui::Tone::Primary, resultCard);
-    m_durationSummaryLabel->setStyleSheet("font-weight: bold; color: #4FC3F7;");
+    m_durationSummaryLabel->setStyleSheet("font-weight: bold;");
+    m_durationSummaryLabel->setWordWrap(true);
     resLayout->addWidget(m_durationSummaryLabel);
 
-    auto* grid = new QGridLayout;
-    grid->setHorizontalSpacing(24);
-    grid->setVerticalSpacing(8);
+    auto* metrics = wrappingForm();
 
     m_natDaysHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
-    grid->addWidget(m_natDaysHeaderLabel, 0, 0);
     m_totalDaysLabel = ui::label("-", 10, ui::Tone::Primary, resultCard);
-    grid->addWidget(m_totalDaysLabel, 0, 1);
+    metrics->addRow(m_natDaysHeaderLabel, m_totalDaysLabel);
 
     m_bizDaysHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
-    grid->addWidget(m_bizDaysHeaderLabel, 0, 2);
     m_businessDaysLabel = ui::label("-", 10, ui::Tone::Success, resultCard);
-    grid->addWidget(m_businessDaysLabel, 0, 3);
+    metrics->addRow(m_bizDaysHeaderLabel, m_businessDaysLabel);
 
     m_wkndDaysHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
-    grid->addWidget(m_wkndDaysHeaderLabel, 1, 0);
     m_weekendDaysLabel = ui::label("-", 10, ui::Tone::Primary, resultCard);
-    grid->addWidget(m_weekendDaysLabel, 1, 1);
+    metrics->addRow(m_wkndDaysHeaderLabel, m_weekendDaysLabel);
 
     m_hoursHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
-    grid->addWidget(m_hoursHeaderLabel, 1, 2);
     m_totalHoursLabel = ui::label("-", 10, ui::Tone::Primary, resultCard);
-    grid->addWidget(m_totalHoursLabel, 1, 3);
+    metrics->addRow(m_hoursHeaderLabel, m_totalHoursLabel);
 
     m_minsHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
-    grid->addWidget(m_minsHeaderLabel, 2, 0);
     m_totalMinutesLabel = ui::label("-", 10, ui::Tone::Primary, resultCard);
-    grid->addWidget(m_totalMinutesLabel, 2, 1);
+    metrics->addRow(m_minsHeaderLabel, m_totalMinutesLabel);
 
     m_secsHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
-    grid->addWidget(m_secsHeaderLabel, 2, 2);
     m_totalSecondsLabel = ui::label("-", 10, ui::Tone::Primary, resultCard);
-    grid->addWidget(m_totalSecondsLabel, 2, 3);
+    metrics->addRow(m_secsHeaderLabel, m_totalSecondsLabel);
 
-    resLayout->addLayout(grid);
+    resLayout->addLayout(metrics);
     tabLayout->addWidget(resultCard);
     tabLayout->addStretch();
 }
@@ -334,12 +342,12 @@ void TimePage::setupTimezoneTab(QWidget* tab) {
 
     auto majorZones = TimeCalculator::getMajorTimezones();
 
-    auto* row1 = new ElaFlowLayout(0, 8, 8);
-    row1->setIsAnimation(false);
+    auto* zoneForm = wrappingForm();
     m_srcTzLabel = ui::label({}, 10, ui::Tone::Primary, convCard);
-    row1->addWidget(m_srcTzLabel);
     m_sourceTzCombo = new ElaComboBox(convCard);
-    m_sourceTzCombo->setMinimumWidth(140);
+    m_sourceTzCombo->setObjectName("timeSourceZone");
+    m_sourceTzCombo->setMinimumContentsLength(14);
+    m_sourceTzCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 
     for (const auto& tz : majorZones) {
         m_sourceTzCombo->addItem(tz.displayName, tz.id);
@@ -348,11 +356,12 @@ void TimePage::setupTimezoneTab(QWidget* tab) {
     int shIdx = m_sourceTzCombo->findData("Asia/Shanghai");
     if (shIdx >= 0) m_sourceTzCombo->setCurrentIndex(shIdx);
 
-    row1->addWidget(m_sourceTzCombo);
+    zoneForm->addRow(m_srcTzLabel, m_sourceTzCombo);
 
+    auto* sourceClock = new QHBoxLayout;
     m_srcTimeLabel = ui::label({}, 10, ui::Tone::Primary, convCard);
-    row1->addWidget(m_srcTimeLabel);
     m_sourceDateTimeEdit = new QDateTimeEdit(convCard);
+    m_sourceDateTimeEdit->setObjectName("timeSourceDateTime");
     // The editor represents the selected source zone's wall-clock fields.
     m_sourceDateTimeEdit->setTimeZone(QTimeZone::UTC);
     const auto setSourceClockToNow = [this] {
@@ -365,22 +374,21 @@ void TimePage::setupTimezoneTab(QWidget* tab) {
     setSourceClockToNow();
     m_sourceDateTimeEdit->setDisplayFormat("yyyy-MM-dd HH:mm:ss");
     m_sourceDateTimeEdit->setCalendarPopup(true);
-    row1->addWidget(m_sourceDateTimeEdit);
+    sourceClock->addWidget(m_sourceDateTimeEdit, 1);
 
     m_nowTzBtn = new ElaPushButton({}, convCard);
     connect(m_nowTzBtn, &ElaPushButton::clicked, this, [this, setSourceClockToNow] {
         setSourceClockToNow();
         convertTimezone();
     });
-    row1->addWidget(m_nowTzBtn);
-    convLayout->addLayout(row1);
+    sourceClock->addWidget(m_nowTzBtn);
+    zoneForm->addRow(m_srcTimeLabel, sourceClock);
 
-    auto* row2 = new ElaFlowLayout(0, 8, 8);
-    row2->setIsAnimation(false);
     m_tgtTzLabel = ui::label({}, 10, ui::Tone::Primary, convCard);
-    row2->addWidget(m_tgtTzLabel);
     m_targetTzCombo = new ElaComboBox(convCard);
-    m_targetTzCombo->setMinimumWidth(140);
+    m_targetTzCombo->setObjectName("timeTargetZone");
+    m_targetTzCombo->setMinimumContentsLength(14);
+    m_targetTzCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     for (const auto& tz : majorZones) {
         m_targetTzCombo->addItem(tz.displayName, tz.id);
     }
@@ -388,7 +396,8 @@ void TimePage::setupTimezoneTab(QWidget* tab) {
     int nyIdx = m_targetTzCombo->findData("America/New_York");
     if (nyIdx >= 0) m_targetTzCombo->setCurrentIndex(nyIdx);
 
-    row2->addWidget(m_targetTzCombo);
+    zoneForm->addRow(m_tgtTzLabel, m_targetTzCombo);
+    convLayout->addLayout(zoneForm);
 
     m_swapTzBtn = new ElaPushButton({}, convCard);
     connect(m_swapTzBtn, &ElaPushButton::clicked, this, [this] {
@@ -397,20 +406,19 @@ void TimePage::setupTimezoneTab(QWidget* tab) {
         m_targetTzCombo->setCurrentIndex(idx1);
         convertTimezone();
     });
-    row2->addWidget(m_swapTzBtn);
-    convLayout->addLayout(row2);
+    convLayout->addWidget(m_swapTzBtn, 0, Qt::AlignLeft);
 
     // Converted Output Display
     auto* convOutRow = new QHBoxLayout;
     m_targetDateTimeLabel = ui::label("-", 15, ui::Tone::Primary, convCard);
-    m_targetDateTimeLabel->setStyleSheet("font-weight: bold; color: #66BB6A;");
-    convOutRow->addWidget(m_targetDateTimeLabel);
+    m_targetDateTimeLabel->setObjectName("timeConvertedDateTime");
+    m_targetDateTimeLabel->setStyleSheet("font-weight: bold;");
+    m_targetDateTimeLabel->setWordWrap(true);
+    convOutRow->addWidget(m_targetDateTimeLabel, 1);
 
     m_tzDiffLabel = ui::label("-", 10, ui::Tone::Secondary, convCard);
-    convOutRow->addWidget(m_tzDiffLabel);
-
     m_targetDstLabel = ui::label("", 9, ui::Tone::Secondary, convCard);
-    convOutRow->addWidget(m_targetDstLabel);
+    m_targetDstLabel->setWordWrap(true);
 
     m_copyTzBtn = new ElaPushButton({}, convCard);
     connect(m_copyTzBtn, &ElaPushButton::clicked, this, [this] {
@@ -418,9 +426,10 @@ void TimePage::setupTimezoneTab(QWidget* tab) {
             qApp->clipboard()->setText(m_targetDateTimeLabel->text());
         }
     });
-    convOutRow->addStretch();
     convOutRow->addWidget(m_copyTzBtn);
     convLayout->addLayout(convOutRow);
+    convLayout->addWidget(m_tzDiffLabel);
+    convLayout->addWidget(m_targetDstLabel);
 
     connect(m_sourceTzCombo, &ElaComboBox::currentIndexChanged, this, &TimePage::convertTimezone);
     connect(m_targetTzCombo, &ElaComboBox::currentIndexChanged, this, &TimePage::convertTimezone);
@@ -437,16 +446,18 @@ void TimePage::setupTimezoneTab(QWidget* tab) {
 
     auto* worldHeader = new QHBoxLayout;
     m_worldHeaderLabel = ui::label({}, 11, ui::Tone::Primary, worldCard);
-    worldHeader->addWidget(m_worldHeaderLabel);
+    m_worldHeaderLabel->setWordWrap(true);
+    worldHeader->addWidget(m_worldHeaderLabel, 1);
     m_refreshWorldBtn = new ElaPushButton({}, worldCard);
     connect(m_refreshWorldBtn, &ElaPushButton::clicked, this, &TimePage::refreshWorldClock);
-    worldHeader->addStretch();
     worldHeader->addWidget(m_refreshWorldBtn);
     worldLayout->addLayout(worldHeader);
 
     m_worldClockTable = new QTableWidget(worldCard);
+    m_worldClockTable->setObjectName("timeWorldClocks");
     ui::styleTableWidget(m_worldClockTable);
     m_worldClockTable->setColumnCount(4);
+    m_worldClockTable->horizontalHeader()->setMinimumSectionSize(85);
     m_worldClockTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_worldClockTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_worldClockTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
@@ -473,14 +484,14 @@ void TimePage::setupOffsetTab(QWidget* tab) {
     offLayout->setContentsMargins(16, 14, 16, 14);
     offLayout->setSpacing(12);
 
+    auto* offsetForm = wrappingForm();
     auto* row1 = new QHBoxLayout;
     m_baseDateLabel = ui::label({}, 10, ui::Tone::Primary, offsetCard);
-    row1->addWidget(m_baseDateLabel);
     m_offsetBaseDateEdit = new QDateEdit(QDate::currentDate(), offsetCard);
     m_offsetBaseDateEdit->setDisplayFormat("yyyy-MM-dd");
     m_offsetBaseDateEdit->setCalendarPopup(true);
     m_offsetBaseDateEdit->setMinimumWidth(140);
-    row1->addWidget(m_offsetBaseDateEdit);
+    row1->addWidget(m_offsetBaseDateEdit, 1);
 
     m_todayBtn = new ElaPushButton({}, offsetCard);
     connect(m_todayBtn, &ElaPushButton::clicked, this, [this] {
@@ -488,13 +499,10 @@ void TimePage::setupOffsetTab(QWidget* tab) {
         calculateDateOffset();
     });
     row1->addWidget(m_todayBtn);
-    row1->addStretch();
-    offLayout->addLayout(row1);
+    offsetForm->addRow(m_baseDateLabel, row1);
 
-    auto* row2 = new ElaFlowLayout(0, 8, 8);
-    row2->setIsAnimation(false);
+    auto* row2 = new QHBoxLayout;
     m_offsetLabel = ui::label({}, 10, ui::Tone::Primary, offsetCard);
-    row2->addWidget(m_offsetLabel);
 
     m_offsetSpinBox = new ElaSpinBox(offsetCard);
     m_offsetSpinBox->setRange(-99999, 99999);
@@ -503,14 +511,16 @@ void TimePage::setupOffsetTab(QWidget* tab) {
     row2->addWidget(m_offsetSpinBox);
 
     m_offsetUnitCombo = new ElaComboBox(offsetCard);
-    m_offsetUnitCombo->setMinimumWidth(130);
-    row2->addWidget(m_offsetUnitCombo);
+    m_offsetUnitCombo->setMinimumContentsLength(14);
+    m_offsetUnitCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    row2->addWidget(m_offsetUnitCombo, 1);
+    offsetForm->addRow(m_offsetLabel, row2);
+    offLayout->addLayout(offsetForm);
 
     m_calcOffsetBtn = new ElaPushButton({}, offsetCard);
     ui::primaryButton(m_calcOffsetBtn);
     connect(m_calcOffsetBtn, &ElaPushButton::clicked, this, &TimePage::calculateDateOffset);
-    row2->addWidget(m_calcOffsetBtn);
-    offLayout->addLayout(row2);
+    offLayout->addWidget(m_calcOffsetBtn, 0, Qt::AlignLeft);
 
     connect(m_offsetBaseDateEdit, &QDateEdit::dateChanged, this, &TimePage::calculateDateOffset);
     connect(m_offsetSpinBox, &ElaSpinBox::valueChanged, this, &TimePage::calculateDateOffset);
@@ -527,28 +537,30 @@ void TimePage::setupOffsetTab(QWidget* tab) {
 
     auto* resHeader = new QHBoxLayout;
     m_offsetResHeader = ui::label({}, 11, ui::Tone::Primary, resCard);
-    resHeader->addWidget(m_offsetResHeader);
+    m_offsetResHeader->setWordWrap(true);
+    resHeader->addWidget(m_offsetResHeader, 1);
     m_copyOffsetBtn = new ElaPushButton({}, resCard);
     connect(m_copyOffsetBtn, &ElaPushButton::clicked, this, [this] {
         if (m_offsetResultDateLabel) {
             qApp->clipboard()->setText(m_offsetResultDateLabel->text());
         }
     });
-    resHeader->addStretch();
     resHeader->addWidget(m_copyOffsetBtn);
     resLayout->addLayout(resHeader);
 
     auto* dateRow = new QHBoxLayout;
     m_offsetResultDateLabel = ui::label("-", 18, ui::Tone::Primary, resCard);
-    m_offsetResultDateLabel->setStyleSheet("font-weight: bold; color: #4FC3F7;");
+    m_offsetResultDateLabel->setStyleSheet("font-weight: bold;");
     dateRow->addWidget(m_offsetResultDateLabel);
 
     m_offsetResultDayOfWeekLabel = ui::label("-", 12, ui::Tone::Secondary, resCard);
+    m_offsetResultDayOfWeekLabel->setWordWrap(true);
     dateRow->addWidget(m_offsetResultDayOfWeekLabel);
     dateRow->addStretch();
     resLayout->addLayout(dateRow);
 
     m_offsetResultDetailsLabel = ui::label("-", 10, ui::Tone::Secondary, resCard);
+    m_offsetResultDetailsLabel->setWordWrap(true);
     resLayout->addWidget(m_offsetResultDetailsLabel);
 
     tabLayout->addWidget(resCard);
@@ -611,7 +623,9 @@ void TimePage::refreshWorldClock() {
 
     for (int i = 0; i < clocks.size(); ++i) {
         const auto& c = clocks[i];
-        m_worldClockTable->setItem(i, 0, new QTableWidgetItem(c.displayName));
+        auto* city = new QTableWidgetItem(c.displayName);
+        city->setToolTip(c.displayName);
+        m_worldClockTable->setItem(i, 0, city);
         m_worldClockTable->setItem(i, 1, new QTableWidgetItem(c.localTime.toString("yyyy-MM-dd HH:mm:ss")));
         int hours = c.offsetFromUtcSeconds / 3600;
         int mins = std::abs((c.offsetFromUtcSeconds % 3600) / 60);

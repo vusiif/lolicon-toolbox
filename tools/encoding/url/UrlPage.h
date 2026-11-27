@@ -4,7 +4,7 @@
 #include "UrlTypes.h"
 
 class ElaPushButton;
-class ElaLineEdit;
+class ElaComboBox;
 class ElaPlainTextEdit;
 class QLabel;
 class QTableWidget;
@@ -45,9 +45,7 @@ private:
     ElaPushButton* m_clearBtn{nullptr};
 
     // Presets
-    ElaPushButton* m_preset1Btn{nullptr};
-    ElaPushButton* m_preset2Btn{nullptr};
-    ElaPushButton* m_preset3Btn{nullptr};
+    ElaComboBox* m_samples{nullptr};
 
     // Decoded Result
     ElaPlainTextEdit* m_outputEdit{nullptr};

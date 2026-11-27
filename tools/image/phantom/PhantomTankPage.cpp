@@ -4,6 +4,7 @@
 
 #include <ElaPushButton.h>
 #include <ElaComboBox.h>
+#include <ElaFlowLayout.h>
 #include <ElaSlider.h>
 #include <ElaScrollArea.h>
 #include <ElaTheme.h>
@@ -22,6 +23,7 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QResizeEvent>
 #include <QTimer>
 
 namespace phantom {
@@ -36,7 +38,7 @@ public:
     };
 
     explicit PhantomPreviewCanvas(QWidget* parent = nullptr) : QWidget(parent) {
-        setMinimumSize(320, 280);
+        setMinimumHeight(240);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     }
 
@@ -90,8 +92,11 @@ protected:
             const QRect imgRect(px, py, scaledSize.width(), scaledSize.height());
             p.drawImage(imgRect, m_image);
         } else {
-            p.setPen(QColor(128, 128, 128, 160));
-            p.drawText(r, Qt::AlignCenter, tr("Generated Phantom Tank preview will appear here"));
+            const bool darkBackground = m_bgMode == BgMode::Black ||
+                (m_bgMode == BgMode::SliderValue && m_luminance < 140);
+            p.setPen(darkBackground ? QColor(235, 235, 235) : QColor(52, 52, 52));
+            p.drawText(r.adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
+                       tr("Generated Phantom Tank preview will appear here"));
         }
 
         // Outer border
@@ -113,7 +118,7 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -133,25 +138,26 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     backdrop();
 
     auto* mainLayout = new QVBoxLayout(content);
-    mainLayout->setContentsMargins(32, 28, 32, 28);
-    mainLayout->setSpacing(16);
+    mainLayout->setContentsMargins(16, 16, 16, 16);
+    mainLayout->setSpacing(14);
 
     // Header
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_title->setWordWrap(true);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     mainLayout->addWidget(m_title);
     mainLayout->addWidget(m_hint);
 
-    // Content Grid (Left: inputs & controls; Right: preview & actions)
-    auto* splitRow = new QHBoxLayout;
-    splitRow->setSpacing(20);
-    mainLayout->addLayout(splitRow, 1);
+    m_workspaceLayout = new QBoxLayout(QBoxLayout::TopToBottom);
+    m_workspaceLayout->setObjectName("phantomWorkspace");
+    m_workspaceLayout->setSpacing(14);
+    mainLayout->addLayout(m_workspaceLayout, 1);
 
     // Left Column: Source Cards & Parameters
     auto* leftCol = new QVBoxLayout;
     leftCol->setSpacing(14);
-    splitRow->addLayout(leftCol, 4);
+    m_workspaceLayout->addLayout(leftCol, 4);
 
     // Card 1: Dual Image Inputs
     auto* inputCard = new QFrame(content);
@@ -160,54 +166,50 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     inputCardLayout->setContentsMargins(14, 14, 14, 14);
     inputCardLayout->setSpacing(10);
 
-    auto* sourcesRow = new QHBoxLayout;
+    auto* sourcesRow = new QGridLayout;
     sourcesRow->setSpacing(12);
+    sourcesRow->setColumnStretch(0, 1);
+    sourcesRow->setColumnStretch(1, 1);
 
     // Surface Input
-    auto* surfBox = new QVBoxLayout;
     auto* surfTitle = ui::label(tr("Surface Image (White BG)"), 11, ui::Tone::Primary, inputCard);
+    surfTitle->setWordWrap(true);
     m_surfacePreview = new QLabel(inputCard);
-    m_surfacePreview->setFixedSize(140, 110);
+    m_surfacePreview->setFixedSize(128, 96);
     m_surfacePreview->setAlignment(Qt::AlignCenter);
     m_surfacePreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
     m_surfaceInfoLabel = ui::label(tr("No image loaded"), 9, ui::Tone::Secondary, inputCard);
     m_surfaceBrowseBtn = new ElaPushButton(tr("Choose Surface..."), inputCard);
-    surfBox->addWidget(surfTitle);
-    surfBox->addWidget(m_surfacePreview);
-    surfBox->addWidget(m_surfaceInfoLabel);
-    surfBox->addWidget(m_surfaceBrowseBtn);
-    sourcesRow->addLayout(surfBox);
-
-    // Swap Button
-    auto* swapBox = new QVBoxLayout;
-    swapBox->addStretch();
-    m_swapBtn = new ElaPushButton(tr("<-> Swap"), inputCard);
-    swapBox->addWidget(m_swapBtn);
-    swapBox->addStretch();
-    sourcesRow->addLayout(swapBox);
+    sourcesRow->addWidget(surfTitle, 0, 0);
+    sourcesRow->addWidget(m_surfacePreview, 1, 0, Qt::AlignHCenter);
+    sourcesRow->addWidget(m_surfaceInfoLabel, 2, 0);
+    sourcesRow->addWidget(m_surfaceBrowseBtn, 3, 0);
 
     // Hidden Input
-    auto* hidBox = new QVBoxLayout;
     auto* hidTitle = ui::label(tr("Hidden Image (Black BG)"), 11, ui::Tone::Primary, inputCard);
+    hidTitle->setWordWrap(true);
     m_hiddenPreview = new QLabel(inputCard);
-    m_hiddenPreview->setFixedSize(140, 110);
+    m_hiddenPreview->setFixedSize(128, 96);
     m_hiddenPreview->setAlignment(Qt::AlignCenter);
     m_hiddenPreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
     m_hiddenInfoLabel = ui::label(tr("No image loaded"), 9, ui::Tone::Secondary, inputCard);
     m_hiddenBrowseBtn = new ElaPushButton(tr("Choose Hidden..."), inputCard);
-    hidBox->addWidget(hidTitle);
-    hidBox->addWidget(m_hiddenPreview);
-    hidBox->addWidget(m_hiddenInfoLabel);
-    hidBox->addWidget(m_hiddenBrowseBtn);
-    sourcesRow->addLayout(hidBox);
+    sourcesRow->addWidget(hidTitle, 0, 1);
+    sourcesRow->addWidget(m_hiddenPreview, 1, 1, Qt::AlignHCenter);
+    sourcesRow->addWidget(m_hiddenInfoLabel, 2, 1);
+    sourcesRow->addWidget(m_hiddenBrowseBtn, 3, 1);
 
+    m_swapBtn = new ElaPushButton(tr("<-> Swap"), inputCard);
     inputCardLayout->addLayout(sourcesRow);
+    inputCardLayout->addWidget(m_swapBtn, 0, Qt::AlignHCenter);
     leftCol->addWidget(inputCard);
 
     // Card 2: Parameters
     auto* paramCard = new QFrame(content);
     ui::styleCard(paramCard);
     auto* paramLayout = new QFormLayout(paramCard);
+    paramLayout->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    paramLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     paramLayout->setContentsMargins(14, 14, 14, 14);
     paramLayout->setSpacing(10);
 
@@ -294,15 +296,15 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     hConRow->addWidget(m_hiddenConValLabel);
     paramLayout->addRow(ui::label(tr("Hidden Contrast:"), 10, ui::Tone::Primary, paramCard), hConRow);
 
-    auto* actionBtnRow = new QHBoxLayout;
-    actionBtnRow->setSpacing(8);
+    auto* actionBtnRow = new ElaFlowLayout(0, 8, 6);
+    actionBtnRow->setIsAnimation(false);
     m_autoTuneBtn = new ElaPushButton(tr("✨ Auto Optimize"), paramCard);
     m_autoTuneBtn->setEnabled(false);
     m_generateBtn = new ElaPushButton(tr("Generate Phantom Tank"), paramCard);
     ui::primaryButton(m_generateBtn);
     m_generateBtn->setEnabled(false);
     actionBtnRow->addWidget(m_autoTuneBtn);
-    actionBtnRow->addWidget(m_generateBtn, 1);
+    actionBtnRow->addWidget(m_generateBtn);
     paramLayout->addRow(actionBtnRow);
 
     leftCol->addWidget(paramCard);
@@ -311,7 +313,7 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     // Right Column: Live Dual-State Preview & Export
     auto* rightCol = new QVBoxLayout;
     rightCol->setSpacing(12);
-    splitRow->addLayout(rightCol, 5);
+    m_workspaceLayout->addLayout(rightCol, 5);
 
     auto* previewCard = new QFrame(content);
     ui::styleCard(previewCard);
@@ -321,11 +323,12 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
 
     // Preview canvas
     m_previewCanvas = new PhantomPreviewCanvas(previewCard);
+    m_previewCanvas->setObjectName("phantomCanvas");
     previewCardLayout->addWidget(m_previewCanvas, 1);
 
     // Background Controls Row
-    auto* bgControlRow = new QHBoxLayout;
-    bgControlRow->setSpacing(8);
+    auto* bgControlRow = new ElaFlowLayout(0, 8, 6);
+    bgControlRow->setIsAnimation(false);
 
     m_bgWhiteBtn = new ElaPushButton(tr("White BG"), previewCard);
     m_bgBlackBtn = new ElaPushButton(tr("Black BG"), previewCard);
@@ -336,7 +339,6 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     bgControlRow->addWidget(m_bgBlackBtn);
     bgControlRow->addWidget(m_bgGridBtn);
     bgControlRow->addWidget(m_fadeAnimBtn);
-    bgControlRow->addStretch();
     previewCardLayout->addLayout(bgControlRow);
 
     // Dynamic slider row
@@ -352,7 +354,8 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     previewCardLayout->addLayout(sliderRow);
 
     // Export Row
-    auto* exportRow = new QHBoxLayout;
+    auto* exportRow = new ElaFlowLayout(0, 8, 6);
+    exportRow->setIsAnimation(false);
     m_saveBtn = new ElaPushButton(tr("Save As PNG..."), previewCard);
     ui::primaryButton(m_saveBtn);
     m_saveBtn->setEnabled(false);
@@ -361,10 +364,10 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
 
     exportRow->addWidget(m_saveBtn);
     exportRow->addWidget(m_copyBtn);
-    exportRow->addStretch();
     previewCardLayout->addLayout(exportRow);
 
     m_statusLabel = ui::label({}, 9, ui::Tone::Secondary, previewCard);
+    m_statusLabel->setWordWrap(true);
     previewCardLayout->addWidget(m_statusLabel);
 
     rightCol->addWidget(previewCard, 1);
@@ -432,6 +435,14 @@ void PhantomTankPage::changeEvent(QEvent* event) {
         retranslate();
     }
     QWidget::changeEvent(event);
+}
+
+void PhantomTankPage::resizeEvent(QResizeEvent* event) {
+    ToolPage::resizeEvent(event);
+    if (m_workspaceLayout) {
+        m_workspaceLayout->setDirection(event->size().width() >= 840
+            ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    }
 }
 
 void PhantomTankPage::retranslate() {

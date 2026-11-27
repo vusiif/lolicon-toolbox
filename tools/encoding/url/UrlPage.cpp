@@ -3,17 +3,16 @@
 #include "UiTheme.h"
 
 #include <ElaPushButton.h>
-#include <ElaLineEdit.h>
+#include <ElaComboBox.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaScrollArea.h>
-#include <ElaTheme.h>
+#include <ElaFlowLayout.h>
 
 #include <QApplication>
 #include <QClipboard>
 #include <QEvent>
 #include <QFrame>
 #include <QGridLayout>
-#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QTableWidget>
@@ -28,8 +27,7 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -42,8 +40,8 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     contentLayout->setSpacing(16);
 
     // Title & Hint
-    m_title = ui::label(tr("URL Percent-Encoding & Malformed Escape Repair"), 18, ui::Tone::Primary, content);
-    m_hint = ui::label(tr("Decode/Encode URLs, eliminate double or nested %25 escapes, recover GBK/UTF-8 percent-encoded text, and parse query parameters."),
+    m_title = ui::label(tr("URL Codec"), 18, ui::Tone::Primary, content);
+    m_hint = ui::label(tr("Encode, decode, or unwrap nested escapes. Inspect text encodings and query parameters."),
                        10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     contentLayout->addWidget(m_title);
@@ -60,46 +58,40 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     inputCardLayout->addWidget(inputHeader);
 
     m_inputEdit = new ElaPlainTextEdit(inputCard);
+    m_inputEdit->setObjectName("urlInput");
     m_inputEdit->setFont(QFont("Consolas", 10));
-    m_inputEdit->setMinimumHeight(80);
-    m_inputEdit->setMaximumHeight(120);
+    m_inputEdit->setMinimumHeight(68);
+    m_inputEdit->setMaximumHeight(100);
     m_inputEdit->setPlaceholderText(tr("Paste URL or encoded text here (e.g. %25E4%25BD%25A0 or %C4%E3%BA%C3)..."));
     inputCardLayout->addWidget(m_inputEdit);
 
     // Actions Row
-    auto* actionsRow = new QHBoxLayout;
-    actionsRow->setSpacing(10);
+    auto* actionsRow = new ElaFlowLayout(0, 8, 6);
+    actionsRow->setIsAnimation(false);
 
-    m_decodeBtn = new ElaPushButton(tr("🔓 Standard Decode"), inputCard);
-    m_recursiveBtn = new ElaPushButton(tr("⚡ Deep Unescape (Auto Fix %25)"), inputCard);
+    m_decodeBtn = new ElaPushButton(tr("Decode"), inputCard);
+    m_recursiveBtn = new ElaPushButton(tr("Decode all layers"), inputCard);
+    m_recursiveBtn->setObjectName("urlDeepDecode");
     ui::primaryButton(m_recursiveBtn);
 
-    m_encodeBtn = new ElaPushButton(tr("🔒 Encode"), inputCard);
+    m_encodeBtn = new ElaPushButton(tr("Encode"), inputCard);
     m_clearBtn = new ElaPushButton(tr("Clear"), inputCard);
 
     actionsRow->addWidget(m_recursiveBtn);
     actionsRow->addWidget(m_decodeBtn);
     actionsRow->addWidget(m_encodeBtn);
     actionsRow->addWidget(m_clearBtn);
-    actionsRow->addStretch();
     inputCardLayout->addLayout(actionsRow);
 
-    // Presets Row
-    auto* presetRow = new QHBoxLayout;
-    presetRow->setSpacing(8);
-
-    auto* pLabel = ui::label(tr("Samples:"), 9, ui::Tone::Secondary, inputCard);
-    presetRow->addWidget(pLabel);
-
-    m_preset1Btn = new ElaPushButton(tr("Double Encoded (%25E4...)"), inputCard);
-    m_preset2Btn = new ElaPushButton(tr("GBK Encoded (%C4%E3...)"), inputCard);
-    m_preset3Btn = new ElaPushButton(tr("Full URL with Query"), inputCard);
-
-    for (auto* btn : {m_preset1Btn, m_preset2Btn, m_preset3Btn}) {
-        presetRow->addWidget(btn);
-    }
-    presetRow->addStretch();
-    inputCardLayout->addLayout(presetRow);
+    m_samples = new ElaComboBox(inputCard);
+    m_samples->setObjectName("urlSamples");
+    m_samples->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_samples->setMinimumContentsLength(12);
+    m_samples->addItem(QString());
+    m_samples->addItem(QString(), QStringLiteral("https://example.com/search?q=%25E4%25BD%25A0%25E5%25A5%25BD%2520%25E4%25B8%2596%25E7%2595%258C"));
+    m_samples->addItem(QString(), QStringLiteral("%C4%E3%BA%C3%CA%C0%BD%E7"));
+    m_samples->addItem(QString(), QStringLiteral("https://api.site.com/v1/user?id=1024&name=%E6%9D%8E%E9%9B%B7&token=xyz998&action=%252Fhome"));
+    inputCardLayout->addWidget(m_samples);
 
     contentLayout->addWidget(inputCard);
 
@@ -110,17 +102,16 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     outputCardLayout->setContentsMargins(16, 14, 16, 14);
     outputCardLayout->setSpacing(10);
 
-    auto* outHeaderRow = new QHBoxLayout;
-    auto* outTitle = ui::label(tr("Decoded / Processed Output:"), 11, ui::Tone::Primary, outputCard);
+    auto* outHeaderRow = new ElaFlowLayout(0, 8, 6);
+    outHeaderRow->setIsAnimation(false);
+    auto* outTitle = ui::label(tr("Result"), 11, ui::Tone::Primary, outputCard);
     m_depthLabel = ui::label(tr("Depth: 0"), 9, ui::Tone::Secondary, outputCard);
     m_copyDecodedBtn = new ElaPushButton(tr("Copy Output"), outputCard);
 
     outHeaderRow->addWidget(outTitle);
-    outHeaderRow->addSpacing(12);
-    outHeaderRow->addWidget(m_depthLabel);
-    outHeaderRow->addStretch();
     outHeaderRow->addWidget(m_copyDecodedBtn);
     outputCardLayout->addLayout(outHeaderRow);
+    outputCardLayout->addWidget(m_depthLabel);
 
     m_outputEdit = new ElaPlainTextEdit(outputCard);
     m_outputEdit->setFont(QFont("Consolas", 10));
@@ -138,7 +129,7 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     charsetCardLayout->setContentsMargins(16, 14, 16, 14);
     charsetCardLayout->setSpacing(10);
 
-    auto* csTitle = ui::label(tr("Charset Mismatch Recovery Candidates (字符集还原比对):"), 11, ui::Tone::Primary, charsetCard);
+    auto* csTitle = ui::label(tr("Text encodings"), 11, ui::Tone::Primary, charsetCard);
     charsetCardLayout->addWidget(csTitle);
 
     auto* csGrid = new QGridLayout;
@@ -147,6 +138,7 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
 
     auto* utf8Title = ui::label(tr("UTF-8:"), 10, ui::Tone::Secondary, charsetCard);
     m_utf8Label = new QLabel("-", charsetCard);
+    m_utf8Label->setObjectName("urlUtf8Candidate");
     m_utf8Label->setFont(QFont("Consolas", 10));
     m_utf8Label->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
@@ -155,15 +147,22 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     m_gbkLabel->setFont(QFont("Consolas", 10));
     m_gbkLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
-    auto* big5Title = ui::label(tr("Big5 (繁体):"), 10, ui::Tone::Secondary, charsetCard);
+    auto* big5Title = ui::label(tr("Big5:"), 10, ui::Tone::Secondary, charsetCard);
     m_big5Label = new QLabel("-", charsetCard);
     m_big5Label->setFont(QFont("Consolas", 10));
     m_big5Label->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
-    auto* sjisTitle = ui::label(tr("Shift-JIS (日文):"), 10, ui::Tone::Secondary, charsetCard);
+    auto* sjisTitle = ui::label(tr("Shift-JIS:"), 10, ui::Tone::Secondary, charsetCard);
     m_shiftJisLabel = new QLabel("-", charsetCard);
     m_shiftJisLabel->setFont(QFont("Consolas", 10));
     m_shiftJisLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
+    for (auto* label : {m_utf8Label, m_gbkLabel, m_big5Label, m_shiftJisLabel}) {
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    }
+    csGrid->setColumnStretch(1, 1);
 
     csGrid->addWidget(utf8Title, 0, 0);
     csGrid->addWidget(m_utf8Label, 0, 1);
@@ -184,19 +183,19 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     paramCardLayout->setContentsMargins(16, 14, 16, 14);
     paramCardLayout->setSpacing(10);
 
-    auto* paramHeaderRow = new QHBoxLayout;
-    auto* paramTitle = ui::label(tr("URL Query Parameters Breakdown (参数表格):"), 11, ui::Tone::Primary, paramCard);
+    auto* paramHeaderRow = new ElaFlowLayout(0, 8, 6);
+    paramHeaderRow->setIsAnimation(false);
+    auto* paramTitle = ui::label(tr("Query parameters"), 11, ui::Tone::Primary, paramCard);
     auto* copyParamBtn = new ElaPushButton(tr("Copy Parameters (JSON)"), paramCard);
 
     paramHeaderRow->addWidget(paramTitle);
-    paramHeaderRow->addStretch();
     paramHeaderRow->addWidget(copyParamBtn);
     paramCardLayout->addLayout(paramHeaderRow);
 
     m_paramTable = new QTableWidget(paramCard);
     ui::styleTableWidget(m_paramTable);
     m_paramTable->setColumnCount(2);
-    m_paramTable->setHorizontalHeaderLabels({tr("Key (键)"), tr("Value (值)")});
+    m_paramTable->setHorizontalHeaderLabels({tr("Key"), tr("Value")});
     m_paramTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_paramTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_paramTable->verticalHeader()->setVisible(false);
@@ -214,21 +213,19 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     connect(m_encodeBtn, &ElaPushButton::clicked, this, &UrlPage::onEncodeClicked);
     connect(m_clearBtn, &ElaPushButton::clicked, this, &UrlPage::onClearClicked);
 
-    connect(m_preset1Btn, &ElaPushButton::clicked, this, [this] {
-        onPresetClicked("https://example.com/search?q=%25E4%25BD%25A0%25E5%25A5%25BD%2520%25E4%25B8%2596%25E7%2595%258C");
-    });
-    connect(m_preset2Btn, &ElaPushButton::clicked, this, [this] {
-        onPresetClicked("%C4%E3%BA%C3%CA%C0%BD%E7"); // "你好世界" in GBK
-    });
-    connect(m_preset3Btn, &ElaPushButton::clicked, this, [this] {
-        onPresetClicked("https://api.site.com/v1/user?id=1024&name=%E6%9D%8E%E9%9B%B7&token=xyz998&action=%252Fhome");
+    connect(m_samples, &QComboBox::activated, this, [this](int index) {
+        if (const auto sample = m_samples->itemData(index); sample.isValid()) {
+            onPresetClicked(sample.toString());
+            m_samples->setCurrentIndex(0);
+        }
     });
 
     connect(m_copyDecodedBtn, &ElaPushButton::clicked, this, &UrlPage::onCopyDecodedClicked);
     connect(copyParamBtn, &ElaPushButton::clicked, this, &UrlPage::onCopyParamClicked);
 
     // Initial run
-    onPresetClicked("https://example.com/search?q=%25E4%25BD%25A0%25E5%25A5%25BD%2520%25E4%25B8%2596%25E7%2595%258C");
+    retranslate();
+    onPresetClicked(m_samples->itemData(1).toString());
 }
 
 void UrlPage::onPresetClicked(const QString& sample) {
@@ -257,6 +254,7 @@ void UrlPage::onEncodeClicked() {
 }
 
 void UrlPage::onClearClicked() {
+    m_lastResult = {};
     m_inputEdit->clear();
     m_outputEdit->clear();
     m_depthLabel->setText(tr("Depth: 0"));
@@ -311,16 +309,18 @@ void UrlPage::changeEvent(QEvent* event) {
 }
 
 void UrlPage::retranslate() {
-    m_title->setText(tr("URL Percent-Encoding & Malformed Escape Repair"));
-    m_hint->setText(tr("Decode/Encode URLs, eliminate double or nested %25 escapes, recover GBK/UTF-8 percent-encoded text, and parse query parameters."));
-    m_decodeBtn->setText(tr("🔓 Standard Decode"));
-    m_recursiveBtn->setText(tr("⚡ Deep Unescape (Auto Fix %25)"));
-    m_encodeBtn->setText(tr("🔒 Encode"));
+    m_title->setText(tr("URL Codec"));
+    m_hint->setText(tr("Encode, decode, or unwrap nested escapes. Inspect text encodings and query parameters."));
+    m_decodeBtn->setText(tr("Decode"));
+    m_recursiveBtn->setText(tr("Decode all layers"));
+    m_encodeBtn->setText(tr("Encode"));
     m_clearBtn->setText(tr("Clear"));
     m_copyDecodedBtn->setText(tr("Copy Output"));
-    m_preset1Btn->setText(tr("Double Encoded (%25E4...)"));
-    m_preset2Btn->setText(tr("GBK Encoded (%C4%E3...)"));
-    m_preset3Btn->setText(tr("Full URL with Query"));
+    m_samples->setItemText(0, tr("Samples…"));
+    m_samples->setAccessibleName(tr("Samples…"));
+    m_samples->setItemText(1, tr("Double Encoded (%25E4...)"));
+    m_samples->setItemText(2, tr("GBK Encoded (%C4%E3...)"));
+    m_samples->setItemText(3, tr("Full URL with Query"));
 }
 
 } // namespace urlcodec

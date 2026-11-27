@@ -9,8 +9,8 @@ class ElaDoubleSpinBox;
 class ElaLineEdit;
 class ElaComboBox;
 class ElaScrollArea;
+class QBoxLayout;
 class QLabel;
-class QStackedWidget;
 
 namespace obfuscation {
 
@@ -25,6 +25,7 @@ public:
 
 protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
@@ -44,12 +45,16 @@ private:
     void updateControlsState();
     void loadImage(const QString& path);
     void setImage(const QImage& img, const QString& sourceInfo = QString());
+    void showResult(const QImage& image);
     ScrambleOptions currentOptions() const;
 
     QLabel* m_title{nullptr};
     QLabel* m_hint{nullptr};
+    ElaScrollArea* m_scroll{nullptr};
+    QBoxLayout* m_workspaceLayout{nullptr};
 
     // Source Card
+    QLabel* m_sourceTitle{nullptr};
     QLabel* m_sourcePreview{nullptr};
     QLabel* m_sourceInfoLabel{nullptr};
     ElaPushButton* m_browseBtn{nullptr};
@@ -66,6 +71,7 @@ private:
     ElaPushButton* m_resetDoubleKeyBtn{nullptr};
 
     QWidget* m_stringKeyWidget{nullptr};
+    QLabel* m_stringKeyLabel{nullptr};
     ElaLineEdit* m_stringKeyEdit{nullptr};
     ElaPushButton* m_randomKeyBtn{nullptr};
     ElaPushButton* m_resetStringKeyBtn{nullptr};
@@ -74,6 +80,7 @@ private:
     ElaPushButton* m_restoreBtn{nullptr};
 
     // Result Card
+    QLabel* m_resultTitle{nullptr};
     ObfuscationPreviewCanvas* m_previewCanvas{nullptr};
     ElaPushButton* m_saveBtn{nullptr};
     ElaPushButton* m_copyBtn{nullptr};

@@ -7,6 +7,7 @@
 class ElaPushButton;
 class ElaSpinBox;
 class ElaLineEdit;
+class ElaPlainTextEdit;
 class QLabel;
 class QTableWidget;
 
@@ -65,7 +66,7 @@ private:
 
     // Results Display
     QLabel* m_totalDisplayLabel{nullptr};
-    QLabel* m_formulaDisplayLabel{nullptr};
+    ElaPlainTextEdit* m_formulaDisplay{nullptr};
     QLabel* m_statsDisplayLabel{nullptr};
     ElaPushButton* m_copyResultBtn{nullptr};
 

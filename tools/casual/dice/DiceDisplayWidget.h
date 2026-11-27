@@ -24,12 +24,16 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     QSize sizeHint() const override;
 
 private slots:
     void onAnimTick();
 
 private:
+    int columns() const;
+    int canvasHeight() const;
+
     struct DisplayDie {
         int sides = 6;
         int value = 1;

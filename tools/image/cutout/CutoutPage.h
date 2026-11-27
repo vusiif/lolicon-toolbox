@@ -6,6 +6,7 @@
 class ElaComboBox;
 class ElaPushButton;
 class ElaSlider;
+class QBoxLayout;
 class QCheckBox;
 class QFrame;
 class QLabel;
@@ -24,6 +25,7 @@ protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private slots:
     void openImage();
@@ -41,6 +43,7 @@ private:
 
     QLabel* m_title{nullptr};
     QLabel* m_hint{nullptr};
+    QBoxLayout* m_workspaceLayout{nullptr};
 
     ElaPushButton* m_openBtn{nullptr};
     ElaPushButton* m_saveBtn{nullptr};

@@ -5,16 +5,17 @@
 
 class ElaPlainTextEdit;
 class ElaPushButton;
-class ElaLineEdit;
+class QGridLayout;
 class QLabel;
 
 namespace case_converter {
 
 struct FormatCard {
     CaseMode mode;
-    QString titleKey;
+    const char* titleKey;
+    QWidget* container = nullptr;
     QLabel* label = nullptr;
-    ElaLineEdit* edit = nullptr;
+    ElaPlainTextEdit* edit = nullptr;
     ElaPushButton* copyBtn = nullptr;
 };
 
@@ -25,6 +26,7 @@ public:
 
 protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private slots:
     void onInputChanged();
@@ -35,6 +37,7 @@ private slots:
 private:
     void retranslateUi();
     void updatePreviews();
+    void updatePreviewColumns(int width);
     void updateStats();
 
     QLabel* m_title = nullptr;
@@ -57,6 +60,8 @@ private:
     ElaPushButton* m_btnPaste = nullptr;
 
     // Preview cards
+    QGridLayout* m_previewGrid = nullptr;
+    int m_previewColumns = 0;
     QList<FormatCard> m_cards;
 };
 

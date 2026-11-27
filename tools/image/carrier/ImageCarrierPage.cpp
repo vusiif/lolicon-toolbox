@@ -5,7 +5,7 @@
 #include <ElaPushButton.h>
 #include <ElaLineEdit.h>
 #include <ElaScrollArea.h>
-#include <ElaTheme.h>
+#include <ElaFlowLayout.h>
 
 #include <QApplication>
 #include <QFileDialog>
@@ -15,7 +15,6 @@
 #include <QMimeData>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QFormLayout>
 #include <QLabel>
 #include <QTabWidget>
 #include <QImageReader>
@@ -31,6 +30,20 @@ QString formatBytes(qint64 bytes) {
     return QStringLiteral("%1 GB").arg(bytes / (1024.0 * 1024.0 * 1024.0), 0, 'f', 2);
 }
 
+void showPreview(QLabel* preview, const QString& path) {
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const auto size = reader.size();
+    if (size.isValid()) reader.setScaledSize(size.scaled(preview->size(), Qt::KeepAspectRatio));
+    const auto image = reader.read();
+    if (!image.isNull()) {
+        preview->setPixmap(QPixmap::fromImage(image.scaled(preview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    } else {
+        preview->clear();
+    }
+    preview->setVisible(!image.isNull());
+}
+
 } // namespace
 
 ImageCarrierPage::ImageCarrierPage(QWidget* parent)
@@ -42,8 +55,7 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
     outer->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
+    ui::styleToolScrollArea(scroll);
     outer->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -52,8 +64,8 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
     scroll->viewport()->setAutoFillBackground(false);
 
     auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(32, 28, 32, 28);
-    layout->setSpacing(16);
+    layout->setContentsMargins(20, 20, 20, 20);
+    layout->setSpacing(12);
 
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
@@ -62,6 +74,7 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
     layout->addWidget(m_hint);
 
     m_tabWidget = new QTabWidget(content);
+    m_tabWidget->setObjectName("carrierModes");
     ui::styleTabWidget(m_tabWidget);
     layout->addWidget(m_tabWidget);
 
@@ -70,52 +83,62 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
     // ==========================================
     m_packTab = new QWidget(m_tabWidget);
     auto* packLayout = new QVBoxLayout(m_packTab);
-    packLayout->setContentsMargins(16, 16, 16, 16);
-    packLayout->setSpacing(14);
+    packLayout->setContentsMargins(12, 12, 12, 12);
+    packLayout->setSpacing(10);
+
+    auto* packInputs = new QFrame(m_packTab);
+    ui::styleCard(packInputs);
+    auto* packInputsLayout = new QVBoxLayout(packInputs);
+    packInputsLayout->setContentsMargins(14, 12, 14, 12);
+    packInputsLayout->setSpacing(8);
 
     auto* coverRow = new QHBoxLayout;
     m_coverEdit = new ElaLineEdit(m_packTab);
-    m_coverEdit->setPlaceholderText(tr("Select or drop a cover image (PNG, JPEG, WebP, GIF)..."));
+    m_coverEdit->setObjectName("carrierCover");
+    m_coverEdit->setPlaceholderText(tr("Choose or drop an image"));
     m_coverBrowseBtn = new ElaPushButton(m_packTab);
     coverRow->addWidget(m_coverEdit, 1);
     coverRow->addWidget(m_coverBrowseBtn);
 
-    auto* coverPreviewRow = new QHBoxLayout;
     m_coverPreview = new QLabel(m_packTab);
+    m_coverPreview->setObjectName("carrierCoverPreview");
     m_coverPreview->setFixedSize(140, 100);
     m_coverPreview->setAlignment(Qt::AlignCenter);
     m_coverPreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
-    coverPreviewRow->addWidget(m_coverPreview);
-    coverPreviewRow->addStretch();
+    m_coverPreview->hide();
 
     auto* payloadRow = new QHBoxLayout;
     m_payloadEdit = new ElaLineEdit(m_packTab);
-    m_payloadEdit->setPlaceholderText(tr("Select an archive or data file to hide (.zip, .7z, .rar, etc.)..."));
+    m_payloadEdit->setObjectName("carrierPayload");
+    m_payloadEdit->setPlaceholderText(tr("Choose or drop a file"));
     m_payloadBrowseBtn = new ElaPushButton(m_packTab);
     payloadRow->addWidget(m_payloadEdit, 1);
     payloadRow->addWidget(m_payloadBrowseBtn);
 
     m_payloadInfoLabel = ui::label({}, 10, ui::Tone::Secondary, m_packTab);
+    m_payloadInfoLabel->setTextFormat(Qt::PlainText);
+    m_payloadInfoLabel->hide();
 
     auto* packActionRow = new QHBoxLayout;
     m_packBtn = new ElaPushButton(m_packTab);
+    m_packBtn->setObjectName("carrierPack");
     ui::primaryButton(m_packBtn);
     m_packBtn->setEnabled(false);
     packActionRow->addWidget(m_packBtn);
     packActionRow->addStretch();
 
     m_packStatusLabel = ui::label({}, 10, ui::Tone::Secondary, m_packTab);
-    m_packStatusLabel->setWordWrap(true);
+    m_packStatusLabel->setTextFormat(Qt::PlainText);
 
     m_coverStepLabel = ui::label({}, 11, ui::Tone::Primary, m_packTab);
-    packLayout->addWidget(m_coverStepLabel);
-    packLayout->addLayout(coverRow);
-    packLayout->addLayout(coverPreviewRow);
+    packInputsLayout->addWidget(m_coverStepLabel);
+    packInputsLayout->addLayout(coverRow);
+    packInputsLayout->addWidget(m_coverPreview, 0, Qt::AlignLeft);
     m_payloadStepLabel = ui::label({}, 11, ui::Tone::Primary, m_packTab);
-    packLayout->addWidget(m_payloadStepLabel);
-    packLayout->addLayout(payloadRow);
-    packLayout->addWidget(m_payloadInfoLabel);
-    packLayout->addSpacing(8);
+    packInputsLayout->addWidget(m_payloadStepLabel);
+    packInputsLayout->addLayout(payloadRow);
+    packInputsLayout->addWidget(m_payloadInfoLabel);
+    packLayout->addWidget(packInputs);
     packLayout->addLayout(packActionRow);
     packLayout->addWidget(m_packStatusLabel);
     packLayout->addStretch();
@@ -127,29 +150,31 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
     // ==========================================
     m_unpackTab = new QWidget(m_tabWidget);
     auto* unpackLayout = new QVBoxLayout(m_unpackTab);
-    unpackLayout->setContentsMargins(16, 16, 16, 16);
-    unpackLayout->setSpacing(14);
+    unpackLayout->setContentsMargins(12, 12, 12, 12);
+    unpackLayout->setSpacing(10);
 
     auto* inspectRow = new QHBoxLayout;
     m_inspectEdit = new ElaLineEdit(m_unpackTab);
+    m_inspectEdit->setObjectName("carrierInspect");
     m_inspectBrowseBtn = new ElaPushButton(m_unpackTab);
     inspectRow->addWidget(m_inspectEdit, 1);
     inspectRow->addWidget(m_inspectBrowseBtn);
 
-    auto* inspectPreviewRow = new QHBoxLayout;
     m_inspectPreview = new QLabel(m_unpackTab);
+    m_inspectPreview->setObjectName("carrierInspectPreview");
     m_inspectPreview->setFixedSize(140, 100);
     m_inspectPreview->setAlignment(Qt::AlignCenter);
     m_inspectPreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
-    inspectPreviewRow->addWidget(m_inspectPreview);
-    inspectPreviewRow->addStretch();
+    m_inspectPreview->hide();
 
     m_analysisSummaryLabel = ui::label({}, 11, ui::Tone::Primary, m_unpackTab);
     m_imageInfoLabel = ui::label({}, 10, ui::Tone::Secondary, m_unpackTab);
     m_payloadInfoUnpackLabel = ui::label({}, 10, ui::Tone::Secondary, m_unpackTab);
 
-    auto* unpackActionRow = new QHBoxLayout;
+    auto* unpackActionRow = new ElaFlowLayout(0, 8, 6);
+    unpackActionRow->setIsAnimation(false);
     m_extractPayloadBtn = new ElaPushButton(m_unpackTab);
+    m_extractPayloadBtn->setObjectName("carrierExtractPayload");
     ui::primaryButton(m_extractPayloadBtn);
     m_extractPayloadBtn->setEnabled(false);
 
@@ -158,20 +183,18 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
 
     unpackActionRow->addWidget(m_extractPayloadBtn);
     unpackActionRow->addWidget(m_extractCleanImageBtn);
-    unpackActionRow->addStretch();
 
     m_unpackStatusLabel = ui::label({}, 10, ui::Tone::Secondary, m_unpackTab);
-    m_unpackStatusLabel->setWordWrap(true);
+    for (auto* label : {m_analysisSummaryLabel, m_imageInfoLabel, m_payloadInfoUnpackLabel, m_unpackStatusLabel})
+        label->setTextFormat(Qt::PlainText);
 
     m_inspectStepLabel = ui::label({}, 11, ui::Tone::Primary, m_unpackTab);
     unpackLayout->addWidget(m_inspectStepLabel);
     unpackLayout->addLayout(inspectRow);
-    unpackLayout->addLayout(inspectPreviewRow);
-    unpackLayout->addSpacing(8);
+    unpackLayout->addWidget(m_inspectPreview, 0, Qt::AlignLeft);
     unpackLayout->addWidget(m_analysisSummaryLabel);
     unpackLayout->addWidget(m_imageInfoLabel);
     unpackLayout->addWidget(m_payloadInfoUnpackLabel);
-    unpackLayout->addSpacing(8);
     unpackLayout->addLayout(unpackActionRow);
     unpackLayout->addWidget(m_unpackStatusLabel);
     unpackLayout->addStretch();
@@ -187,26 +210,44 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
     connect(m_extractPayloadBtn, &ElaPushButton::clicked, this, &ImageCarrierPage::extractPayloadAction);
     connect(m_extractCleanImageBtn, &ElaPushButton::clicked, this, &ImageCarrierPage::extractCleanImageAction);
 
-    connect(m_coverEdit, &ElaLineEdit::textChanged, this, &ImageCarrierPage::updatePackButtonState);
-    connect(m_payloadEdit, &ElaLineEdit::textChanged, this, &ImageCarrierPage::updatePackButtonState);
+    connect(m_coverEdit, &ElaLineEdit::textChanged, this, [this] {
+        m_coverPreview->hide();
+        m_packStatusLabel->clear();
+        updatePackButtonState();
+    });
+    connect(m_coverEdit, &ElaLineEdit::editingFinished, this, [this] {
+        showPreview(m_coverPreview, m_coverEdit->text().trimmed());
+    });
+    connect(m_payloadEdit, &ElaLineEdit::textChanged, this, [this] {
+        updatePackButtonState();
+        m_packStatusLabel->clear();
+        const QFileInfo file(m_payloadEdit->text().trimmed());
+        m_payloadInfoLabel->setVisible(file.isFile());
+        if (file.isFile()) m_payloadInfoLabel->setText(tr("File: %1 (%2)").arg(file.fileName(), formatBytes(file.size())));
+    });
+    connect(m_inspectEdit, &ElaLineEdit::textChanged, this, &ImageCarrierPage::clearAll);
+    connect(m_inspectEdit, &ElaLineEdit::editingFinished, this, [this] {
+        const auto path = m_inspectEdit->text().trimmed();
+        if (!path.isEmpty() && path != m_currentAnalysis.filePath) inspectFile(path);
+    });
 
     retranslate();
 }
 
 void ImageCarrierPage::retranslate() {
-    m_title->setText(tr("Image Carrier & Steganography"));
-    m_hint->setText(tr("Pack archives or hidden data into images, or detect and unpack hidden files from carrier images."));
+    m_title->setText(tr("Image Carrier"));
+    m_hint->setText(tr("Attach a file to an image or extract an existing attachment."));
 
     m_tabWidget->setTabText(0, tr("Pack Carrier Image"));
     m_tabWidget->setTabText(1, tr("Inspect & Unpack"));
 
-    if (m_coverStepLabel) m_coverStepLabel->setText(tr("1. Choose Cover Image:"));
-    if (m_payloadStepLabel) m_payloadStepLabel->setText(tr("2. Choose File to Hide:"));
+    if (m_coverStepLabel) m_coverStepLabel->setText(tr("Cover image"));
+    if (m_payloadStepLabel) m_payloadStepLabel->setText(tr("Attachment"));
     if (m_inspectStepLabel) m_inspectStepLabel->setText(tr("Select or Drop Image to Inspect:"));
 
-    if (m_coverEdit) m_coverEdit->setPlaceholderText(tr("Select or drop a cover image (PNG, JPEG, WebP, GIF)..."));
-    if (m_payloadEdit) m_payloadEdit->setPlaceholderText(tr("Select an archive or data file to hide (.zip, .7z, .rar, etc.)..."));
-    if (m_inspectEdit) m_inspectEdit->setPlaceholderText(tr("Select or drop a carrier image to inspect..."));
+    if (m_coverEdit) m_coverEdit->setPlaceholderText(tr("Choose or drop an image"));
+    if (m_payloadEdit) m_payloadEdit->setPlaceholderText(tr("Choose or drop a file"));
+    if (m_inspectEdit) m_inspectEdit->setPlaceholderText(tr("Choose or drop a carrier"));
 
     m_coverBrowseBtn->setText(tr("Browse..."));
     m_payloadBrowseBtn->setText(tr("Browse..."));
@@ -236,19 +277,11 @@ void ImageCarrierPage::dropEvent(QDropEvent* event) {
             localPath.endsWith(".jpeg", Qt::CaseInsensitive) || localPath.endsWith(".webp", Qt::CaseInsensitive) ||
             localPath.endsWith(".gif", Qt::CaseInsensitive)) {
             m_coverEdit->setText(localPath);
-            QImage img(localPath);
-            if (!img.isNull()) {
-                m_coverPreview->setPixmap(QPixmap::fromImage(
-                    img.scaled(m_coverPreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-            }
+            showPreview(m_coverPreview, localPath);
         } else {
             m_payloadEdit->setText(localPath);
-            m_payloadInfoLabel->setText(tr("File: %1 (%2)").arg(QFileInfo(localPath).fileName(), formatBytes(QFileInfo(localPath).size())));
         }
-        updatePackButtonState();
     } else {
-        // Unpack tab
-        m_inspectEdit->setText(localPath);
         inspectFile(localPath);
     }
     event->acceptProposedAction();
@@ -266,12 +299,7 @@ void ImageCarrierPage::chooseCoverImage() {
         this, tr("Select Cover Image"), {}, tr("Images (*.png *.jpg *.jpeg *.webp *.gif)"));
     if (!path.isEmpty()) {
         m_coverEdit->setText(path);
-        QImage img(path);
-        if (!img.isNull()) {
-            m_coverPreview->setPixmap(QPixmap::fromImage(
-                img.scaled(m_coverPreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-        }
-        updatePackButtonState();
+        showPreview(m_coverPreview, path);
     }
 }
 
@@ -280,16 +308,12 @@ void ImageCarrierPage::choosePayloadFile() {
         this, tr("Select File to Hide"), {}, tr("All Files (*.*)"));
     if (!path.isEmpty()) {
         m_payloadEdit->setText(path);
-        m_payloadInfoLabel->setText(tr("File: %1 (%2)").arg(QFileInfo(path).fileName(), formatBytes(QFileInfo(path).size())));
-        updatePackButtonState();
     }
 }
 
 void ImageCarrierPage::updatePackButtonState() {
-    const bool valid = !m_coverEdit->text().trimmed().isEmpty() &&
-                       QFile::exists(m_coverEdit->text().trimmed()) &&
-                       !m_payloadEdit->text().trimmed().isEmpty() &&
-                       QFile::exists(m_payloadEdit->text().trimmed());
+    const bool valid = QFileInfo(m_coverEdit->text().trimmed()).isFile() &&
+                       QFileInfo(m_payloadEdit->text().trimmed()).isFile();
     m_packBtn->setEnabled(valid);
 }
 
@@ -314,6 +338,7 @@ void ImageCarrierPage::packCarrier() {
     opt.outputPath = outPath;
 
     const auto res = ImageCarrier::pack(opt);
+    ui::setTone(m_packStatusLabel, res.success ? ui::Tone::Success : ui::Tone::Danger);
     if (res.success) {
         m_packStatusLabel->setText(tr("Successfully created carrier image! Saved to: %1 (%2)")
                                        .arg(outPath, formatBytes(res.totalBytes)));
@@ -326,7 +351,6 @@ void ImageCarrierPage::chooseInspectFile() {
     const QString path = QFileDialog::getOpenFileName(
         this, tr("Select Image to Inspect"), {}, tr("Images (*.png *.jpg *.jpeg *.webp *.gif)"));
     if (!path.isEmpty()) {
-        m_inspectEdit->setText(path);
         inspectFile(path);
     }
 }
@@ -335,16 +359,11 @@ void ImageCarrierPage::inspectFile(const QString& path) {
     clearAll();
     m_inspectEdit->setText(path);
 
-    QImage img(path);
-    if (!img.isNull()) {
-        m_inspectPreview->setPixmap(QPixmap::fromImage(
-            img.scaled(m_inspectPreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
-    } else {
-        m_inspectPreview->setText(tr("No Preview"));
-    }
+    showPreview(m_inspectPreview, path);
 
     m_currentAnalysis = ImageCarrier::analyze(path);
     if (!m_currentAnalysis.success()) {
+        ui::setTone(m_analysisSummaryLabel, ui::Tone::Danger);
         m_analysisSummaryLabel->setText(tr("Analysis Error: %1").arg(m_currentAnalysis.error));
         m_imageInfoLabel->clear();
         m_payloadInfoUnpackLabel->clear();
@@ -360,6 +379,7 @@ void ImageCarrierPage::inspectFile(const QString& path) {
                  formatBytes(m_currentAnalysis.totalFileSize)));
 
     if (m_currentAnalysis.hasHiddenPayload) {
+        ui::setTone(m_analysisSummaryLabel, ui::Tone::Primary);
         m_analysisSummaryLabel->setText(tr("Hidden Data Detected!"));
         m_payloadInfoUnpackLabel->setText(
             tr("Payload Type: %1 | Offset: %2 | Hidden Size: %3")
@@ -369,6 +389,7 @@ void ImageCarrierPage::inspectFile(const QString& path) {
         m_extractPayloadBtn->setEnabled(true);
         m_extractCleanImageBtn->setEnabled(true);
     } else {
+        ui::setTone(m_analysisSummaryLabel, ui::Tone::Success);
         m_analysisSummaryLabel->setText(tr("Clean Image (No Hidden Data Detected)"));
         m_payloadInfoUnpackLabel->setText(tr("File contains only valid image stream data."));
         m_extractPayloadBtn->setEnabled(false);
@@ -390,7 +411,9 @@ void ImageCarrierPage::extractPayloadAction() {
     if (dest.isEmpty()) return;
 
     QString error;
-    if (ImageCarrier::extractPayload(m_currentAnalysis.filePath, dest, error)) {
+    const bool success = ImageCarrier::extractPayload(m_currentAnalysis.filePath, dest, error);
+    ui::setTone(m_unpackStatusLabel, success ? ui::Tone::Success : ui::Tone::Danger);
+    if (success) {
         m_unpackStatusLabel->setText(tr("Hidden payload successfully extracted to: %1").arg(dest));
     } else {
         m_unpackStatusLabel->setText(tr("Extraction failed: %1").arg(error));
@@ -411,7 +434,9 @@ void ImageCarrierPage::extractCleanImageAction() {
     if (dest.isEmpty()) return;
 
     QString error;
-    if (ImageCarrier::extractCleanImage(m_currentAnalysis.filePath, dest, error)) {
+    const bool success = ImageCarrier::extractCleanImage(m_currentAnalysis.filePath, dest, error);
+    ui::setTone(m_unpackStatusLabel, success ? ui::Tone::Success : ui::Tone::Danger);
+    if (success) {
         m_unpackStatusLabel->setText(tr("Clean image successfully saved to: %1").arg(dest));
     } else {
         m_unpackStatusLabel->setText(tr("Extraction failed: %1").arg(error));
@@ -421,6 +446,7 @@ void ImageCarrierPage::extractCleanImageAction() {
 void ImageCarrierPage::clearAll() {
     m_currentAnalysis = {};
     m_inspectPreview->clear();
+    m_inspectPreview->hide();
     m_analysisSummaryLabel->clear();
     m_imageInfoLabel->clear();
     m_payloadInfoUnpackLabel->clear();

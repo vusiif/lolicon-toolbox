@@ -7,7 +7,7 @@
 class ElaPushButton;
 class ElaComboBox;
 class ElaLineEdit;
-class ElaScrollArea;
+class ElaPlainTextEdit;
 class QLabel;
 class QTabWidget;
 
@@ -67,10 +67,10 @@ private:
     KMapView* m_kmapView{nullptr};
 
     // Results
-    QLabel* m_sopResultLabel{nullptr};
-    QLabel* m_posResultLabel{nullptr};
-    QLabel* m_verilogResultLabel{nullptr};
-    QLabel* m_cResultLabel{nullptr};
+    ElaPlainTextEdit* m_sopResult{nullptr};
+    ElaPlainTextEdit* m_posResult{nullptr};
+    ElaPlainTextEdit* m_verilogResult{nullptr};
+    ElaPlainTextEdit* m_cResult{nullptr};
     QLabel* m_statsLabel{nullptr};
 
     ElaPushButton* m_copySopBtn{nullptr};

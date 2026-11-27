@@ -8,6 +8,7 @@ class ElaPushButton;
 class ElaComboBox;
 class ElaSlider;
 class ElaSpinBox;
+class QBoxLayout;
 class QLabel;
 class QTimer;
 
@@ -24,6 +25,7 @@ public:
 
 protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
@@ -45,6 +47,7 @@ private:
 
     QLabel* m_title{nullptr};
     QLabel* m_hint{nullptr};
+    QBoxLayout* m_workspaceLayout{nullptr};
 
     // Sources
     QLabel* m_previewA{nullptr};

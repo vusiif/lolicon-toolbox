@@ -5,7 +5,7 @@
 
 class ElaPushButton;
 class ElaLineEdit;
-class ElaTabWidget;
+class QTabWidget;
 class QLabel;
 
 namespace vault {
@@ -43,7 +43,7 @@ private:
     QLabel* m_title{nullptr};
     QLabel* m_hint{nullptr};
 
-    ElaTabWidget* m_tabWidget{nullptr};
+    QTabWidget* m_tabWidget{nullptr};
 
     // Tab 1: Encrypt Pack
     QLabel* m_srcFileLabel{nullptr};

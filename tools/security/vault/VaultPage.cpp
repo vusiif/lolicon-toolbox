@@ -4,7 +4,7 @@
 
 #include <ElaPushButton.h>
 #include <ElaLineEdit.h>
-#include <ElaTabWidget.h>
+#include <QTabWidget>
 #include <ElaScrollArea.h>
 
 #include <QApplication>
@@ -19,6 +19,7 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QTextBoundaryFinder>
 
 namespace vault {
 
@@ -31,6 +32,42 @@ QString formatBytes(qint64 bytes) {
     return QString("%1 GB").arg(QString::number(bytes / (1024.0 * 1024.0 * 1024.0), 'f', 2));
 }
 
+void setFileDetails(QLabel* label, const QString& text, qsizetype displayLimit = -1)
+{
+    label->setTextFormat(Qt::PlainText);
+    label->setToolTip(QStringLiteral("<qt>%1</qt>").arg(text.toHtmlEscaped().replace('\n', "<br>")));
+
+    // Add wrap points without splitting Unicode grapheme clusters.
+    QString visible;
+    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, text);
+    qsizetype start = 0;
+    int runLength = 0;
+    for (qsizetype end = boundary.toNextBoundary(); end >= 0; end = boundary.toNextBoundary()) {
+        if (displayLimit > 0 && end > displayLimit) {
+            visible += QChar(0x2026);
+            break;
+        }
+        const auto cluster = QStringView(text).sliced(start, end - start);
+        const QChar first = text[start];
+        if (first.isSpace()) {
+            runLength = 0;
+        } else if (runLength == 16) {
+            visible += QChar(0x200B);
+            runLength = 0;
+        }
+        visible += cluster;
+        if (first == '/' || first == '\\') {
+            visible += QChar(0x200B);
+            runLength = 0;
+        } else if (!first.isSpace()) {
+            ++runLength;
+        }
+        start = end;
+        if (start == text.size()) break;
+    }
+    label->setText(visible);
+}
+
 } // namespace
 
 VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
@@ -41,8 +78,9 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    outerLayout->addWidget(scroll);
+    scroll->setObjectName("vaultScroll");
+    ui::styleToolScrollArea(scroll);
+    outerLayout->addWidget(scroll, 1);
 
     auto* content = new QWidget(scroll);
     scroll->setWidget(content);
@@ -52,7 +90,7 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     scroll->viewport()->setAutoFillBackground(false);
 
     auto* mainLayout = new QVBoxLayout(content);
-    mainLayout->setContentsMargins(32, 28, 32, 28);
+    mainLayout->setContentsMargins(20, 20, 20, 20);
     mainLayout->setSpacing(16);
 
     // Header
@@ -63,7 +101,9 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     mainLayout->addWidget(m_hint);
 
     // Tab Widget
-    m_tabWidget = new ElaTabWidget(content);
+    m_tabWidget = new QTabWidget(content);
+    m_tabWidget->setObjectName("vaultModes");
+    ui::styleTabWidget(m_tabWidget);
     mainLayout->addWidget(m_tabWidget, 1);
 
     // ------------------------------------------------------------------------
@@ -81,16 +121,14 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     srcLayout->setContentsMargins(14, 14, 14, 14);
     srcLayout->setSpacing(10);
 
-    auto* srcTitle = ui::label(tr("1. Choose Target File to Encrypt"), 11, ui::Tone::Primary, srcCard);
+    auto* srcTitle = ui::label(tr("Source file"), 11, ui::Tone::Primary, srcCard);
     srcLayout->addWidget(srcTitle);
 
-    auto* srcSelectRow = new QHBoxLayout;
     m_srcFileLabel = ui::label(tr("No file selected. Drag and drop file here, or click Browse."), 9, ui::Tone::Secondary, srcCard);
     m_srcFileLabel->setWordWrap(true);
+    srcLayout->addWidget(m_srcFileLabel);
     m_srcBrowseBtn = new ElaPushButton(tr("Browse File..."), srcCard);
-    srcSelectRow->addWidget(m_srcFileLabel, 1);
-    srcSelectRow->addWidget(m_srcBrowseBtn);
-    srcLayout->addLayout(srcSelectRow);
+    srcLayout->addWidget(m_srcBrowseBtn, 0, Qt::AlignLeft);
 
     m_srcInfoLabel = ui::label({}, 9, ui::Tone::Secondary, srcCard);
     srcLayout->addWidget(m_srcInfoLabel);
@@ -101,9 +139,11 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     ui::styleCard(encParamCard);
     auto* encParamLayout = new QFormLayout(encParamCard);
     encParamLayout->setContentsMargins(14, 14, 14, 14);
-    encParamLayout->setSpacing(12);
+    encParamLayout->setSpacing(8);
+    encParamLayout->setRowWrapPolicy(QFormLayout::WrapAllRows);
+    encParamLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
-    auto* encParamTitle = ui::label(tr("2. Configure Encryption Credentials"), 11, ui::Tone::Primary, encParamCard);
+    auto* encParamTitle = ui::label(tr("Encryption settings"), 11, ui::Tone::Primary, encParamCard);
     encParamLayout->addRow(encParamTitle);
 
     // Password row
@@ -117,7 +157,7 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
 
     // Strength row
     m_pwdStrengthLabel = ui::label(tr("Strength: Not set"), 9, ui::Tone::Secondary, encParamCard);
-    encParamLayout->addRow(ui::label({}, 9, ui::Tone::Secondary, encParamCard), m_pwdStrengthLabel);
+    encParamLayout->addRow(m_pwdStrengthLabel);
 
     // Confirm password row
     m_encConfirmEdit = new ElaLineEdit(encParamCard);
@@ -132,15 +172,9 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     destRow->addWidget(m_destBrowseBtn);
     encParamLayout->addRow(ui::label(tr("Save Destination (.rpx):"), 9, ui::Tone::Secondary, encParamCard), destRow);
 
-    // Action button
-    m_encryptBtn = new ElaPushButton(tr("🔒 Encrypt & Pack to .rpx"), encParamCard);
-    ui::primaryButton(m_encryptBtn);
-    m_encryptBtn->setEnabled(false);
-    encParamLayout->addRow(m_encryptBtn);
-
     encTabLayout->addWidget(encParamCard);
     encTabLayout->addStretch();
-    m_tabWidget->addTab(encTab, tr("Pack Container (.rpx)"));
+    m_tabWidget->addTab(encTab, tr("Encrypt"));
 
     // ------------------------------------------------------------------------
     // Tab 2: Decrypt & Extract from .rpx
@@ -157,16 +191,14 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     rpxLayout->setContentsMargins(14, 14, 14, 14);
     rpxLayout->setSpacing(10);
 
-    auto* rpxTitle = ui::label(tr("1. Choose Encrypted Container (.rpx)"), 11, ui::Tone::Primary, rpxCard);
+    auto* rpxTitle = ui::label(tr("Encrypted container"), 11, ui::Tone::Primary, rpxCard);
     rpxLayout->addWidget(rpxTitle);
 
-    auto* rpxSelectRow = new QHBoxLayout;
     m_rpxFileLabel = ui::label(tr("No .rpx file selected. Drag and drop file here, or click Browse."), 9, ui::Tone::Secondary, rpxCard);
     m_rpxFileLabel->setWordWrap(true);
+    rpxLayout->addWidget(m_rpxFileLabel);
     m_rpxBrowseBtn = new ElaPushButton(tr("Browse .rpx..."), rpxCard);
-    rpxSelectRow->addWidget(m_rpxFileLabel, 1);
-    rpxSelectRow->addWidget(m_rpxBrowseBtn);
-    rpxLayout->addLayout(rpxSelectRow);
+    rpxLayout->addWidget(m_rpxBrowseBtn, 0, Qt::AlignLeft);
 
     m_rpxInfoLabel = ui::label({}, 9, ui::Tone::Secondary, rpxCard);
     rpxLayout->addWidget(m_rpxInfoLabel);
@@ -192,9 +224,11 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     ui::styleCard(decParamCard);
     auto* decParamLayout = new QFormLayout(decParamCard);
     decParamLayout->setContentsMargins(14, 14, 14, 14);
-    decParamLayout->setSpacing(12);
+    decParamLayout->setSpacing(8);
+    decParamLayout->setRowWrapPolicy(QFormLayout::WrapAllRows);
+    decParamLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
-    auto* decParamTitle = ui::label(tr("2. Unlock & Extract"), 11, ui::Tone::Primary, decParamCard);
+    auto* decParamTitle = ui::label(tr("Extraction settings"), 11, ui::Tone::Primary, decParamCard);
     decParamLayout->addRow(decParamTitle);
 
     m_decPasswordEdit = new ElaLineEdit(decParamCard);
@@ -208,19 +242,35 @@ VaultPage::VaultPage(QWidget* parent) : ToolPage(parent) {
     decOutRow->addWidget(m_decOutputDirBrowseBtn);
     decParamLayout->addRow(ui::label(tr("Extract Folder:"), 9, ui::Tone::Secondary, decParamCard), decOutRow);
 
-    m_decryptBtn = new ElaPushButton(tr("🔓 Verify & Decrypt Payload"), decParamCard);
-    ui::primaryButton(m_decryptBtn);
-    m_decryptBtn->setEnabled(false);
-    decParamLayout->addRow(m_decryptBtn);
-
     decTabLayout->addWidget(decParamCard);
     decTabLayout->addStretch();
-    m_tabWidget->addTab(decTab, tr("Extract Container (.rpx)"));
+    m_tabWidget->addTab(decTab, tr("Decrypt"));
 
-    // Global Status Label
-    m_statusLabel = ui::label(tr("Ready."), 9, ui::Tone::Secondary, content);
-    m_statusLabel->setWordWrap(true);
-    mainLayout->addWidget(m_statusLabel);
+    auto* footer = new QFrame(this);
+    ui::styleCard(footer);
+    auto* footerLayout = new QVBoxLayout(footer);
+    footerLayout->setContentsMargins(16, 8, 16, 8);
+    footerLayout->setSpacing(6);
+    m_statusLabel = ui::label(tr("Ready."), 9, ui::Tone::Secondary, footer);
+    m_statusLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    footerLayout->addWidget(m_statusLabel);
+
+    m_encryptBtn = new ElaPushButton(footer);
+    m_encryptBtn->setObjectName("vaultEncrypt");
+    ui::primaryButton(m_encryptBtn);
+    m_encryptBtn->setEnabled(false);
+    footerLayout->addWidget(m_encryptBtn, 0, Qt::AlignLeft);
+    m_decryptBtn = new ElaPushButton(footer);
+    m_decryptBtn->setObjectName("vaultDecrypt");
+    ui::primaryButton(m_decryptBtn);
+    m_decryptBtn->setEnabled(false);
+    m_decryptBtn->hide();
+    footerLayout->addWidget(m_decryptBtn, 0, Qt::AlignLeft);
+    outerLayout->addWidget(footer);
+    connect(m_tabWidget, &QTabWidget::currentChanged, this, [this](int index) {
+        m_encryptBtn->setVisible(index == 0);
+        m_decryptBtn->setVisible(index == 1);
+    });
 
     // Connects
     connect(m_srcBrowseBtn, &ElaPushButton::clicked, this, &VaultPage::chooseSourceFile);
@@ -248,20 +298,20 @@ void VaultPage::changeEvent(QEvent* event) {
 }
 
 void VaultPage::retranslate() {
-    m_title->setText(tr("Secure Vault & Encrypted Container Studio"));
-    m_hint->setText(tr("Military-grade authenticated encryption (AES-256-GCM + PBKDF2 60,000 iterations) seamlessly interoperable with Android RePix .rpx vault containers."));
+    m_title->setText(tr("Secure Vault"));
+    m_hint->setText(tr("Encrypt a file to an .rpx container or decrypt an existing container."));
 
-    m_tabWidget->setTabText(0, tr("Pack Container (.rpx)"));
-    m_tabWidget->setTabText(1, tr("Extract Container (.rpx)"));
+    m_tabWidget->setTabText(0, tr("Encrypt"));
+    m_tabWidget->setTabText(1, tr("Decrypt"));
 
     m_srcBrowseBtn->setText(tr("Browse File..."));
     m_randomPwdBtn->setText(tr("🎲 Random"));
     m_destBrowseBtn->setText(tr("Save As..."));
-    m_encryptBtn->setText(tr("🔒 Encrypt & Pack to .rpx"));
+    m_encryptBtn->setText(tr("Encrypt file"));
 
     m_rpxBrowseBtn->setText(tr("Browse .rpx..."));
     m_decOutputDirBrowseBtn->setText(tr("Browse Dir..."));
-    m_decryptBtn->setText(tr("🔓 Verify & Decrypt Payload"));
+    m_decryptBtn->setText(tr("Decrypt file"));
 
     onPasswordChanged(m_encPasswordEdit->text());
 }
@@ -278,8 +328,8 @@ void VaultPage::chooseSourceFile() {
 void VaultPage::loadEncryptSource(const QString& path) {
     m_sourceFilePath = path;
     QFileInfo fi(path);
-    m_srcFileLabel->setText(fi.fileName());
-    m_srcInfoLabel->setText(tr("Source: %1 | Size: %2").arg(path, formatBytes(fi.size())));
+    setFileDetails(m_srcFileLabel, fi.fileName());
+    setFileDetails(m_srcInfoLabel, tr("Source: %1 | Size: %2").arg(path, formatBytes(fi.size())));
 
     // Suggest default destination .rpx in same folder
     const QString defaultDest = fi.dir().filePath(fi.fileName() + ".rpx");
@@ -302,7 +352,7 @@ void VaultPage::generateRandomPassword() {
     const QString pwd = VaultCore::generateStrongPassword(16);
     m_encPasswordEdit->setText(pwd);
     m_encConfirmEdit->setText(pwd);
-    m_statusLabel->setText(tr("Generated strong 16-character random password."));
+    setFileDetails(m_statusLabel, tr("Generated strong 16-character random password."));
 }
 
 void VaultPage::onPasswordChanged(const QString& pwd) {
@@ -331,19 +381,19 @@ void VaultPage::updateEncryptControls() {
 void VaultPage::runEncrypt() {
     if (!m_encryptBtn->isEnabled()) return;
 
-    m_statusLabel->setText(tr("Encrypting and packing container..."));
+    setFileDetails(m_statusLabel, tr("Encrypting and packing container..."));
     QApplication::processEvents();
 
     const auto res = VaultCore::encryptFile(m_sourceFilePath, m_destRpxEdit->text().trimmed(),
                                            m_encPasswordEdit->text(), PBKDF2_ITERATIONS_V2);
 
     if (res.success) {
-        m_statusLabel->setText(tr("Encrypted successfully in %1 ms | Output: %2 (%3)")
-                                   .arg(res.elapsedMs)
-                                   .arg(res.outputPath)
-                                   .arg(formatBytes(res.processedBytes)));
+        setFileDetails(m_statusLabel, tr("Encrypted successfully in %1 ms | Output: %2 (%3)")
+                                          .arg(res.elapsedMs)
+                                          .arg(res.outputPath)
+                                          .arg(formatBytes(res.processedBytes)), 120);
     } else {
-        m_statusLabel->setText(tr("Encryption failed: %1").arg(res.errorMessage));
+        setFileDetails(m_statusLabel, tr("Encryption failed: %1").arg(res.errorMessage), 120);
     }
 }
 
@@ -359,13 +409,13 @@ void VaultPage::chooseRpxFile() {
 void VaultPage::loadDecryptRpx(const QString& path) {
     m_rpxFilePath = path;
     QFileInfo fi(path);
-    m_rpxFileLabel->setText(fi.fileName());
-    m_rpxInfoLabel->setText(tr("Container: %1 | Size: %2").arg(path, formatBytes(fi.size())));
+    setFileDetails(m_rpxFileLabel, fi.fileName());
+    setFileDetails(m_rpxInfoLabel, tr("Container: %1 | Size: %2").arg(path, formatBytes(fi.size())));
 
     // Inspect header
     m_inspectedHeader = VaultCore::inspectFile(path);
     if (m_inspectedHeader.valid) {
-        m_containerInfoCard->setText(
+        setFileDetails(m_containerInfoCard,
             tr("• Version: RPX V%1 %2\n"
                "• Original Filename: %3\n"
                "• Plaintext Size: %4\n"
@@ -380,7 +430,7 @@ void VaultPage::loadDecryptRpx(const QString& path) {
         // Default extraction folder to same directory as .rpx
         m_decOutputDirEdit->setText(fi.dir().absolutePath());
     } else {
-        m_containerInfoCard->setText(tr("Failed to inspect header: %1").arg(m_inspectedHeader.errorMessage));
+        setFileDetails(m_containerInfoCard, tr("Failed to inspect header: %1").arg(m_inspectedHeader.errorMessage));
     }
 
     updateDecryptControls();
@@ -406,19 +456,19 @@ void VaultPage::updateDecryptControls() {
 void VaultPage::runDecrypt() {
     if (!m_decryptBtn->isEnabled()) return;
 
-    m_statusLabel->setText(tr("Authenticating credentials and decrypting payload..."));
+    setFileDetails(m_statusLabel, tr("Authenticating credentials and decrypting payload..."));
     QApplication::processEvents();
 
     const auto res = VaultCore::decryptFile(m_rpxFilePath, m_decOutputDirEdit->text().trimmed(),
                                            m_decPasswordEdit->text());
 
     if (res.success) {
-        m_statusLabel->setText(tr("Decrypted successfully in %1 ms | Extracted: %2 (%3)")
-                                   .arg(res.elapsedMs)
-                                   .arg(res.outputPath)
-                                   .arg(formatBytes(res.processedBytes)));
+        setFileDetails(m_statusLabel, tr("Decrypted successfully in %1 ms | Extracted: %2 (%3)")
+                                          .arg(res.elapsedMs)
+                                          .arg(res.outputPath)
+                                          .arg(formatBytes(res.processedBytes)), 120);
     } else {
-        m_statusLabel->setText(tr("Decryption failed: %1").arg(res.errorMessage));
+        setFileDetails(m_statusLabel, tr("Decryption failed: %1").arg(res.errorMessage), 120);
     }
 }
 

@@ -28,6 +28,7 @@ signals:
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     QSize sizeHint() const override;
 
 private:
@@ -41,9 +42,9 @@ private:
     };
 
     MapLayout calculateLayout() const;
-    int getMintermAt(const QPoint& pt) const;
+    int boardHeight() const;
     void drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const MapLayout& layout);
-    void drawImplicantLoops(QPainter& p, const Implicant& imp, int subMapIdx, const QRect& gridRect, int rows, int cols, int subMapBitVal);
+    void drawImplicantLoops(QPainter& p, const Implicant& imp, const QRect& gridRect);
 
     int m_varCount = 4;
     std::vector<QString> m_varNames = {"A", "B", "C", "D"};

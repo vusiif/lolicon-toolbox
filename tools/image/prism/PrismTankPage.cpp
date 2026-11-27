@@ -4,6 +4,7 @@
 
 #include <ElaPushButton.h>
 #include <ElaComboBox.h>
+#include <ElaFlowLayout.h>
 #include <ElaSlider.h>
 #include <ElaScrollArea.h>
 #include <ElaTheme.h>
@@ -14,6 +15,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
+#include <QGridLayout>
 #include <QFormLayout>
 #include <QFrame>
 #include <QLabel>
@@ -21,13 +23,14 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QResizeEvent>
 
 namespace prism {
 
 class PrismPreviewCanvas : public QWidget {
 public:
     explicit PrismPreviewCanvas(QWidget* parent = nullptr) : QWidget(parent) {
-        setMinimumSize(320, 280);
+        setMinimumHeight(240);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     }
 
@@ -79,8 +82,9 @@ protected:
 
             p.drawImage(imgRect, displayed);
         } else {
-            p.setPen(QColor(160, 160, 160, 180));
-            p.drawText(r, Qt::AlignCenter, tr("Generated Prism Tank preview will appear here"));
+            p.setPen(QColor(195, 195, 205));
+            p.drawText(r.adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
+                       tr("Generated Prism Tank preview will appear here"));
         }
 
         p.setPen(QColor(128, 128, 128, 60));
@@ -102,7 +106,7 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     outerLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
+    ui::styleToolScrollArea(scroll);
     outerLayout->addWidget(scroll);
 
     auto* content = new QWidget(scroll);
@@ -122,25 +126,26 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     backdrop();
 
     auto* mainLayout = new QVBoxLayout(content);
-    mainLayout->setContentsMargins(32, 28, 32, 28);
-    mainLayout->setSpacing(16);
+    mainLayout->setContentsMargins(16, 16, 16, 16);
+    mainLayout->setSpacing(14);
 
     // Header
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_title->setWordWrap(true);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content);
     m_hint->setWordWrap(true);
     mainLayout->addWidget(m_title);
     mainLayout->addWidget(m_hint);
 
-    // Split Row
-    auto* splitRow = new QHBoxLayout;
-    splitRow->setSpacing(20);
-    mainLayout->addLayout(splitRow, 1);
+    m_workspaceLayout = new QBoxLayout(QBoxLayout::TopToBottom);
+    m_workspaceLayout->setObjectName("prismWorkspace");
+    m_workspaceLayout->setSpacing(14);
+    mainLayout->addLayout(m_workspaceLayout, 1);
 
     // Left Column: Inputs & Parameters
     auto* leftCol = new QVBoxLayout;
     leftCol->setSpacing(14);
-    splitRow->addLayout(leftCol, 4);
+    m_workspaceLayout->addLayout(leftCol, 4);
 
     // Dual Input Card
     auto* inputCard = new QFrame(content);
@@ -149,54 +154,50 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     inputCardLayout->setContentsMargins(14, 14, 14, 14);
     inputCardLayout->setSpacing(10);
 
-    auto* sourcesRow = new QHBoxLayout;
+    auto* sourcesRow = new QGridLayout;
     sourcesRow->setSpacing(12);
+    sourcesRow->setColumnStretch(0, 1);
+    sourcesRow->setColumnStretch(1, 1);
 
     // Image A
-    auto* boxA = new QVBoxLayout;
     auto* titleA = ui::label(tr("Image A (Primary / Low-Freq)"), 11, ui::Tone::Primary, inputCard);
+    titleA->setWordWrap(true);
     m_previewA = new QLabel(inputCard);
-    m_previewA->setFixedSize(140, 110);
+    m_previewA->setFixedSize(128, 96);
     m_previewA->setAlignment(Qt::AlignCenter);
     m_previewA->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
     m_infoA = ui::label(tr("No image loaded"), 9, ui::Tone::Secondary, inputCard);
     m_browseBtnA = new ElaPushButton(tr("Choose Image A..."), inputCard);
-    boxA->addWidget(titleA);
-    boxA->addWidget(m_previewA);
-    boxA->addWidget(m_infoA);
-    boxA->addWidget(m_browseBtnA);
-    sourcesRow->addLayout(boxA);
-
-    // Swap Button
-    auto* swapBox = new QVBoxLayout;
-    swapBox->addStretch();
-    m_swapBtn = new ElaPushButton(tr("<-> Swap"), inputCard);
-    swapBox->addWidget(m_swapBtn);
-    swapBox->addStretch();
-    sourcesRow->addLayout(swapBox);
+    sourcesRow->addWidget(titleA, 0, 0);
+    sourcesRow->addWidget(m_previewA, 1, 0, Qt::AlignHCenter);
+    sourcesRow->addWidget(m_infoA, 2, 0);
+    sourcesRow->addWidget(m_browseBtnA, 3, 0);
 
     // Image B
-    auto* boxB = new QVBoxLayout;
     auto* titleB = ui::label(tr("Image B (Secondary / High-Freq)"), 11, ui::Tone::Primary, inputCard);
+    titleB->setWordWrap(true);
     m_previewB = new QLabel(inputCard);
-    m_previewB->setFixedSize(140, 110);
+    m_previewB->setFixedSize(128, 96);
     m_previewB->setAlignment(Qt::AlignCenter);
     m_previewB->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
     m_infoB = ui::label(tr("No image loaded"), 9, ui::Tone::Secondary, inputCard);
     m_browseBtnB = new ElaPushButton(tr("Choose Image B..."), inputCard);
-    boxB->addWidget(titleB);
-    boxB->addWidget(m_previewB);
-    boxB->addWidget(m_infoB);
-    boxB->addWidget(m_browseBtnB);
-    sourcesRow->addLayout(boxB);
+    sourcesRow->addWidget(titleB, 0, 1);
+    sourcesRow->addWidget(m_previewB, 1, 1, Qt::AlignHCenter);
+    sourcesRow->addWidget(m_infoB, 2, 1);
+    sourcesRow->addWidget(m_browseBtnB, 3, 1);
 
+    m_swapBtn = new ElaPushButton(tr("<-> Swap"), inputCard);
     inputCardLayout->addLayout(sourcesRow);
+    inputCardLayout->addWidget(m_swapBtn, 0, Qt::AlignHCenter);
     leftCol->addWidget(inputCard);
 
     // Parameters Card
     auto* paramCard = new QFrame(content);
     ui::styleCard(paramCard);
     auto* paramLayout = new QFormLayout(paramCard);
+    paramLayout->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    paramLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     paramLayout->setContentsMargins(14, 14, 14, 14);
     paramLayout->setSpacing(10);
 
@@ -224,6 +225,8 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     m_freqContainer = new QWidget(paramCard);
     auto* freqLayout = new QFormLayout(m_freqContainer);
     freqLayout->setContentsMargins(0, 0, 0, 0);
+    freqLayout->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    freqLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
     auto* blurRow = new QHBoxLayout;
     m_blurSlider = new ElaSlider(Qt::Horizontal, m_freqContainer);
@@ -259,7 +262,7 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     // Right Column: Preview & Revealer
     auto* rightCol = new QVBoxLayout;
     rightCol->setSpacing(12);
-    splitRow->addLayout(rightCol, 5);
+    m_workspaceLayout->addLayout(rightCol, 5);
 
     auto* previewCard = new QFrame(content);
     ui::styleCard(previewCard);
@@ -268,20 +271,21 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     previewCardLayout->setSpacing(10);
 
     m_previewCanvas = new PrismPreviewCanvas(previewCard);
+    m_previewCanvas->setObjectName("prismCanvas");
     previewCardLayout->addWidget(m_previewCanvas, 1);
 
     // Revealer Grating Controls
-    auto* gratingBox = new QHBoxLayout;
-    gratingBox->setSpacing(8);
+    auto* gratingBox = new ElaFlowLayout(0, 8, 6);
+    gratingBox->setIsAnimation(false);
 
     m_toggleGratingBtn = new ElaPushButton(tr("Enable Virtual Grating"), previewCard);
+    m_toggleGratingBtn->setCheckable(true);
     m_revealABtn = new ElaPushButton(tr("Reveal Image A"), previewCard);
     m_revealBBtn = new ElaPushButton(tr("Reveal Image B"), previewCard);
 
     gratingBox->addWidget(m_toggleGratingBtn);
     gratingBox->addWidget(m_revealABtn);
     gratingBox->addWidget(m_revealBBtn);
-    gratingBox->addStretch();
     previewCardLayout->addLayout(gratingBox);
 
     // Grating Phase Slider Row
@@ -309,16 +313,18 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     previewCardLayout->addLayout(zoomRow);
 
     // Community Dark-range & Contrast Revealer Controls
-    auto* contrastBox = new QHBoxLayout;
-    contrastBox->setSpacing(8);
+    auto* contrastBox = new ElaFlowLayout(0, 8, 6);
+    contrastBox->setIsAnimation(false);
     m_toggleContrastBtn = new ElaPushButton(tr("Enable Contrast/Gamma Lens"), previewCard);
+    m_toggleContrastBtn->setCheckable(true);
     m_invertBtn = new ElaPushButton(tr("Invert"), previewCard);
+    m_invertBtn->setCheckable(true);
     m_thresholdBtn = new ElaPushButton(tr("Binarize"), previewCard);
+    m_thresholdBtn->setCheckable(true);
 
     contrastBox->addWidget(m_toggleContrastBtn);
     contrastBox->addWidget(m_invertBtn);
     contrastBox->addWidget(m_thresholdBtn);
-    contrastBox->addStretch();
     previewCardLayout->addLayout(contrastBox);
 
     m_contrastContainer = new QWidget(previewCard);
@@ -352,7 +358,8 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     previewCardLayout->addWidget(m_contrastContainer);
 
     // Export Row
-    auto* exportRow = new QHBoxLayout;
+    auto* exportRow = new ElaFlowLayout(0, 8, 6);
+    exportRow->setIsAnimation(false);
     m_saveBtn = new ElaPushButton(tr("Save Image..."), previewCard);
     ui::primaryButton(m_saveBtn);
     m_saveBtn->setEnabled(false);
@@ -361,10 +368,10 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
 
     exportRow->addWidget(m_saveBtn);
     exportRow->addWidget(m_copyBtn);
-    exportRow->addStretch();
     previewCardLayout->addLayout(exportRow);
 
     m_statusLabel = ui::label({}, 9, ui::Tone::Secondary, previewCard);
+    m_statusLabel->setWordWrap(true);
     previewCardLayout->addWidget(m_statusLabel);
 
     rightCol->addWidget(previewCard, 1);
@@ -397,9 +404,7 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
         m_weightValLabel->setText(QString("%1%").arg(v));
     });
 
-    connect(m_toggleGratingBtn, &ElaPushButton::clicked, this, [this] {
-        static bool enabled = false;
-        enabled = !enabled;
+    connect(m_toggleGratingBtn, &ElaPushButton::toggled, this, [this](bool enabled) {
         m_toggleGratingBtn->setText(enabled ? tr("Disable Grating") : tr("Enable Virtual Grating"));
         updateGratingFromUi();
     });
@@ -423,24 +428,18 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
         m_previewCanvas->setZoom(v);
     });
 
-    connect(m_toggleContrastBtn, &ElaPushButton::clicked, this, [this] {
-        static bool enabled = false;
-        enabled = !enabled;
+    connect(m_toggleContrastBtn, &ElaPushButton::toggled, this, [this](bool enabled) {
         m_toggleContrastBtn->setText(enabled ? tr("Disable Contrast Lens") : tr("Enable Contrast/Gamma Lens"));
         m_contrastContainer->setVisible(enabled);
         updateContrastFromUi();
     });
 
-    connect(m_invertBtn, &ElaPushButton::clicked, this, [this] {
-        static bool inverted = false;
-        inverted = !inverted;
+    connect(m_invertBtn, &ElaPushButton::toggled, this, [this](bool inverted) {
         m_invertBtn->setText(inverted ? tr("Normal") : tr("Invert"));
         updateContrastFromUi();
     });
 
-    connect(m_thresholdBtn, &ElaPushButton::clicked, this, [this] {
-        static bool thresh = false;
-        thresh = !thresh;
+    connect(m_thresholdBtn, &ElaPushButton::toggled, this, [this](bool thresh) {
         m_thresholdBtn->setText(thresh ? tr("Continuous") : tr("Binarize"));
         updateContrastFromUi();
     });
@@ -465,9 +464,17 @@ void PrismTankPage::changeEvent(QEvent* event) {
     QWidget::changeEvent(event);
 }
 
+void PrismTankPage::resizeEvent(QResizeEvent* event) {
+    ToolPage::resizeEvent(event);
+    if (m_workspaceLayout) {
+        m_workspaceLayout->setDirection(event->size().width() >= 840
+            ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    }
+}
+
 void PrismTankPage::retranslate() {
-    m_title->setText(tr("Prism Tank Maker & Optical Revealer"));
-    m_hint->setText(tr("Synthesize optical illusion images via pixel interleaving or spatial frequency multiplexing, decodeable using digital slit gratings."));
+    m_title->setText(tr("Prism Tank"));
+    m_hint->setText(tr("Combine two images and use the reveal preview to see each one."));
 
     m_modeCombo->setItemText(0, tr("Checkerboard Interleaving (1x1 Moiré)"));
     m_modeCombo->setItemText(1, tr("Vertical Optical Slit Grating"));
@@ -489,25 +496,26 @@ void PrismTankPage::retranslate() {
     m_revealBBtn->setText(tr("Reveal Image B"));
     m_saveBtn->setText(tr("Save Image..."));
     m_copyBtn->setText(tr("Copy to Clipboard"));
-    m_toggleContrastBtn->setText(m_contrastContainer->isVisible() ? tr("Disable Contrast Lens") : tr("Enable Contrast/Gamma Lens"));
-    m_invertBtn->setText(tr("Invert"));
-    m_thresholdBtn->setText(tr("Binarize"));
+    m_toggleGratingBtn->setText(m_toggleGratingBtn->isChecked() ? tr("Disable Grating") : tr("Enable Virtual Grating"));
+    m_toggleContrastBtn->setText(m_toggleContrastBtn->isChecked() ? tr("Disable Contrast Lens") : tr("Enable Contrast/Gamma Lens"));
+    m_invertBtn->setText(m_invertBtn->isChecked() ? tr("Normal") : tr("Invert"));
+    m_thresholdBtn->setText(m_thresholdBtn->isChecked() ? tr("Continuous") : tr("Binarize"));
 }
 
 void PrismTankPage::updateContrastFromUi() {
     ContrastRevealerConfig cfg;
-    cfg.enabled = m_toggleContrastBtn->text().contains("Disable");
+    cfg.enabled = m_toggleContrastBtn->isChecked();
     cfg.contrast = m_contrastSlider->value();
     cfg.gamma = m_gammaSlider->value() / 10.0;
-    cfg.invert = m_invertBtn->text().contains("Normal");
-    cfg.threshold = m_thresholdBtn->text().contains("Continuous");
+    cfg.invert = m_invertBtn->isChecked();
+    cfg.threshold = m_thresholdBtn->isChecked();
     cfg.thresholdVal = 128;
     m_previewCanvas->setContrastConfig(cfg);
 }
 
 void PrismTankPage::updateGratingFromUi() {
     GratingOverlayConfig cfg;
-    cfg.enabled = m_toggleGratingBtn->text().contains("Disable");
+    cfg.enabled = m_toggleGratingBtn->isChecked();
     cfg.gratingType = static_cast<SynthesisMode>(m_modeCombo->currentData().toInt());
     cfg.pitch = m_pitchCombo->currentData().toInt();
     cfg.offset = m_phaseSlider->value();
