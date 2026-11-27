@@ -467,10 +467,11 @@ void ExifPage::onStripSingleImage()
     if (m_currentMeta.filePath.isEmpty()) return;
 
     QFileInfo fi(m_currentMeta.filePath);
-    QString defaultOut = fi.dir().filePath(fi.baseName() + "_clean." + fi.suffix());
+    QString defaultOut = fi.dir().filePath(fi.completeBaseName() + "_clean." + fi.suffix());
 
     QString filter = QString("Images (*.%1);;All Files (*.*)").arg(fi.suffix());
-    QString savePath = QFileDialog::getSaveFileName(this, tr("Save Clean Image (Privacy Stripped)"), defaultOut, filter);
+    QString savePath = QFileDialog::getSaveFileName(this, tr("Save Clean Image (Privacy Stripped)"), defaultOut, filter,
+                                                   nullptr, QFileDialog::DontConfirmOverwrite);
     if (savePath.isEmpty()) return;
 
     StripResult res = ExifEngine::strip(m_currentMeta.filePath, savePath);
@@ -527,28 +528,23 @@ void ExifPage::onRunBatchStrip()
 {
     if (m_batchFilePaths.isEmpty()) return;
 
-    QString outDir = m_batchOutputDirEdit->text().trimmed();
+    const auto results = ExifEngine::batchStrip(m_batchFilePaths, m_batchOutputDirEdit->text().trimmed());
     int count = 0;
-    for (int r = 0; r < m_batchFilePaths.size(); ++r) {
-        const QString& p = m_batchFilePaths[r];
-        QFileInfo fi(p);
-        QString targetPath;
-        if (outDir.isEmpty() || !QDir(outDir).exists()) {
-            targetPath = fi.dir().filePath(fi.baseName() + "_clean." + fi.suffix());
-        } else {
-            targetPath = QDir(outDir).filePath(fi.baseName() + "_clean." + fi.suffix());
-        }
-
-        StripResult res = ExifEngine::strip(p, targetPath);
+    for (int r = 0; r < results.size(); ++r) {
+        const auto& res = results.at(r);
         if (res.success) {
             count++;
-            m_batchTable->setItem(r, 6, new QTableWidgetItem(tr("Stripped (%1)").arg(formatBytes(res.originalBytes - res.strippedBytes))));
+            auto* status = new QTableWidgetItem(tr("Stripped (%1)").arg(formatBytes(res.originalBytes - res.strippedBytes)));
+            status->setToolTip(res.outputPath);
+            m_batchTable->setItem(r, 6, status);
         } else {
-            m_batchTable->setItem(r, 6, new QTableWidgetItem(tr("Failed")));
+            auto* status = new QTableWidgetItem(tr("Failed"));
+            status->setToolTip(res.errorMessage);
+            m_batchTable->setItem(r, 6, status);
         }
     }
     m_batchStatusLabel->setText(tr("Batch complete! Successfully stripped %1 / %2 images.").arg(count).arg(m_batchFilePaths.size()));
-    ui::setTone(m_batchStatusLabel, ui::Tone::Success);
+    ui::setTone(m_batchStatusLabel, count == results.size() ? ui::Tone::Success : ui::Tone::Danger);
 }
 
 void ExifPage::retranslateUi()

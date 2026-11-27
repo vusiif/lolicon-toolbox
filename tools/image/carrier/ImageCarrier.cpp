@@ -152,18 +152,48 @@ ImageBoundary parseGif(QIODevice& device) {
         return b;
     }
 
-    // GIF ends with trailer byte 0x3B. Scan from the end backwards or forward.
-    // To distinguish the trailer from internal data, we can inspect file size.
-    device.seek(0);
-    const QByteArray all = device.read(1024 * 1024 * 32); // Read up to 32MB
-    const qsizetype trailerPos = all.indexOf('\x3B', 6);
-    if (trailerPos > 0) {
-        b.valid = true;
-        b.imageBytes = trailerPos + 1;
+    const qint64 size = device.size();
+    const auto skip = [&](qint64 count) {
+        return count <= size - device.pos() && device.skip(count) == count;
+    };
+    const auto skipColorTable = [&](quint8 packed) {
+        return !(packed & 0x80) || skip(3 * (2 << (packed & 0x07)));
+    };
+    const auto skipSubBlocks = [&] {
+        char length;
+        while (device.getChar(&length)) {
+            if (length == 0) return true;
+            if (!skip(static_cast<quint8>(length))) return false;
+        }
+        return false;
+    };
+
+    const QByteArray screenDescriptor = device.read(7);
+    if (screenDescriptor.size() != 7 || !skipColorTable(static_cast<quint8>(screenDescriptor[4]))) {
+        b.error = QStringLiteral("Incomplete GIF logical screen descriptor or color table.");
         return b;
     }
 
-    b.error = QStringLiteral("GIF trailer not found.");
+    char block;
+    while (device.getChar(&block)) {
+        if (block == '\x3B') { // Trailer at a block boundary
+            b.valid = true;
+            b.imageBytes = device.pos();
+            return b;
+        }
+        if (block == '\x21') { // Extension label followed by data sub-blocks
+            if (!skip(1) || !skipSubBlocks()) break;
+        } else if (block == '\x2C') { // Image descriptor, color table, LZW code size and data
+            const QByteArray imageDescriptor = device.read(9);
+            if (imageDescriptor.size() != 9 || !skipColorTable(static_cast<quint8>(imageDescriptor[8])) ||
+                !skip(1) || !skipSubBlocks()) break;
+        } else {
+            b.error = QStringLiteral("Invalid GIF block type.");
+            return b;
+        }
+    }
+
+    b.error = QStringLiteral("Incomplete GIF: trailer was not found.");
     return b;
 }
 

@@ -31,12 +31,16 @@ protected:
     void changeEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 private:
+    struct VariantBatch {
+        uint64_t revision;
+        QList<textstyle::Result> results;
+    };
     QString inputText() const;
     const textstyle::Loaded& currentStyle() const;
     textstyle::Control buildControl(const std::shared_ptr<std::atomic_bool>& token) const;
     void syncGroupCheckboxes();
     void scheduleLiveConvert();
-    void generateVariants(const QString& input, const QString& preset, uint64_t baseSeed);
+    void scheduleVariants(const QString& input, uint64_t baseSeed);
     void invalidate();
     void run();
     void randomizeSeed();
@@ -54,10 +58,11 @@ private:
     textstyle::Result m_result;
     textstyle::Error m_error = textstyle::Error::None;
     QFutureWatcher<textstyle::Result> m_worker;
+    QFutureWatcher<VariantBatch> m_variantWorker;
     QFutureWatcher<textstyle::Restoration> m_restoreWorker;
     textstyle::Restoration m_restored;
     int m_selectedRestore = 0;
-    QStringList m_variants;
+    QList<textstyle::Result> m_variants;
     ai::AiService* m_aiService;
     ai::Reply m_aiReply;
     uint64_t m_aiRevision = UINT64_MAX;

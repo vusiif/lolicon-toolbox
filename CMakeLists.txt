@@ -1,13 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
 
-if(EXISTS "C:/Users/IceLolly/Music/Path/vcpkg/scripts/buildsystems/vcpkg.cmake")
-    set(CMAKE_TOOLCHAIN_FILE "C:/Users/IceLolly/Music/Path/vcpkg/scripts/buildsystems/vcpkg.cmake" CACHE FILEPATH "vcpkg toolchain" FORCE)
-    list(APPEND CMAKE_PREFIX_PATH "C:/Users/IceLolly/Music/Path/vcpkg/installed/x64-windows")
-elseif(DEFINED ENV{VCPKG_ROOT} AND EXISTS "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
-    set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" CACHE FILEPATH "vcpkg toolchain" FORCE)
-    list(APPEND CMAKE_PREFIX_PATH "$ENV{VCPKG_ROOT}/installed/x64-windows")
-endif()
-
 project(Toolbox
     VERSION 0.2.1
     LANGUAGES CXX

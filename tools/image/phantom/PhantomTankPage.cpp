@@ -225,9 +225,9 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     paramLayout->addRow(ui::label(tr("Alignment:"), 10, ui::Tone::Primary, paramCard), m_alignCombo);
 
     m_sizeCombo = new ElaComboBox(paramCard);
-    m_sizeCombo->addItem(tr("Match Surface Image Size"), 0);
-    m_sizeCombo->addItem(tr("Match Hidden Image Size"), 1);
-    m_sizeCombo->addItem(tr("Fit Bounding Box"), 2);
+    m_sizeCombo->addItem(tr("Match Surface Image Size"), static_cast<int>(SizeMode::SurfaceImageSize));
+    m_sizeCombo->addItem(tr("Match Hidden Image Size"), static_cast<int>(SizeMode::HiddenImageSize));
+    m_sizeCombo->addItem(tr("Fit Bounding Box"), static_cast<int>(SizeMode::FitBoundingBox));
     paramLayout->addRow(ui::label(tr("Output Size:"), 10, ui::Tone::Primary, paramCard), m_sizeCombo);
 
     // White Min Luminance

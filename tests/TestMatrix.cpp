@@ -1,6 +1,7 @@
 #include <QTest>
 #include "MatrixMath.h"
 #include "MatrixTypes.h"
+#include <algorithm>
 #include <cmath>
 
 using namespace matrix;
@@ -136,6 +137,29 @@ void TestMatrix::testEigenvalues() {
     }
     QVERIFY(has3);
     QVERIFY(has1);
+
+    Matrix mixed(4, 4);
+    mixed.data = {0, -1, 0, 0,
+                  1,  0, 0, 0,
+                  0,  0, 2, 0,
+                  0,  0, 0, 3};
+    Matrix transform = Matrix::identity(4);
+    transform.at(0, 2) = 2.0;
+    transform.at(2, 1) = -1.0;
+    transform.at(3, 0) = 1.0;
+    const auto inverse = MatrixMath::inverse(transform);
+    QVERIFY(inverse.has_value());
+    const auto dense = MatrixMath::multiply(MatrixMath::multiply(transform, mixed), *inverse);
+    const std::initializer_list<std::complex<double>> expectedValues{{0, 1}, {0, -1}, {2, 0}, {3, 0}};
+    for (const auto& input : {mixed, dense}) {
+        const auto values = MatrixMath::eigenvalues(input);
+        QCOMPARE(values.size(), 4);
+        for (const auto expected : expectedValues) {
+            QVERIFY(std::any_of(values.cbegin(), values.cend(), [expected](const auto& value) {
+                return std::abs(value - expected) < 1e-8;
+            }));
+        }
+    }
 }
 
 void TestMatrix::testLinearSystemSolver() {

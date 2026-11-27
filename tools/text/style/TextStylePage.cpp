@@ -151,11 +151,15 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
         m_variantButtons[i] = vb;
         m_variantLayout->addWidget(vb, 0, i);
         connect(vb, &ElaPushButton::clicked, this, [this, i] {
-            if (i < m_variants.size()) {
+            if (!busy() && i < m_variants.size()) {
                 m_showAi = false;
-                m_result.output = m_variants[i];
+                m_aiReply = {};
+                m_aiMessage.clear();
+                m_result = m_variants[i];
+                const QSignalBlocker block(m_seed);
+                m_seed->setText(m_result.metadata["seed_text"].toString());
                 showOutput();
-                m_copied = m_clipboardWriter(Engine::normalize(m_variants[i]));
+                m_copied = m_clipboardWriter(Engine::normalize(m_result.output));
                 m_clipboardFailed = !m_copied;
                 refresh();
             }
@@ -181,7 +185,7 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     m_liveTimer.setSingleShot(true);
     m_liveTimer.setInterval(180);
     connect(&m_liveTimer, &QTimer::timeout, this, [this] {
-        if (!busy() && !restoring() && !inputText().isEmpty()) run();
+        if (m_liveConvert->isChecked() && !busy() && !restoring() && !inputText().isEmpty()) run();
     });
 
     auto onRuleParamChanged = [this] { invalidate(); scheduleLiveConvert(); };
@@ -189,7 +193,7 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     connect(m_seed, &QLineEdit::textChanged, this, onRuleParamChanged);
     connect(m_styles, &QComboBox::currentIndexChanged, this, [this] { syncGroupCheckboxes(); invalidate(); scheduleLiveConvert(); });
     connect(m_presets, &QComboBox::currentIndexChanged, this, [this] { syncGroupCheckboxes(); invalidate(); savePreferences(); scheduleLiveConvert(); });
-    connect(m_liveConvert, &QCheckBox::toggled, this, [this](bool on) { if (on && !restoring() && !inputText().isEmpty() && !busy()) run(); });
+    connect(m_liveConvert, &QCheckBox::toggled, this, &TextStylePage::scheduleLiveConvert);
     connect(m_useCustomRules, &QCheckBox::toggled, this, [this](bool) { syncGroupCheckboxes(); invalidate(); scheduleLiveConvert(); });
     for (auto* cb : {m_groupCore, m_groupExtended, m_groupExpressive, m_groupDictionary, m_decorationsCheck})
         connect(cb, &QCheckBox::toggled, this, onRuleParamChanged);
@@ -218,10 +222,17 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
             m_seed->setText(m_result.metadata["seed_text"].toString());
             showOutput();
             UserSeed seed;
-            if (Engine::userSeed(m_seed->text(), seed) && inputText().toUtf8().size() <= 4096) {
-                generateVariants(inputText(), m_presets->currentData().toString(), seed.value);
+            const auto input = inputText();
+            if (Engine::userSeed(m_seed->text(), seed) && input.toUtf8().size() <= 4096) {
+                scheduleVariants(input, seed.value);
             }
         }
+        refresh();
+    });
+    connect(&m_variantWorker, &QFutureWatcher<VariantBatch>::finished, this, [this] {
+        auto batch = m_variantWorker.result();
+        if (batch.revision != m_revision || !m_success) return;
+        m_variants = std::move(batch.results);
         refresh();
     });
     connect(&m_restoreWorker,&QFutureWatcher<Restoration>::finished,this,[this] {
@@ -301,20 +312,31 @@ void TextStylePage::scheduleLiveConvert() {
         m_liveTimer.stop();
     }
 }
-void TextStylePage::generateVariants(const QString& input, const QString& preset, uint64_t baseSeed) {
-    m_variants.clear();
+void TextStylePage::scheduleVariants(const QString& input, uint64_t baseSeed) {
     const auto style = currentStyle().style;
-    if (!style) return;
-    const auto control = buildControl({});
-    QSet<QString> seen;
-    seen.insert(m_result.output);
-    for (uint64_t offset = 1; offset <= 8 && m_variants.size() < 4; ++offset) {
-        const auto r = m_runner(input, style, preset, baseSeed + offset, control);
-        if (r.success() && !r.output.isEmpty() && !seen.contains(r.output)) {
-            seen.insert(r.output);
-            m_variants.append(r.output);
+    const auto preset = m_presets->currentData().toString();
+    const auto control = buildControl(m_cancelToken);
+    const auto runner = m_runner;
+    const auto revision = m_revision;
+    const auto original = m_result.output;
+    m_variantWorker.setFuture(QtConcurrent::run([input, style, preset, baseSeed, control, runner, revision, original] {
+        VariantBatch batch{revision, {}};
+        QSet<QString> seen{original};
+        for (uint64_t offset = 1; offset <= 8 && batch.results.size() < 4; ++offset) {
+            if (control.cancelled->load()) break;
+            UserSeed seed;
+            if (!Engine::userSeed(QString::number(baseSeed + offset), seed)) continue;
+            auto result = runner(input, style, preset, seed.value, control);
+            if (result.success() && !result.output.isEmpty() && !seen.contains(result.output)) {
+                seen.insert(result.output);
+                result.metadata["reproduction_schema_version"] = 2;
+                result.metadata["seed_text"] = seed.text;
+                result.metadata["seed_mapping_id"] = seed.mapping;
+                batch.results.append(std::move(result));
+            }
         }
-    }
+        return batch;
+    }));
 }
 void TextStylePage::savePreferences() { if (m_settings) m_settings->setTextStylePreset(m_presets->currentData().toString()); }
 void TextStylePage::invalidate() {
@@ -329,6 +351,7 @@ void TextStylePage::randomizeSeed() {
 }
 void TextStylePage::run() {
     if (busy() || inputText().isEmpty()) return;
+    m_liveTimer.stop();
     const auto& loaded = currentStyle();
     if(restoring()) {
         invalidate(); m_submittedRevision=m_revision; m_cancelToken=std::make_shared<std::atomic_bool>(false);
@@ -366,9 +389,10 @@ void TextStylePage::refresh() {
         auto* vb = m_variantButtons[i];
         const bool has = i < m_variants.size();
         vb->setVisible(has);
+        vb->setEnabled(has && !busy());
         if (has) {
-            vb->setText(compactPreview(m_variants[i]));
-            vb->setToolTip(m_variants[i]);
+            vb->setText(compactPreview(m_variants[i].output));
+            vb->setToolTip(m_variants[i].output);
         }
     }
     selection(m_encodeMode,!restoring()); selection(m_restoreMode,restoring());

@@ -3,8 +3,10 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QBuffer>
+#include <QSet>
 #include <algorithm>
-#include <cmath>
+#include <cstring>
+#include <limits>
 
 // MuPDF C headers
 extern "C" {
@@ -32,10 +34,48 @@ struct ContextGuard {
     operator fz_context*() const { return ctx; }
 };
 
-bool isImageObject(fz_context* ctx, pdf_obj* obj) {
-    if (!obj || !pdf_is_dict(ctx, obj)) return false;
-    pdf_obj* type = pdf_dict_get(ctx, obj, PDF_NAME(Subtype));
-    return pdf_name_eq(ctx, type, PDF_NAME(Image));
+QList<pdf_obj*> pageImages(fz_context* ctx, pdf_page* page, const Cancellation& cancel) {
+    struct Frame {
+        pdf_obj* objects;
+        int index;
+        int count;
+    };
+    QList<pdf_obj*> images;
+    QList<Frame> frames;
+    QSet<pdf_obj*> visitedForms;
+    const auto pushResources = [&](pdf_obj* resources) {
+        pdf_obj* objects = pdf_dict_get(ctx, resources, PDF_NAME(XObject));
+        if (pdf_is_dict(ctx, objects)) frames.append(Frame{objects, 0, pdf_dict_len(ctx, objects)});
+    };
+
+    fz_var(images);
+    fz_try(ctx) {
+        pushResources(pdf_page_resources(ctx, page));
+        while (!frames.isEmpty() && !(cancel && cancel->load())) {
+            auto& frame = frames.last();
+            if (frame.index == frame.count) {
+                frames.removeLast();
+                continue;
+            }
+
+            pdf_obj* obj = pdf_dict_get_val(ctx, frame.objects, frame.index++);
+            if (!pdf_is_dict(ctx, obj)) continue;
+            pdf_obj* type = pdf_dict_get(ctx, obj, PDF_NAME(Subtype));
+            if (pdf_name_eq(ctx, type, PDF_NAME(Image))) {
+                images.append(obj);
+            } else if (pdf_name_eq(ctx, type, PDF_NAME(Form))) {
+                pdf_obj* form = pdf_resolve_indirect_chain(ctx, obj);
+                if (form && !visitedForms.contains(form)) {
+                    visitedForms.insert(form);
+                    pushResources(pdf_dict_get(ctx, form, PDF_NAME(Resources)));
+                }
+            }
+        }
+    }
+    fz_catch(ctx) {
+        // Preserve entries already collected from this page.
+    }
+    return images;
 }
 
 QImage pixmapToQImage(fz_context* ctx, fz_pixmap* pix) {
@@ -98,6 +138,90 @@ QImage pixmapToQImage(fz_context* ctx, fz_pixmap* pix) {
     return result;
 }
 
+QImage loadImage(fz_context* ctx, pdf_document* doc, pdf_obj* obj,
+                 int* targetWidth = nullptr, int* targetHeight = nullptr) {
+    fz_image* image = nullptr;
+    fz_pixmap* pixmap = nullptr;
+    fz_var(image);
+    fz_var(pixmap);
+
+    fz_try(ctx) {
+        image = pdf_load_image(ctx, doc, obj);
+        if (image) pixmap = fz_get_pixmap_from_image(ctx, image, nullptr, nullptr, targetWidth, targetHeight);
+    }
+    fz_catch(ctx) {
+        fz_drop_image(ctx, image);
+        return {};
+    }
+
+    const QImage result = pixmapToQImage(ctx, pixmap);
+    fz_drop_pixmap(ctx, pixmap);
+    fz_drop_image(ctx, image);
+    return result;
+}
+
+QByteArray loadDirectJpeg(fz_context* ctx, pdf_obj* obj) {
+    fz_buffer* buffer = nullptr;
+    fz_var(buffer);
+
+    fz_try(ctx) {
+        pdf_obj* filter = pdf_dict_get(ctx, obj, PDF_NAME(Filter));
+        if (pdf_is_array(ctx, filter) && pdf_array_len(ctx, filter) == 1) {
+            filter = pdf_array_get(ctx, filter, 0);
+        }
+        if (pdf_name_eq(ctx, filter, PDF_NAME(DCTDecode))) buffer = pdf_load_raw_stream(ctx, obj);
+    }
+    fz_catch(ctx) {
+        return {};
+    }
+    if (!buffer) return {};
+
+    QByteArray result;
+    unsigned char* data = nullptr;
+    const size_t size = fz_buffer_storage(ctx, buffer, &data);
+    if (data && size >= 3 && size <= static_cast<size_t>(std::numeric_limits<qsizetype>::max()) &&
+        data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF) {
+        result = QByteArray(reinterpret_cast<const char*>(data), static_cast<qsizetype>(size));
+    }
+    fz_drop_buffer(ctx, buffer);
+    return result;
+}
+
+template <typename Result, typename Read>
+Result readPageImage(const QString& path, int pageNumber, int objectIndex,
+                     const Cancellation& cancel, Read read) {
+    if (pageNumber < 1 || objectIndex < 0 || (cancel && cancel->load())) return {};
+
+    ContextGuard guard;
+    fz_context* ctx = guard.get();
+    if (!ctx) return {};
+
+    const QByteArray pathUtf8 = path.toUtf8();
+    pdf_document* doc = nullptr;
+    pdf_page* page = nullptr;
+    fz_var(doc);
+    fz_var(page);
+    fz_try(ctx) {
+        doc = pdf_open_document(ctx, pathUtf8.constData());
+        page = pdf_load_page(ctx, doc, pageNumber - 1);
+    }
+    fz_catch(ctx) {
+        pdf_drop_document(ctx, doc);
+        return {};
+    }
+
+    Result result;
+    if (page) {
+        const auto images = pageImages(ctx, page, cancel);
+        if (objectIndex < images.size() && !(cancel && cancel->load())) {
+            result = read(ctx, doc, images[objectIndex]);
+        }
+    }
+    pdf_drop_page(ctx, page);
+    pdf_drop_document(ctx, doc);
+    return result;
+}
+
 ImageFormat detectFormat(fz_context* ctx, pdf_obj* imageObj, QString& formatName) {
     pdf_obj* filter = pdf_dict_get(ctx, imageObj, PDF_NAME(Filter));
     formatName = QStringLiteral("PNG");
@@ -139,6 +263,24 @@ ImageFormat detectFormat(fz_context* ctx, pdf_obj* imageObj, QString& formatName
     }
 
     return ImageFormat::Unknown;
+}
+
+bool loadImageMetadata(fz_context* ctx, pdf_obj* obj, ImageEntry& entry) {
+    fz_try(ctx) {
+        entry.isMask = pdf_to_bool(ctx, pdf_dict_get(ctx, obj, PDF_NAME(ImageMask)));
+        entry.width = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Width)));
+        entry.height = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Height)));
+        entry.format = detectFormat(ctx, obj, entry.formatName);
+    }
+    fz_catch(ctx) {
+        return false;
+    }
+
+    if (entry.width <= 0 || entry.height <= 0) return false;
+    const auto pixels = static_cast<qint64>(entry.width) * entry.height;
+    const int bytesPerPixel = entry.format == ImageFormat::Jpeg ? 1 : 3;
+    entry.byteSize = std::min(pixels, std::numeric_limits<qint64>::max() / bytesPerPixel) * bytesPerPixel;
+    return true;
 }
 
 } // namespace
@@ -217,6 +359,7 @@ ScanResult PdfImageExtractor::scan(const QString& path,
         }
 
         pdf_page* page = nullptr;
+        fz_var(page);
         fz_try(ctx) {
             page = pdf_load_page(ctx, doc, p);
         }
@@ -225,101 +368,35 @@ ScanResult PdfImageExtractor::scan(const QString& path,
         }
         if (!page) continue;
 
-        pdf_obj* resources = nullptr;
-        fz_try(ctx) {
-            resources = pdf_page_resources(ctx, page);
-        }
-        fz_catch(ctx) {
-            resources = nullptr;
-        }
+        const auto images = pageImages(ctx, page, cancel);
+        for (int index = 0; index < images.size(); ++index) {
+            if (cancel && cancel->load()) break;
 
-        if (resources) {
-            pdf_obj* xobjects = pdf_dict_get(ctx, resources, PDF_NAME(XObject));
-            if (xobjects && pdf_is_dict(ctx, xobjects)) {
-                const int xobjCount = pdf_dict_len(ctx, xobjects);
-                for (int k = 0; k < xobjCount; ++k) {
-                    if (cancel && cancel->load()) {
-                        result.cancelled = true;
-                        pdf_drop_page(ctx, page);
-                        pdf_drop_document(ctx, doc);
-                        return result;
-                    }
+            pdf_obj* obj = images[index];
+            ImageEntry entry;
+            if (!loadImageMetadata(ctx, obj, entry)) continue;
+            if ((entry.isMask && !options.includeMasks) ||
+                entry.width < options.minWidth || entry.height < options.minHeight) continue;
 
-                    pdf_obj* obj = pdf_dict_get_val(ctx, xobjects, k);
-                    if (!obj || !isImageObject(ctx, obj)) {
-                        continue;
-                    }
-
-                    const bool isMask = pdf_to_bool(ctx, pdf_dict_get(ctx, obj, PDF_NAME(ImageMask)));
-                    if (isMask && !options.includeMasks) {
-                        continue;
-                    }
-
-                    const int width = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Width)));
-                    const int height = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Height)));
-
-                    if (width < options.minWidth || height < options.minHeight) {
-                        continue;
-                    }
-
-                    QString formatName;
-                    const ImageFormat format = detectFormat(ctx, obj, formatName);
-
-                    // Compute thumbnail dimensions
-                    int thumbW = width;
-                    int thumbH = height;
-                    const int maxDim = std::max(1, options.thumbnailMaxDim);
-                    if (thumbW > maxDim || thumbH > maxDim) {
-                        if (thumbW >= thumbH) {
-                            thumbH = std::max(1, static_cast<int>(std::round(static_cast<double>(thumbH) * maxDim / thumbW)));
-                            thumbW = maxDim;
-                        } else {
-                            thumbW = std::max(1, static_cast<int>(std::round(static_cast<double>(thumbW) * maxDim / thumbH)));
-                            thumbH = maxDim;
-                        }
-                    }
-
-                    // Render lightweight thumbnail
-                    QImage thumbnail;
-                    fz_image* img = nullptr;
-                    fz_try(ctx) {
-                        img = pdf_load_image(ctx, doc, obj);
-                        if (img) {
-                            int targetW = thumbW;
-                            int targetH = thumbH;
-                            fz_pixmap* pix = fz_get_pixmap_from_image(ctx, img, nullptr, nullptr, &targetW, &targetH);
-                            if (pix) {
-                                thumbnail = pixmapToQImage(ctx, pix);
-                                fz_drop_pixmap(ctx, pix);
-                            }
-                            fz_drop_image(ctx, img);
-                        }
-                    }
-                    fz_catch(ctx) {
-                        // Keep thumbnail null on failure, metadata is still collected
-                    }
-
-                    ImageEntry entry;
-                    entry.id = nextId++;
-                    entry.pageNumber = p + 1;
-                    entry.objectIndex = k;
-                    entry.width = width;
-                    entry.height = height;
-                    entry.format = format;
-                    entry.formatName = formatName;
-                    entry.isMask = isMask;
-                    entry.thumbnail = thumbnail;
-                    entry.selected = true;
-
-                    // Rough estimate of byte size
-                    entry.byteSize = static_cast<qint64>(width) * height * (format == ImageFormat::Jpeg ? 1 : 3);
-
-                    result.images.append(entry);
-                }
+            const int maxDim = std::max(1, options.thumbnailMaxDim);
+            QSize thumbSize(entry.width, entry.height);
+            if (thumbSize.width() > maxDim || thumbSize.height() > maxDim) {
+                thumbSize.scale(maxDim, maxDim, Qt::KeepAspectRatio);
             }
+            int thumbW = std::max(1, thumbSize.width());
+            int thumbH = std::max(1, thumbSize.height());
+            entry.thumbnail = loadImage(ctx, doc, obj, &thumbW, &thumbH);
+            entry.id = nextId++;
+            entry.pageNumber = p + 1;
+            entry.objectIndex = index;
+            result.images.append(entry);
         }
 
         pdf_drop_page(ctx, page);
+        if (cancel && cancel->load()) {
+            result.cancelled = true;
+            break;
+        }
     }
 
     pdf_drop_document(ctx, doc);
@@ -330,54 +407,10 @@ QImage PdfImageExtractor::extractFullImage(const QString& path,
                                           const int pageNumber,
                                           const int objectIndex,
                                           const Cancellation& cancel) {
-    if (pageNumber < 1 || objectIndex < 0) return {};
-
-    ContextGuard guard;
-    fz_context* ctx = guard.get();
-    if (!ctx) return {};
-
-    pdf_document* doc = nullptr;
-    const QByteArray pathUtf8 = path.toUtf8();
-    fz_try(ctx) {
-        doc = pdf_open_document(ctx, pathUtf8.constData());
-    }
-    fz_catch(ctx) {
-        return {};
-    }
-    if (!doc) return {};
-
-    QImage result;
-    pdf_page* page = nullptr;
-    fz_try(ctx) {
-        page = pdf_load_page(ctx, doc, pageNumber - 1);
-        if (page) {
-            pdf_obj* resources = pdf_page_resources(ctx, page);
-            pdf_obj* xobjects = pdf_dict_get(ctx, resources, PDF_NAME(XObject));
-            if (xobjects && objectIndex < pdf_dict_len(ctx, xobjects)) {
-                pdf_obj* obj = pdf_dict_get_val(ctx, xobjects, objectIndex);
-                if (obj && isImageObject(ctx, obj)) {
-                    fz_image* img = pdf_load_image(ctx, doc, obj);
-                    if (img) {
-                        fz_pixmap* pix = fz_get_pixmap_from_image(ctx, img, nullptr, nullptr, nullptr, nullptr);
-                        if (pix) {
-                            result = pixmapToQImage(ctx, pix);
-                            fz_drop_pixmap(ctx, pix);
-                        }
-                        fz_drop_image(ctx, img);
-                    }
-                }
-            }
-            pdf_drop_page(ctx, page);
-        }
-        pdf_drop_document(ctx, doc);
-    }
-    fz_catch(ctx) {
-        if (page) pdf_drop_page(ctx, page);
-        if (doc) pdf_drop_document(ctx, doc);
-        return {};
-    }
-
-    return result;
+    return readPageImage<QImage>(path, pageNumber, objectIndex, cancel,
+        [](fz_context* ctx, pdf_document* doc, pdf_obj* obj) {
+            return loadImage(ctx, doc, obj);
+        });
 }
 
 QByteArray PdfImageExtractor::extractImageBytes(const QString& path,
@@ -386,80 +419,21 @@ QByteArray PdfImageExtractor::extractImageBytes(const QString& path,
                                                QString& outExtension,
                                                const Cancellation& cancel) {
     outExtension = QStringLiteral("png");
-    if (pageNumber < 1 || objectIndex < 0) return {};
-
-    ContextGuard guard;
-    fz_context* ctx = guard.get();
-    if (!ctx) return {};
-
-    pdf_document* doc = nullptr;
-    const QByteArray pathUtf8 = path.toUtf8();
-    fz_try(ctx) {
-        doc = pdf_open_document(ctx, pathUtf8.constData());
-    }
-    fz_catch(ctx) {
-        return {};
-    }
-    if (!doc) return {};
-
-    QByteArray bytes;
-    pdf_page* page = nullptr;
-    fz_try(ctx) {
-        page = pdf_load_page(ctx, doc, pageNumber - 1);
-        if (page) {
-            pdf_obj* resources = pdf_page_resources(ctx, page);
-            pdf_obj* xobjects = pdf_dict_get(ctx, resources, PDF_NAME(XObject));
-            if (xobjects && objectIndex < pdf_dict_len(ctx, xobjects)) {
-                pdf_obj* obj = pdf_dict_get_val(ctx, xobjects, objectIndex);
-                if (obj && isImageObject(ctx, obj)) {
-                    QString fmtName;
-                    const ImageFormat fmt = detectFormat(ctx, obj, fmtName);
-
-                    // If it is DCTDecode (JPEG), dump the raw stream directly for 100% lossless output
-                    if (fmt == ImageFormat::Jpeg) {
-                        fz_buffer* rawBuf = pdf_load_raw_stream(ctx, obj);
-                        if (rawBuf) {
-                            unsigned char* rawData = nullptr;
-                            const size_t rawSize = fz_buffer_storage(ctx, rawBuf, &rawData);
-                            if (rawData && rawSize > 0) {
-                                bytes = QByteArray(reinterpret_cast<const char*>(rawData), static_cast<qsizetype>(rawSize));
-                                outExtension = QStringLiteral("jpg");
-                            }
-                            fz_drop_buffer(ctx, rawBuf);
-                        }
-                    }
-
-                    // Fallback to rendering pixmap and encoding to PNG
-                    if (bytes.isEmpty()) {
-                        fz_image* img = pdf_load_image(ctx, doc, obj);
-                        if (img) {
-                            fz_pixmap* pix = fz_get_pixmap_from_image(ctx, img, nullptr, nullptr, nullptr, nullptr);
-                            if (pix) {
-                                const QImage qimg = pixmapToQImage(ctx, pix);
-                                if (!qimg.isNull()) {
-                                    QBuffer buffer(&bytes);
-                                    buffer.open(QIODevice::WriteOnly);
-                                    qimg.save(&buffer, "PNG");
-                                    outExtension = QStringLiteral("png");
-                                }
-                                fz_drop_pixmap(ctx, pix);
-                            }
-                            fz_drop_image(ctx, img);
-                        }
-                    }
-                }
+    return readPageImage<QByteArray>(path, pageNumber, objectIndex, cancel,
+        [&](fz_context* ctx, pdf_document* doc, pdf_obj* obj) {
+            QByteArray bytes = loadDirectJpeg(ctx, obj);
+            if (!bytes.isEmpty()) {
+                outExtension = QStringLiteral("jpg");
+                return bytes;
             }
-            pdf_drop_page(ctx, page);
-        }
-        pdf_drop_document(ctx, doc);
-    }
-    fz_catch(ctx) {
-        if (page) pdf_drop_page(ctx, page);
-        if (doc) pdf_drop_document(ctx, doc);
-        return {};
-    }
 
-    return bytes;
+            const QImage image = loadImage(ctx, doc, obj);
+            QBuffer buffer(&bytes);
+            if (image.isNull() || !buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG")) {
+                return QByteArray{};
+            }
+            return bytes;
+        });
 }
 
 bool PdfImageExtractor::saveNewFile(const QString& destinationPath, const QByteArray& data, QString& error) {

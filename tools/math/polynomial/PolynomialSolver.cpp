@@ -84,7 +84,7 @@ QString PolynomialSolver::formatEquation(const QList<double>& coeffs) {
 
     for (int i = 0; i <= deg; ++i) {
         double c = coeffs[i];
-        if (std::abs(c) < EPS && deg > 0) continue;
+        if (c == 0.0 && deg > 0) continue;
 
         int power = deg - i;
         QString term;
@@ -150,8 +150,8 @@ PolynomialResult PolynomialSolver::solveLinear(double a, double b) {
     res.coefficients = {a, b};
     res.equationString = formatEquation(res.coefficients);
 
-    if (std::abs(a) < EPS) {
-        res.summary = (std::abs(b) < EPS) ? "Identity: 0 = 0 (Infinite solutions)" : "Contradiction: No solution";
+    if (a == 0.0) {
+        res.summary = (b == 0.0) ? "Identity: 0 = 0 (Infinite solutions)" : "Contradiction: No solution";
         return res;
     }
 
@@ -168,7 +168,7 @@ PolynomialResult PolynomialSolver::solveLinear(double a, double b) {
 }
 
 PolynomialResult PolynomialSolver::solveQuadratic(double a, double b, double c) {
-    if (std::abs(a) < EPS) {
+    if (a == 0.0) {
         return solveLinear(b, c);
     }
 
@@ -177,20 +177,28 @@ PolynomialResult PolynomialSolver::solveQuadratic(double a, double b, double c) 
     res.coefficients = {a, b, c};
     res.equationString = formatEquation(res.coefficients);
 
-    double delta = b * b - 4.0 * a * c;
-    res.discriminant = delta;
+    int exponent = 0;
+    std::frexp(std::max({std::abs(a), std::abs(b), std::abs(c)}), &exponent);
+    a = std::ldexp(a, -exponent);
+    b = std::ldexp(b, -exponent);
+    c = std::ldexp(c, -exponent);
+    const double bSquared = b * b;
+    const double fourAC = 4.0 * a * c;
+    const double delta = bSquared - fourAC;
+    const double tolerance = std::numeric_limits<double>::epsilon() * std::max(bSquared, std::abs(fourAC));
+    const bool doubleRoot = std::abs(delta) <= tolerance;
+    res.discriminant = doubleRoot ? 0.0 : std::ldexp(delta, 2 * exponent);
     res.hasDiscriminant = true;
 
     QList<ComplexRoot> rawRoots;
 
-    if (std::abs(delta) < 1e-12) {
+    if (doubleRoot) {
         double rVal = -b / (2.0 * a);
         ComplexRoot r;
         r.value = rVal;
         r.isReal = true;
         r.multiplicity = 2;
         r.formatted = formatRoot(r.value);
-        polishRoot(res.coefficients, r.value);
         rawRoots.append(r);
         res.realRootCount = 2;
         res.summary = QString("Double real root: x = %1 (Δ = 0)").arg(r.formatted);
@@ -202,33 +210,29 @@ PolynomialResult PolynomialSolver::solveQuadratic(double a, double b, double c) 
 
         ComplexRoot cr1{r1, 1, true, ""};
         ComplexRoot cr2{r2, 1, true, ""};
-        polishRoot(res.coefficients, cr1.value);
-        polishRoot(res.coefficients, cr2.value);
         cr1.formatted = formatRoot(cr1.value);
         cr2.formatted = formatRoot(cr2.value);
 
         rawRoots.append(cr1);
         rawRoots.append(cr2);
         res.realRootCount = 2;
-        res.summary = QString("Two distinct real roots (Δ = %1 > 0)").arg(delta);
+        res.summary = QString("Two distinct real roots (Δ = %1 > 0)").arg(res.discriminant);
     } else {
         double realPart = -b / (2.0 * a);
         double imagPart = std::sqrt(-delta) / (2.0 * std::abs(a));
 
         ComplexRoot cr1{std::complex<double>(realPart, imagPart), 1, false, ""};
         ComplexRoot cr2{std::complex<double>(realPart, -imagPart), 1, false, ""};
-        polishRoot(res.coefficients, cr1.value);
-        polishRoot(res.coefficients, cr2.value);
         cr1.formatted = formatRoot(cr1.value);
         cr2.formatted = formatRoot(cr2.value);
 
         rawRoots.append(cr1);
         rawRoots.append(cr2);
         res.complexPairCount = 1;
-        res.summary = QString("Pair of complex conjugate roots (Δ = %1 < 0)").arg(delta);
+        res.summary = QString("Pair of complex conjugate roots (Δ = %1 < 0)").arg(res.discriminant);
     }
 
-    groupRoots(rawRoots);
+    groupRoots(rawRoots, 0.0);
     res.roots = rawRoots;
     return res;
 }
@@ -462,7 +466,7 @@ PolynomialResult PolynomialSolver::solveQuartic(double a, double b, double c, do
 
 PolynomialResult PolynomialSolver::solve(const QList<double>& coeffs) {
     QList<double> c = coeffs;
-    while (c.size() > 1 && std::abs(c.first()) < EPS) {
+    while (c.size() > 1 && c.first() == 0.0) {
         c.removeFirst();
     }
 

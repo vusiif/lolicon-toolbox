@@ -233,20 +233,16 @@ CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOption
 
         for (int x = 0; x < w; ++x) {
             QRgb p = srcLine[x];
-            int a = alphaMask[rowOffset + x];
+            const int alpha = qAlpha(p) * alphaMask[rowOffset + x] / 255;
 
             if (!replaceBg) {
-                // Transparent output: apply alpha mask to original pixel
-                int origA = qAlpha(p);
-                int finalA = (origA * a) / 255;
-                dstLine[x] = qRgba(qRed(p), qGreen(p), qBlue(p), finalA);
+                dstLine[x] = qRgba(qRed(p), qGreen(p), qBlue(p), alpha);
             } else {
-                // Solid replacement background
-                double alphaNorm = static_cast<double>(a) / 255.0;
-                int r = static_cast<int>(qRed(p) * alphaNorm + bgR * (1.0 - alphaNorm));
-                int g = static_cast<int>(qGreen(p) * alphaNorm + bgG * (1.0 - alphaNorm));
-                int b = static_cast<int>(qBlue(p) * alphaNorm + bgB * (1.0 - alphaNorm));
-                dstLine[x] = qRgba(std::clamp(r, 0, 255), std::clamp(g, 0, 255), std::clamp(b, 0, 255), 255);
+                const int background = 255 - alpha;
+                const int r = (qRed(p) * alpha + bgR * background + 127) / 255;
+                const int g = (qGreen(p) * alpha + bgG * background + 127) / 255;
+                const int b = (qBlue(p) * alpha + bgB * background + 127) / 255;
+                dstLine[x] = qRgb(r, g, b);
             }
         }
     }

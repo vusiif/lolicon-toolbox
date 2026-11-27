@@ -21,6 +21,7 @@
 #include <QFileInfo>
 #include <QFrame>
 #include <QGridLayout>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -601,7 +602,7 @@ void RenamePage::onExecuteClicked() {
     // Update paths to new paths for any further operations
     QStringList newPaths;
     for (const auto& item : m_previewItems) {
-        newPaths.append(item.targetPath);
+        newPaths.append(item.originalPath);
     }
     m_filePaths = newPaths;
 
@@ -630,21 +631,25 @@ void RenamePage::onExecuteClicked() {
 void RenamePage::onUndoClicked() {
     if (m_lastHistory.isEmpty()) return;
 
-    int revertedCount = RenameEngine::rollback(m_lastHistory);
-    m_undoBtn->setEnabled(false);
-
-    // Revert paths
-    QStringList revertedPaths;
-    for (const auto& entry : m_lastHistory) {
-        revertedPaths.append(entry.oldPath);
+    auto result = RenameEngine::rollback(m_lastHistory);
+    QHash<QString, QString> paths;
+    for (qsizetype i = 0; i < m_lastHistory.size(); ++i) {
+        paths.insert(m_lastHistory[i].newPath, result.currentPaths[i]);
     }
-    m_filePaths = revertedPaths;
-    m_lastHistory.clear();
-
-    m_statusSummaryLabel->setText(tr("Rollback completed! Restored %1 file(s) to original names.").arg(revertedCount));
-    ui::setTone(m_statusSummaryLabel, ui::Tone::Success);
-
+    for (auto& path : m_filePaths) {
+        path = paths.value(path, path);
+    }
+    m_lastHistory = std::move(result.pending);
+    m_undoBtn->setEnabled(!m_lastHistory.isEmpty());
     refreshPreview();
+    if (m_lastHistory.isEmpty()) {
+        m_statusSummaryLabel->setText(tr("Rollback completed! Restored %1 file(s) to original names.").arg(result.restoredCount));
+        ui::setTone(m_statusSummaryLabel, ui::Tone::Success);
+    } else {
+        m_statusSummaryLabel->setText(tr("Could not restore %1 file(s). Check the original and current paths, then retry undo.")
+                                          .arg(m_lastHistory.size()));
+        ui::setTone(m_statusSummaryLabel, ui::Tone::Danger);
+    }
 }
 
 } // namespace batch_rename

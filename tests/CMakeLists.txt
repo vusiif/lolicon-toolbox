@@ -119,9 +119,12 @@ add_test(NAME TestRegex COMMAND TestRegex -o regex-results.txt,txt)
 add_executable(TestDelimiter TestDelimiter.cpp)
 target_link_libraries(TestDelimiter PRIVATE Qt6::Test DelimiterLogic)
 add_test(NAME TestDelimiter COMMAND TestDelimiter -o delimiter-results.txt,txt)
-add_executable(TestVault TestVault.cpp)
-target_link_libraries(TestVault PRIVATE Qt6::Test VaultLogic)
-add_test(NAME TestVault COMMAND TestVault -o vault-results.txt,txt)
+if(WIN32)
+    add_executable(TestVault TestVault.cpp)
+    target_link_libraries(TestVault PRIVATE Qt6::Test VaultLogic)
+    add_test(NAME TestVault COMMAND TestVault -o vault-results.txt,txt)
+    set(vault_test TestVault)
+endif()
 add_executable(TestExif TestExif.cpp)
 target_link_libraries(TestExif PRIVATE Qt6::Test ExifLogic)
 add_test(NAME TestExif COMMAND TestExif -o exif-results.txt,txt)
@@ -131,7 +134,7 @@ add_test(NAME TestRename COMMAND TestRename -o rename-results.txt,txt)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME TestStyleJsonValidation COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Check-Style-Json.py" --self-test)
 add_test(NAME TestMartianDictionaryMerge COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Merge-Martian-Dictionaries.py" --self-test)
-set_tests_properties(TestBase64Codec TestUi TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestAiRefinement TestFileRecovery TestFilenameRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt TestPdfExtract TestImageCarrier TestPhantomTank TestPrismTank TestObfuscation TestKMap TestDice TestPrime TestUrlCodec TestHash TestVault TestTime TestCircuit TestPolynomial TestMatrix TestCutout TestCaseConverter TestTree TestRegex TestDelimiter TestExif TestRename PROPERTIES
+set_tests_properties(TestBase64Codec TestUi TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestAiRefinement TestFileRecovery TestFilenameRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt TestPdfExtract TestImageCarrier TestPhantomTank TestPrismTank TestObfuscation TestKMap TestDice TestPrime TestUrlCodec TestHash ${vault_test} TestTime TestCircuit TestPolynomial TestMatrix TestCutout TestCaseConverter TestTree TestRegex TestDelimiter TestExif TestRename PROPERTIES
     TIMEOUT 30
     ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins/platforms"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>;PATH=path_list_prepend:${CMAKE_BINARY_DIR}/app"

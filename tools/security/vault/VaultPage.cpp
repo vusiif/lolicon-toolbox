@@ -398,9 +398,9 @@ void VaultPage::chooseDecOutputDir() {
 void VaultPage::updateDecryptControls() {
     const bool hasFile = !m_rpxFilePath.isEmpty() && m_inspectedHeader.valid;
     const bool pwdNotEmpty = !m_decPasswordEdit->text().isEmpty();
-    const bool dirNotEmpty = !m_decOutputDirEdit->text().trimmed().isEmpty();
+    const bool directoryExists = QFileInfo(m_decOutputDirEdit->text().trimmed()).isDir();
 
-    m_decryptBtn->setEnabled(hasFile && pwdNotEmpty && dirNotEmpty);
+    m_decryptBtn->setEnabled(hasFile && pwdNotEmpty && directoryExists);
 }
 
 void VaultPage::runDecrypt() {

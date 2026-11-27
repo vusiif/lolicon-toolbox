@@ -1,4 +1,6 @@
 #include <QTest>
+#include <QBuffer>
+#include <QFile>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QPdfWriter>
@@ -10,6 +12,24 @@
 using namespace pdfextract;
 
 namespace {
+
+QByteArray pdfStream(const QByteArray& entries, const QByteArray& bytes) {
+    return "<< " + entries + " /Length " + QByteArray::number(bytes.size()) +
+        " >>\nstream\n" + bytes + "\nendstream";
+}
+
+QByteArray testPdf(const QList<QByteArray>& objects) {
+    QByteArray pdf = "%PDF-1.4\n";
+    QByteArray xref = "xref\n0 " + QByteArray::number(objects.size() + 1) + "\n0000000000 65535 f \n";
+    for (qsizetype i = 0; i < objects.size(); ++i) {
+        xref += QByteArray::number(pdf.size()).rightJustified(10, '0') + " 00000 n \n";
+        pdf += QByteArray::number(i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
+    }
+    const auto xrefOffset = pdf.size();
+    pdf += xref + "trailer\n<< /Root 1 0 R /Size " + QByteArray::number(objects.size() + 1) +
+        " >>\nstartxref\n" + QByteArray::number(xrefOffset) + "\n%%EOF\n";
+    return pdf;
+}
 
 class TestPdfExtract : public QObject {
     Q_OBJECT
@@ -118,6 +138,49 @@ private slots:
         QString writeError;
         QVERIFY(!PdfImageExtractor::saveNewFile(exportRes.exportedPaths.first(), "dummy", writeError));
         QVERIFY(!writeError.isEmpty());
+    }
+
+    void nestedFormWithFilteredJpeg() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QImage image(24, 20, QImage::Format_RGB32);
+        image.fill(Qt::blue);
+        QByteArray jpeg;
+        QBuffer jpegBuffer(&jpeg);
+        QVERIFY(jpegBuffer.open(QIODevice::WriteOnly));
+        QVERIFY(image.save(&jpegBuffer, "JPEG"));
+
+        const QByteArray pdf = testPdf({
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 24 20] /Contents 4 0 R "
+            "/Resources << /XObject << /Outer 5 0 R /SameOuter 5 0 R >> >> >>",
+            pdfStream({}, "/Outer Do /SameOuter Do"),
+            pdfStream("/Type /XObject /Subtype /Form /BBox [0 0 24 20] "
+                      "/Resources << /XObject << /Inner 6 0 R >> >>", "/Inner Do"),
+            pdfStream("/Type /XObject /Subtype /Form /BBox [0 0 24 20] "
+                      "/Resources << /XObject << /Picture 7 0 R >> >>", "q 24 0 0 20 0 0 cm /Picture Do Q"),
+            pdfStream("/Type /XObject /Subtype /Image /Width 24 /Height 20 /ColorSpace /DeviceRGB "
+                      "/BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode]", jpeg.toHex() + '>')
+        });
+        QFile file(dir.filePath("nested.pdf"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(pdf), pdf.size());
+        file.close();
+
+        const auto scan = PdfImageExtractor::scan(file.fileName());
+        QVERIFY2(scan.success(), qPrintable(scan.error));
+        QCOMPARE(scan.images.size(), 1);
+        const auto& entry = scan.images.first();
+        QVERIFY(!entry.thumbnail.isNull());
+        QCOMPARE(PdfImageExtractor::extractFullImage(file.fileName(), entry.pageNumber, entry.objectIndex).size(),
+                 image.size());
+
+        QString extension;
+        const auto bytes = PdfImageExtractor::extractImageBytes(file.fileName(), entry.pageNumber,
+                                                                entry.objectIndex, extension);
+        QCOMPARE(extension, QStringLiteral("png"));
+        QCOMPARE(QImage::fromData(bytes, "PNG").size(), image.size());
     }
 };
 

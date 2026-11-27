@@ -28,7 +28,9 @@
 #include "TreePage.h"
 #include "RegexPage.h"
 #include "DelimiterPage.h"
+#ifdef Q_OS_WIN
 #include "VaultPage.h"
+#endif
 #include "RenamePage.h"
 #include "UiTheme.h"
 #include <ElaApplication.h>
@@ -134,10 +136,12 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     hashTool.id = "security.hash"; hashTool.name = QT_TRANSLATE_NOOP("Tools", "Hash & Checksum"); hashTool.icon = ElaIconType::ShieldCheck;
     hashTool.factory = [](QWidget* parent) { return new security::HashPage(parent); };
     m_tools->registerTool(hashTool);
+#ifdef Q_OS_WIN
     ToolDescriptor vaultTool;
     vaultTool.id = "security.vault"; vaultTool.name = QT_TRANSLATE_NOOP("Tools", "Secure Vault"); vaultTool.icon = ElaIconType::ShieldHalved;
     vaultTool.factory = [](QWidget* parent) { return new vault::VaultPage(parent); };
     m_tools->registerTool(vaultTool);
+#endif
     ToolDescriptor timeTool;
     timeTool.id = "utility.time"; timeTool.name = QT_TRANSLATE_NOOP("Tools", "Time & Date Calculator"); timeTool.icon = ElaIconType::CalendarClock;
     timeTool.factory = [](QWidget* parent) { return new timecalc::TimePage(parent); };
@@ -179,7 +183,9 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     navigation.addItem({.toolId = "image.exif", .groupId = "image", .order = 80, .visible = true});
     navigation.addGroup({.id = "security", .name = QT_TRANSLATE_NOOP("Navigation", "Security & Checksum"), .order = 35});
     navigation.addItem({.toolId = "security.hash", .groupId = "security", .order = 10, .visible = true});
+#ifdef Q_OS_WIN
     navigation.addItem({.toolId = "security.vault", .groupId = "security", .order = 20, .visible = true});
+#endif
     navigation.addGroup({.id = "dev", .name = QT_TRANSLATE_NOOP("Navigation", "Developer & Logic"), .order = 40});
     navigation.addItem({.toolId = "dev.kmap", .groupId = "dev", .order = 10, .visible = true});
     navigation.addItem({.toolId = "dev.tree", .groupId = "dev", .order = 20, .visible = true});

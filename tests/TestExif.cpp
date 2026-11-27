@@ -1,6 +1,8 @@
 #include <QTest>
 #include <QTemporaryDir>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QBuffer>
 #include <QImage>
 #include <QtEndian>
@@ -16,8 +18,10 @@ private slots:
     void testGpsFormattingAndUrls();
     void testJpegExifParsing();
     void testJpegLosslessStripping();
+    void testJpegStripsMetadataBetweenScans();
     void testPngMetadataStripping();
     void testWebpMetadataStripping();
+    void testTruncatedChunkFails();
     void testFileRoundtripAndBatch();
 };
 
@@ -219,6 +223,20 @@ void TestExif::testJpegLosslessStripping()
     QVERIFY(cleanMeta.isClean());
 }
 
+void TestExif::testJpegStripsMetadataBetweenScans()
+{
+    const QByteArray original = createMockExifJpeg("Canon", "EOS R5", 39.9042, 116.4074);
+    const QByteArray secondScan = QByteArray::fromHex("ffda0008010100003f0012ff0034ffd056");
+    const QByteArray comment = QByteArray::fromHex("fffe0006") + "note";
+    const QByteArray input = original.chopped(2) + comment + secondScan + original.right(2);
+
+    const auto [stripped, removed] = ExifEngine::stripData(input, "JPEG");
+    QVERIFY(removed.contains("COM (Comment)"));
+    const auto [singleScan, originalRemoved] = ExifEngine::stripData(original, "JPEG");
+    QVERIFY(originalRemoved.contains("EXIF (APP1)"));
+    QCOMPARE(stripped, singleScan.chopped(2) + secondScan + original.right(2));
+}
+
 void TestExif::testPngMetadataStripping()
 {
     // Minimal PNG image
@@ -265,10 +283,28 @@ void TestExif::testWebpMetadataStripping()
 
     // VP8 chunk (minimal 8 header + 4 data)
     webp.append("VP8 \x04\x00\x00\x00\x00\x00\x00\x00", 12);
+    qToLittleEndian<quint32>(static_cast<quint32>(webp.size() - 8), webp.data() + 4);
 
     auto [strippedWebp, removed] = ExifEngine::stripData(webp, "WEBP");
     QVERIFY(removed.contains("EXIF Chunk"));
     QVERIFY(strippedWebp.indexOf("EXIF") == -1);
+}
+
+void TestExif::testTruncatedChunkFails()
+{
+    QImage image(8, 8, QImage::Format_RGB32);
+    image.fill(Qt::blue);
+    QByteArray png;
+    QBuffer buffer(&png);
+    QVERIFY(buffer.open(QIODevice::WriteOnly));
+    QVERIFY(image.save(&buffer, "PNG"));
+    QVERIFY(!ExifEngine::parseData(png.chopped(1)).isValid);
+    QVERIFY(ExifEngine::stripData(png.chopped(1), "PNG").first.isEmpty());
+
+    QByteArray webp("RIFF\x10\x00\x00\x00WEBP", 12);
+    webp.append("VP8 \x04\x00\x00\x00\x00\x00\x00", 11);
+    QVERIFY(!ExifEngine::parseData(webp).isValid);
+    QVERIFY(ExifEngine::stripData(webp, "WebP").first.isEmpty());
 }
 
 void TestExif::testFileRoundtripAndBatch()
@@ -294,10 +330,23 @@ void TestExif::testFileRoundtripAndBatch()
     ExifMetadata outMeta = ExifEngine::parse(outPath);
     QVERIFY(outMeta.isClean());
 
-    // Batch strip test
-    QList<StripResult> batchResults = ExifEngine::batchStrip({inPath}, dir.path());
-    QCOMPARE(batchResults.size(), 1);
-    QVERIFY(batchResults.first().success);
+    QFile exported(outPath);
+    QVERIFY(exported.open(QIODevice::ReadOnly));
+    const QByteArray exportedBytes = exported.readAll();
+    exported.close();
+    QVERIFY(!ExifEngine::strip(inPath, outPath).success);
+
+    QVERIFY(QDir(dir.path()).mkdir("another"));
+    const QString anotherPath = dir.filePath("another/photo.jpg");
+    QVERIFY(QFile::copy(inPath, anotherPath));
+    const auto batchResults = ExifEngine::batchStrip({inPath, anotherPath}, dir.path());
+    QCOMPARE(batchResults.size(), 2);
+    QVERIFY(batchResults.at(0).success);
+    QVERIFY(batchResults.at(1).success);
+    QCOMPARE(QFileInfo(batchResults.at(0).outputPath).fileName(), QString("photo_clean_2.jpg"));
+    QCOMPARE(QFileInfo(batchResults.at(1).outputPath).fileName(), QString("photo_clean_3.jpg"));
+    QVERIFY(exported.open(QIODevice::ReadOnly));
+    QCOMPARE(exported.readAll(), exportedBytes);
 }
 
 QTEST_MAIN(TestExif)

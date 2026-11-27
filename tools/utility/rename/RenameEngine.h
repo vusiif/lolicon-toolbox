@@ -23,7 +23,7 @@ public:
     static RenameBatchResult execute(QList<FileRenameItem>& items);
 
     // Rollback previous rename operation
-    static int rollback(const QList<RenameHistoryEntry>& history);
+    static RenameRollbackResult rollback(const QList<RenameHistoryEntry>& history);
 };
 
 } // namespace batch_rename

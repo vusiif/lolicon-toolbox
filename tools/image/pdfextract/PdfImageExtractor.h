@@ -23,8 +23,7 @@ public:
                                    int objectIndex,
                                    const Cancellation& cancel = {});
 
-    // Extracts the raw image stream bytes if lossless dump is possible (e.g. JPEG),
-    // or returns a freshly encoded PNG/JPEG buffer.
+    // Preserves a standalone JPEG stream where possible, otherwise encodes a PNG.
     static QByteArray extractImageBytes(const QString& path,
                                         int pageNumber,
                                         int objectIndex,

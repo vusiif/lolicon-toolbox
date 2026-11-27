@@ -58,4 +58,15 @@ catch { if ($_.Exception.Message -notlike '*Invalid local checksum*') { throw };
 if (-not $rejected -or @(Get-ChildItem -LiteralPath (Join-Path $root 'dist')).Count -ne 15) { throw 'Bad checksum did not preserve local builds' }
 $state = Get-Content -LiteralPath (Join-Path $testRoot 'remote.json') -Raw | ConvertFrom-Json
 if ($state.assets.Count -ne 0) { throw 'Uploaded before validating all checksums' }
-Write-Output 'PASS: newest-three retention; remote digest mismatch; local checksum failure.'
+$root = Prepare 'local-only' $false
+& (Join-Path $root 'scripts/Archive-Old-Dist.ps1') -LocalOnly
+if (@(Get-ChildItem -LiteralPath (Join-Path $root 'dist')).Count -ne 9) { throw 'Local retention failed' }
+$state = Get-Content -LiteralPath (Join-Path $testRoot 'remote.json') -Raw | ConvertFrom-Json
+if ($state.assets.Count -ne 0) { throw 'Local retention uploaded files' }
+$root = Prepare 'local-only-wrong-checksum' $false
+Set-Content -LiteralPath (Join-Path $root 'dist/Toolbox-0.2.0-windows-x64-20261001-000001.zip.sha256') -Value 'invalid'
+$rejected = $false
+try { & (Join-Path $root 'scripts/Archive-Old-Dist.ps1') -LocalOnly }
+catch { if ($_.Exception.Message -notlike '*Invalid local checksum*') { throw }; $rejected = $true }
+if (-not $rejected -or @(Get-ChildItem -LiteralPath (Join-Path $root 'dist')).Count -ne 15) { throw 'Local retention pruned unverified files' }
+Write-Output 'PASS: newest-three retention; remote digest mismatch; local checksum failure; explicit local retention.'

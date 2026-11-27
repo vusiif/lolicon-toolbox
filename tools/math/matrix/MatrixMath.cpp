@@ -321,52 +321,85 @@ QList<std::complex<double>> MatrixMath::eigenvalues(const Matrix& a) {
         return result;
     }
 
-    // QR algorithm for general n x n (up to 8 x 8)
-    Matrix T = a;
-    for (int iter = 0; iter < 100; ++iter) {
-        // Shift using Wilkinson shift on bottom 2x2
-        double d = (T.at(n - 2, n - 2) - T.at(n - 1, n - 1)) / 2.0;
-        double signD = (d >= 0.0) ? 1.0 : -1.0;
-        double shift = T.at(n - 1, n - 1) - (T.at(n - 1, n - 2) * T.at(n - 2, n - 1)) / (d + signD * std::sqrt(d * d + T.at(n - 1, n - 2) * T.at(n - 2, n - 1) + 1e-15));
+    double scale = 0.0;
+    for (const double entry : a.data) {
+        if (!std::isfinite(entry)) return {};
+        scale = std::max(scale, std::abs(entry));
+    }
+    if (scale == 0.0) return QList<std::complex<double>>(n);
 
-        Matrix Tshift = T;
-        for (int i = 0; i < n; ++i) {
-            Tshift.at(i, i) -= shift;
-        }
+    // A complex shift lets conjugate pairs converge to separate diagonal entries.
+    using Complex = std::complex<double>;
+    using ComplexMatrix = std::vector<std::vector<Complex>>;
+    ComplexMatrix t(n, std::vector<Complex>(n));
+    for (int row = 0; row < n; ++row)
+        for (int col = 0; col < n; ++col)
+            t[row][col] = a.at(row, col) / scale;
 
-        // Gram-Schmidt QR decomposition
-        Matrix Q(n, n, 0.0);
-        Matrix R(n, n, 0.0);
-
-        for (int j = 0; j < n; ++j) {
-            std::vector<double> v(n);
-            for (int i = 0; i < n; ++i) v[i] = Tshift.at(i, j);
-
-            for (int i = 0; i < j; ++i) {
-                double dot = 0.0;
-                for (int k = 0; k < n; ++k) dot += Q.at(k, i) * Tshift.at(k, j);
-                R.at(i, j) = dot;
-                for (int k = 0; k < n; ++k) v[k] -= dot * Q.at(k, i);
+    constexpr int maxIterationsPerRoot = 256;
+    constexpr double tolerance = 1e-12;
+    for (int active = n; active > 1; --active) {
+        const int last = active - 1;
+        bool converged = false;
+        for (int iteration = 0; iteration < maxIterationsPerRoot; ++iteration) {
+            double lowerRowNorm = 0.0;
+            for (int col = 0; col < last; ++col)
+                lowerRowNorm = std::hypot(lowerRowNorm, std::abs(t[last][col]));
+            if (lowerRowNorm <= tolerance) {
+                result.append(t[last][last] * scale);
+                converged = true;
+                break;
             }
 
-            double norm = 0.0;
-            for (int k = 0; k < n; ++k) norm += v[k] * v[k];
-            norm = std::sqrt(norm);
-            R.at(j, j) = norm;
-            if (norm > 1e-14) {
-                for (int k = 0; k < n; ++k) Q.at(k, j) = v[k] / norm;
+            const Complex center = (t[last - 1][last - 1] + t[last][last]) / 2.0;
+            const Complex halfDifference = t[last][last] - center;
+            const Complex spread = std::sqrt(halfDifference * halfDifference + t[last - 1][last] * t[last][last - 1]);
+            const Complex first = center + spread;
+            const Complex second = center - spread;
+            Complex shift = std::abs(first - t[last][last]) <= std::abs(second - t[last][last]) ? first : second;
+            if (iteration % 32 == 31)
+                shift = t[last][last] + Complex(lowerRowNorm, lowerRowNorm);
+
+            ComplexMatrix r = t;
+            ComplexMatrix q(active, std::vector<Complex>(active));
+            for (int i = 0; i < active; ++i) {
+                r[i][i] -= shift;
+                q[i][i] = 1.0;
+            }
+            // Unitary Givens rotations also handle singular shifted matrices.
+            for (int col = 0; col < last; ++col) {
+                for (int row = last; row > col; --row) {
+                    const double norm = std::hypot(std::abs(r[row - 1][col]), std::abs(r[row][col]));
+                    if (norm == 0.0) continue;
+                    const Complex upper = r[row - 1][col] / norm;
+                    const Complex lower = r[row][col] / norm;
+                    for (int j = col; j < active; ++j) {
+                        const Complex top = r[row - 1][j];
+                        const Complex bottom = r[row][j];
+                        r[row - 1][j] = std::conj(upper) * top + std::conj(lower) * bottom;
+                        r[row][j] = -lower * top + upper * bottom;
+                    }
+                    r[row][col] = 0.0;
+                    for (int j = 0; j < active; ++j) {
+                        const Complex left = q[j][row - 1];
+                        const Complex right = q[j][row];
+                        q[j][row - 1] = left * upper + right * lower;
+                        q[j][row] = -left * std::conj(lower) + right * std::conj(upper);
+                    }
+                }
+            }
+            for (int row = 0; row < active; ++row) {
+                for (int col = 0; col < active; ++col) {
+                    Complex value = row == col ? shift : Complex{};
+                    for (int k = row; k < active; ++k)
+                        value += r[row][k] * q[k][col];
+                    t[row][col] = value;
+                }
             }
         }
-
-        T = multiply(R, Q);
-        for (int i = 0; i < n; ++i) {
-            T.at(i, i) += shift;
-        }
+        if (!converged) return {};
     }
-
-    for (int i = 0; i < n; ++i) {
-        result.append(std::complex<double>(T.at(i, i), 0.0));
-    }
+    result.append(t[0][0] * scale);
     return result;
 }
 

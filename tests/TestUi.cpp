@@ -20,6 +20,8 @@
 #include <QPainter>
 #include <QTreeView>
 #include <QDialog>
+#include <QCheckBox>
+#include <QScopeGuard>
 #include <QPlainTextEdit>
 #include "MainWindow.h"
 #include "LazyToolPage.h"
@@ -61,6 +63,7 @@ private slots:
     void systemDefaults();
     void settingsPersistence();
     void groupedNavigation();
+    void loadsOnlyVisiblePages();
     void mojibakeWorkflow();
     void aiWorkflow();
     void lossyRecoveryWorkflow();
@@ -70,6 +73,7 @@ private slots:
     void clipboardSourceWorkflow();
     void diagnosticReportWorkflow();
     void textStyleWorkflow();
+    void textStyleVariantAndLiveConvert();
     void textStyleRestoreAiWorkflow();
     void voiceDesignerWorkflow();
     void characterArtWorkflow();
@@ -213,6 +217,50 @@ void TestUi::groupedNavigation()
     QCOMPARE(compact.findChild<ElaNavigationBar*>()->getDisplayMode(), ElaNavigationType::Compact);
     compact.close();
 }
+void TestUi::loadsOnlyVisiblePages()
+{
+    const auto originalName = QApplication::applicationName();
+    const auto restoreName = qScopeGuard([originalName] { QApplication::setApplicationName(originalName); });
+    QApplication::setApplicationName("Toolbox");
+
+    QTemporaryDir dir;
+    AppSettings settings(dir.filePath("lazy-navigation.ini"));
+    settings.setLastPage("second");
+    ToolRegistry tools;
+    NavigationManager config;
+    QVERIFY(config.addGroup({.id = "tools", .name = "Tools"}));
+    QMap<QString, int> loads;
+    int order = 0;
+    for (const QString id : {QString("first"), QString("second"), QString("third")}) {
+        ToolDescriptor descriptor;
+        descriptor.id = id;
+        descriptor.name = id;
+        descriptor.factory = [&loads, id](QWidget* parent) {
+            ++loads[id];
+            return new Base64Page(parent);
+        };
+        QVERIFY(tools.registerTool(descriptor));
+        QVERIFY(config.addItem({.toolId = id, .groupId = "tools", .order = order++}));
+    }
+
+    MainWindow window(settings, tools, config);
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.show();
+    QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("second"));
+    QTRY_COMPARE(loads.value("second"), 1);
+    // Include the old startup warm-up window so this catches eager background loading.
+    QTest::qWait(650);
+    QCOMPARE(loads.size(), 1);
+
+    window.navigation(window.pageKey("first"));
+    QTRY_COMPARE(loads.value("first"), 1);
+    window.navigation(window.pageKey("second"));
+    window.navigation(window.pageKey("first"));
+    QCOMPARE(loads.value("first"), 1);
+    QCOMPARE(loads.value("second"), 1);
+    QCOMPARE(loads.value("third"), 0);
+}
+
 void TestUi::mojibakeWorkflow()
 {
     QTemporaryDir dir;
@@ -686,6 +734,51 @@ void TestUi::diagnosticReportWorkflow()
     QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents(); QCOMPARE(nameReport->findChild<ElaPushButton*>("diagnosticExport")->text(), QString("Export diagnostic report…"));
     QVERIFY(nameReport->findChild<QLabel*>("diagnosticSummary")->text().contains("Blocked"));
 }
+void TestUi::textStyleVariantAndLiveConvert()
+{
+    TextStylePage page;
+    auto started = std::make_shared<QSemaphore>();
+    auto release = std::make_shared<QSemaphore>();
+    const auto releaseOnExit = qScopeGuard([release] { release->release(); });
+    page.setRunner([started, release](const QString&, auto, const QString&, uint64_t seed, const textstyle::Control&) {
+        if (seed == 11) {
+            started->release();
+            release->tryAcquire(1, 5000);
+        }
+        textstyle::Result result;
+        result.output = QString::number(seed);
+        result.stats.matched = static_cast<int>(seed);
+        return result;
+    });
+    QString copied;
+    page.setClipboardWriter([&copied](const QString& text) { copied = text; return true; });
+    auto* input = page.findChild<ElaPlainTextEdit*>("textStyleInput");
+    auto* output = page.findChild<ElaPlainTextEdit*>("textStyleOutput");
+    auto* seed = page.findChild<ElaLineEdit*>("textStyleSeed");
+    auto* live = page.findChild<QCheckBox*>("textStyleLiveConvert");
+    input->setPlainText("sample");
+    seed->setText("10");
+    live->setChecked(true);
+    live->setChecked(false);
+    QTest::qWait(250);
+    QVERIFY(output->toPlainText().isEmpty());
+
+    page.findChild<ElaPushButton*>("textStyleConvert")->click();
+    QTRY_COMPARE(output->toPlainText(), QString("10"));
+    QTRY_VERIFY(started->available() == 1);
+    auto* variant = page.findChild<ElaPushButton*>("textStyleVariant0");
+    QVERIFY(!variant->isEnabled());
+    QVERIFY(page.findChild<ElaPushButton*>("textStyleCopy")->isEnabled());
+    release->release();
+    QTRY_VERIFY(variant->isEnabled());
+    variant->click();
+    QCOMPARE(output->toPlainText(), QString("11"));
+    QCOMPARE(seed->text(), QString("11"));
+    QVERIFY(page.findChild<QLabel*>("textStyleStatus")->text().contains("Matched 11"));
+    page.findChild<ElaPushButton*>("textStyleCopySeed")->click();
+    QCOMPARE(copied, QString("11"));
+}
+
 void TestUi::textStyleWorkflow()
 {
     QTemporaryDir dir; AppSettings settings(dir.filePath("style-ui.ini")); QVERIFY(settings.setLocale("en"));

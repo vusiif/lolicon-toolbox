@@ -13,6 +13,7 @@ private slots:
     void testThreeVariableMinimization();
     void testFourVariableCornerWrap();
     void testDontCareOptimization();
+    void testCoverWithoutEssentialImplicants();
     void testAllZeroAndAllOne();
     void testPosDualSolver();
     void testExpressionParser();
@@ -121,6 +122,19 @@ void TestKMap::testDontCareOptimization() {
     }
 }
 
+void TestKMap::testCoverWithoutEssentialImplicants() {
+    const std::vector<int> ones{0, 1, 2, 5, 6, 7};
+    const auto sol = KMapSolver::solve(3, ones, {});
+    QVERIFY(sol.valid);
+    QVERIFY(sol.essentialPrimeImplicants.empty());
+    QCOMPARE(sol.minimalCoverSop.size(), 3);
+
+    std::set<int> covered;
+    for (const auto& implicant : sol.minimalCoverSop)
+        covered.insert(implicant.minterms.begin(), implicant.minterms.end());
+    QCOMPARE(covered, (std::set<int>{ones.begin(), ones.end()}));
+}
+
 void TestKMap::testAllZeroAndAllOne() {
     // All 0
     std::vector<CellState> zeroStates(16, CellState::Zero);
@@ -169,6 +183,9 @@ void TestKMap::testExpressionParser() {
     QCOMPARE(states[5], CellState::One);
     QCOMPARE(states[6], CellState::Zero);
     QCOMPARE(states[7], CellState::One);
+
+    QVERIFY(KMapSolver::parseExpression(3, "AA' + BC", varNames, states, error));
+    QCOMPARE(KMapSolver::solve(3, states).sopExpression, QStringLiteral("BC"));
 
     // Invalid variable token test
     std::vector<CellState> errStates(8, CellState::Zero);

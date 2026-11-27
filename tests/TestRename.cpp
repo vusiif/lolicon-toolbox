@@ -17,6 +17,7 @@ private slots:
     void testNumberingMode();
     void testPreviewAndCollisionDetection();
     void testSafeExecutionAndRollback();
+    void testCaseOnlyRenameAndBlockedRollback();
 };
 
 void TestRename::testFileNameValidation()
@@ -264,8 +265,9 @@ void TestRename::testSafeExecutionAndRollback()
     }
 
     // Rollback
-    int reverted = RenameEngine::rollback(result.history);
-    QCOMPARE(reverted, 2);
+    const auto reverted = RenameEngine::rollback(result.history);
+    QCOMPARE(reverted.restoredCount, 2);
+    QVERIFY(reverted.pending.isEmpty());
 
     // Verify restored original contents
     {
@@ -279,6 +281,52 @@ void TestRename::testSafeExecutionAndRollback()
         QCOMPARE(f2.readAll(), QByteArray("Content of Item 2"));
         f2.close();
     }
+}
+
+void TestRename::testCaseOnlyRenameAndBlockedRollback()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString mixedPath = dir.filePath("Photo.txt");
+    QFile file(mixedPath);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write("original"), 8);
+    file.close();
+
+    RenameRule rule;
+    rule.mode = RenameMode::ChangeCase;
+    rule.caseTransform = CaseTransformType::Lower;
+    auto items = RenameEngine::generatePreview({mixedPath}, rule);
+    QCOMPARE(items.first().status, RenameItemStatus::Ready);
+    const auto renamed = RenameEngine::execute(items);
+    QCOMPARE(renamed.successCount, 1);
+    QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList{"photo.txt"});
+
+    const auto restored = RenameEngine::rollback(renamed.history);
+    QCOMPARE(restored.restoredCount, 1);
+    QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList{"Photo.txt"});
+
+    const QString movedPath = dir.filePath("moved.txt");
+    QVERIFY(QFile::rename(mixedPath, movedPath));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write("replacement"), 11);
+    file.close();
+
+    const auto blocked = RenameEngine::rollback({{mixedPath, movedPath}});
+    QCOMPARE(blocked.restoredCount, 0);
+    QCOMPARE(blocked.pending.size(), 1);
+    QCOMPARE(blocked.pending.first().newPath, movedPath);
+    const QStringList entries = QDir(dir.path()).entryList(QDir::Files | QDir::Hidden);
+    QCOMPARE(entries.size(), 2);
+    QVERIFY(entries.contains("moved.txt"));
+    QVERIFY(entries.contains("Photo.txt"));
+    QVERIFY(file.remove());
+
+    const auto retried = RenameEngine::rollback(blocked.pending);
+    QCOMPARE(retried.restoredCount, 1);
+    QVERIFY(retried.pending.isEmpty());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArray("original"));
 }
 
 QTEST_MAIN(TestRename)

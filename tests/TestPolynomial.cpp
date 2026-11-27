@@ -11,6 +11,7 @@ class TestPolynomial : public QObject {
 private slots:
     void testLinear();
     void testQuadraticReal();
+    void testScaledQuadratic();
     void testQuadraticDoubleRoot();
     void testQuadraticComplex();
     void testCubicReal();
@@ -38,6 +39,16 @@ void TestPolynomial::testQuadraticReal() {
 
     QVERIFY(std::abs(res.roots[0].value.real() - 3.0) < 1e-6);
     QVERIFY(std::abs(res.roots[1].value.real() - 2.0) < 1e-6);
+}
+
+void TestPolynomial::testScaledQuadratic() {
+    for (double scale : {1e-6, 1e-100, 1e100}) {
+        const auto result = PolynomialSolver::solve({scale, 0.0, -0.01 * scale});
+        QCOMPARE(result.degree, 2);
+        QCOMPARE(result.roots.size(), 2);
+        QVERIFY(std::abs(result.roots[0].value.real() - 0.1) < 1e-12);
+        QVERIFY(std::abs(result.roots[1].value.real() + 0.1) < 1e-12);
+    }
 }
 
 void TestPolynomial::testQuadraticDoubleRoot() {

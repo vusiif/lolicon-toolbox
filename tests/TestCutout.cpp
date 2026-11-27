@@ -14,6 +14,7 @@ private slots:
     void testConnectedFloodFillProtection();
     void testFeathering();
     void testReplacementColor();
+    void testReplacementUsesSourceAlpha();
     void testInvertMask();
 };
 
@@ -146,6 +147,23 @@ void TestCutout::testReplacementColor() {
     QRgb centerPix = res.resultImage.pixel(20, 20);
     QCOMPARE(qAlpha(centerPix), 255);
     QCOMPARE(qRed(centerPix), 0);
+}
+
+void TestCutout::testReplacementUsesSourceAlpha() {
+    QImage img(3, 1, QImage::Format_ARGB32);
+    img.setPixel(0, 0, qRgb(255, 255, 255));
+    img.setPixel(1, 0, qRgba(255, 0, 0, 0));
+    img.setPixel(2, 0, qRgba(255, 0, 0, 128));
+
+    CutoutOptions opts;
+    opts.mode = CutoutMode::GlobalChroma;
+    opts.featherRadius = 0;
+    opts.replacementBgColor = Qt::blue;
+
+    const auto res = CutoutEngine::process(img, opts);
+    QCOMPARE(res.resultImage.pixel(0, 0), qRgb(0, 0, 255));
+    QCOMPARE(res.resultImage.pixel(1, 0), qRgb(0, 0, 255));
+    QCOMPARE(res.resultImage.pixel(2, 0), qRgb(128, 0, 127));
 }
 
 void TestCutout::testInvertMask() {

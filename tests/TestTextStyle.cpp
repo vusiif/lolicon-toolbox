@@ -202,6 +202,8 @@ void TestTextStyle::restoration() {
 }
 void TestTextStyle::customOptionsAndBuiltins() {
     const auto list = Loader::builtins();
+    QVERIFY(!list.isEmpty());
+    QCOMPARE(list.first().style.get(), Loader::builtin().style.get());
     QVERIFY(list.size() >= 3);
     QStringList ids;
     for (const auto& item : list) {

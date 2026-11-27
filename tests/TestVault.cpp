@@ -2,6 +2,7 @@
 #include <QTemporaryDir>
 #include <QFile>
 #include <QBuffer>
+#include <QDir>
 
 #include "VaultCore.h"
 #include "VaultTypes.h"
@@ -20,6 +21,7 @@ private slots:
     void testHeaderTamperDetection();
     void testPayloadTamperDetection();
     void testFileEncryptionRoundTrip();
+    void testRejectsNonPortableFilename();
 };
 
 void TestVault::testPasswordStrength() {
@@ -153,6 +155,7 @@ void TestVault::testFileEncryptionRoundTrip() {
     const QString inPath = dir.filePath("plain_test.txt");
     const QString rpxPath = dir.filePath("plain_test.rpx");
     const QString outDir = dir.filePath("extracted");
+    QVERIFY(QDir().mkpath(outDir));
 
     const QByteArray sampleData = "Random binary & text content for file level encryption roundtrip verification! 1234567890 ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     {
@@ -170,7 +173,10 @@ void TestVault::testFileEncryptionRoundTrip() {
     auto decRes = VaultCore::decryptFile(rpxPath, outDir, password);
     QVERIFY2(decRes.success, qPrintable(decRes.errorMessage));
 
-    const QString extractedFile = decRes.outputPath;
+    const QString extractedFile = QDir(outDir).filePath("plain_test.txt");
+    QCOMPARE(decRes.outputPath, extractedFile);
+    QVERIFY(!VaultCore::encryptFile(inPath, rpxPath, password).success);
+    QVERIFY(!VaultCore::decryptFile(rpxPath, outDir, password).success);
     QVERIFY(QFile::exists(extractedFile));
 
     QFile outFile(extractedFile);
@@ -179,6 +185,10 @@ void TestVault::testFileEncryptionRoundTrip() {
     outFile.close();
 
     QCOMPARE(readData, sampleData);
+}
+
+void TestVault::testRejectsNonPortableFilename() {
+    QVERIFY(VaultCore::encryptBytes("contents", "bad:name.txt", "test-password").isEmpty());
 }
 
 QTEST_MAIN(TestVault)

@@ -30,7 +30,7 @@ private slots:
     void saveImage();
     void copyToClipboard();
     void processCutout();
-    void onCanvasClicked(const QPoint& pt, const QColor& color);
+    void onCanvasClicked(const QPoint& pt);
     void pickKeyColor();
     void pickBgColor();
 

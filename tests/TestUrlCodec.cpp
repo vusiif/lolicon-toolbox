@@ -55,6 +55,9 @@ void TestUrlCodec::testGbkPercentDecoding() {
     const QString gbkPct = QStringLiteral("%C4%E3%BA%C3%CA%C0%BD%E7");
     const QString recovered = UrlCodec::decodeWithCharset(gbkPct, "GB18030");
     QCOMPARE(recovered, QStringLiteral("你好世界"));
+    const auto supplementary = QString::fromUcs4(U"\U0001f600");
+    QCOMPARE(UrlCodec::decodeWithCharset("%94%39%FC%36", "GB18030"), supplementary);
+    QCOMPARE(UrlCodec::decodeWithCharset(supplementary + "%20", "UTF-8"), supplementary + " ");
 }
 
 void TestUrlCodec::testQueryParamParsing() {

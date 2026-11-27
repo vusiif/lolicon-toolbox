@@ -15,6 +15,7 @@ private slots:
     void testDirectoriesOnly();
     void testCommonIgnores();
     void testGitignore();
+    void testGitignoreScopeAndNegation();
     void testCustomPatterns();
     void testOutputFormats();
     void testNonExistentPath();
@@ -177,6 +178,40 @@ void TestTree::testGitignore()
     QVERIFY(res.renderedText.contains("main.cpp"));
     QVERIFY(!res.renderedText.contains("debug.tmp"));
     QVERIFY(!res.renderedText.contains("cache/"));
+}
+
+void TestTree::testGitignoreScopeAndNegation()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QDir root(tempDir.path());
+    for (const auto& dir : {"src", "other", "logs/nested", "blocked"})
+        QVERIFY(root.mkpath(dir));
+
+    const auto writeFile = [&root](const QString& relativePath, const QByteArray& data = {}) {
+        QFile file(root.filePath(relativePath));
+        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+    };
+    QVERIFY(writeFile(".gitignore",
+                      "*.tmp\n!keep.tmp\n/root-only.txt\ncache/\nlogs/**/trace.log\nblocked/\n!blocked/still-hidden.txt\n"));
+    QVERIFY(writeFile("src/.gitignore", "/src-only.txt\n!local.tmp\n"));
+    for (const auto& path : {"root-only.txt", "src/root-only.txt", "src/src-only.txt", "other/src-only.txt",
+                            "src/keep.tmp", "src/local.tmp", "other/local.tmp", "other/drop.tmp", "other/cache",
+                            "logs/trace.log", "logs/nested/trace.log", "blocked/still-hidden.txt"})
+        QVERIFY(writeFile(path));
+
+    TreeOptions options;
+    options.ignoreCommon = false;
+    const auto result = TreeEngine::generate(root.path(), options);
+    QVERIFY(result.success);
+    QCOMPARE(result.fileCount, 5);
+    QCOMPARE(result.renderedText.count("root-only.txt"), 1);
+    QCOMPARE(result.renderedText.count("src-only.txt"), 1);
+    QCOMPARE(result.renderedText.count("local.tmp"), 1);
+    QVERIFY(result.renderedText.contains("keep.tmp"));
+    QVERIFY(result.renderedText.contains("cache"));
+    QVERIFY(!result.renderedText.contains("trace.log"));
+    QVERIFY(!result.renderedText.contains("still-hidden.txt"));
 }
 
 void TestTree::testCustomPatterns()

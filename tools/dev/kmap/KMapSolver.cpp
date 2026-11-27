@@ -44,7 +44,7 @@ void searchMinCover(size_t piIdx,
                     std::vector<size_t>& bestSelection,
                     int& bestLiterals) {
     if (uncoveredMask == 0) {
-        if (currentSelection.size() < bestSelection.size() ||
+        if (bestSelection.empty() || currentSelection.size() < bestSelection.size() ||
             (currentSelection.size() == bestSelection.size() && currentLiterals < bestLiterals)) {
             bestSelection = currentSelection;
             bestLiterals = currentLiterals;
@@ -526,6 +526,7 @@ bool KMapSolver::parseExpression(int varCount,
     for (const QString& rawTerm : terms) {
         // Parse literals in this product term
         std::map<int, int> varReq; // varIndex -> required state (0 or 1)
+        bool contradictory = false;
 
         int idx = 0;
         while (idx < rawTerm.size()) {
@@ -565,13 +566,17 @@ bool KMapSolver::parseExpression(int varCount,
                 ++idx;
             }
 
-            varReq[matchedVar] = inverted ? 0 : 1;
+            const int requiredState = inverted ? 0 : 1;
+            const auto [requirement, inserted] = varReq.emplace(matchedVar, requiredState);
+            contradictory |= !inserted && requirement->second != requiredState;
 
             // Skip '&' or '*'
             if (idx < rawTerm.size() && (rawTerm[idx] == '&' || rawTerm[idx] == '*')) {
                 ++idx;
             }
         }
+
+        if (contradictory) continue;
 
         // Mark all minterms that satisfy varReq as One
         for (int m = 0; m < total; ++m) {

@@ -31,41 +31,106 @@ QString TreeEngine::formatSize(qint64 bytes)
     }
 }
 
-QStringList TreeEngine::parseGitignore(const QString& dirPath)
+namespace {
+
+struct GitignoreRule
 {
-    QStringList patterns;
-    QString gitignorePath = QDir(dirPath).filePath(".gitignore");
-    QFile file(gitignorePath);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return patterns;
+    QRegularExpression expression;
+    qsizetype prefixLength;
+    bool fromIgnoreDirectory;
+    bool directoriesOnly;
+    bool excludes;
+};
+
+QRegularExpression compileGitignorePattern(QStringView pattern)
+{
+    QString regex = QStringLiteral("\\A");
+    for (qsizetype pos = 0; pos < pattern.size(); ++pos) {
+        const QChar token = pattern[pos];
+        if (token == '\\' && pos + 1 < pattern.size()) {
+            regex += QRegularExpression::escape(pattern.mid(++pos, 1));
+        } else if (token == '?') {
+            regex += QStringLiteral("[^/]");
+        } else if (token == '*') {
+            const qsizetype first = pos;
+            while (pos + 1 < pattern.size() && pattern[pos + 1] == '*')
+                ++pos;
+            const bool componentStart = first == 0 || pattern[first - 1] == '/';
+            if (pos > first && componentStart && pos + 1 < pattern.size() && pattern[pos + 1] == '/') {
+                regex += QStringLiteral("(?:[^/]+/)*");
+                ++pos;
+            } else if (pos > first && componentStart && pos + 1 == pattern.size()) {
+                regex += QStringLiteral(".*");
+            } else {
+                regex += QStringLiteral("[^/]*");
+            }
+        } else if (token == '[') {
+            qsizetype close = pos + 1;
+            const bool negated = close < pattern.size() && (pattern[close] == '!' || pattern[close] == '^');
+            if (negated) ++close;
+            if (close < pattern.size() && pattern[close] == ']') ++close;
+            for (; close < pattern.size() && pattern[close] != ']'; ++close) {
+                if (pattern[close] == '\\' && close + 1 < pattern.size()) {
+                    ++close;
+                } else if (pattern.mid(close, 2) == u"[:") {
+                    const auto endClass = pattern.indexOf(u":]", close + 2);
+                    if (endClass >= 0) close = endClass + 1;
+                }
+            }
+            if (close < pattern.size()) {
+                const qsizetype contentStart = pos + (negated ? 2 : 1);
+                regex += negated ? QStringLiteral("(?!/)[^") : QStringLiteral("(?!/)[");
+                regex += pattern.mid(contentStart, close - contentStart);
+                regex += ']';
+                pos = close;
+            } else {
+                regex += QStringLiteral("\\[");
+            }
+        } else {
+            regex += QRegularExpression::escape(QString(token));
+        }
     }
+    regex += QStringLiteral("\\z");
+    return QRegularExpression(regex, QRegularExpression::DotMatchesEverythingOption);
+}
+
+void appendGitignoreRules(const QString& path, qsizetype prefixLength, QList<GitignoreRule>& rules)
+{
+    const QString ignorePath = QDir(path).filePath(".gitignore");
+    if (QFileInfo(ignorePath).isSymLink()) return;
+    QFile file(ignorePath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return;
 
     QTextStream in(&file);
     while (!in.atEnd()) {
-        QString line = in.readLine().trimmed();
-        if (line.isEmpty() || line.startsWith('#')) {
-            continue;
-        }
-        // Normalize trailing slashes
-        if (line.endsWith('/')) {
+        QString line = in.readLine();
+        while (line.endsWith(' ')) {
+            qsizetype escapeCount = 0;
+            for (qsizetype i = line.size() - 2; i >= 0 && line[i] == '\\'; --i)
+                ++escapeCount;
+            if (escapeCount % 2 != 0) break;
             line.chop(1);
         }
-        // Normalize leading slashes
-        if (line.startsWith('/')) {
-            line.remove(0, 1);
-        }
-        if (!line.isEmpty()) {
-            patterns.append(line);
-        }
+        if (line.isEmpty() || line.startsWith('#')) continue;
+        const bool excludes = !line.startsWith('!');
+        if (!excludes) line.removeFirst();
+        const bool directoriesOnly = line.endsWith('/');
+        if (directoriesOnly) line.chop(1);
+        const bool fromIgnoreDirectory = line.contains('/');
+        if (line.startsWith('/')) line.removeFirst();
+        if (line.isEmpty()) continue;
+
+        auto expression = compileGitignorePattern(line);
+        if (expression.isValid())
+            rules.append(GitignoreRule{std::move(expression), prefixLength, fromIgnoreDirectory, directoriesOnly, excludes});
     }
-    return patterns;
 }
 
-bool TreeEngine::shouldExclude(const QString& name,
+bool shouldExclude(const QString& name,
                                const QString& relPath,
                                bool isDir,
                                const TreeOptions& options,
-                               const QStringList& gitignorePatterns)
+                               const QList<GitignoreRule>& gitignoreRules)
 {
     // 1. Hidden file check
     if (!options.showHidden && name.startsWith('.')) {
@@ -90,13 +155,15 @@ bool TreeEngine::shouldExclude(const QString& name,
     }
 
     // 4. Gitignore patterns
-    if (options.useGitignore) {
-        for (const QString& pattern : gitignorePatterns) {
-            if (QDir::match(pattern, name) || (!relPath.isEmpty() && QDir::match(pattern, relPath))) {
-                return true;
-            }
+    bool gitIgnored = false;
+    for (const auto& rule : gitignoreRules) {
+        if (!isDir && rule.directoriesOnly) continue;
+        const QStringView target = rule.fromIgnoreDirectory ? QStringView(relPath).mid(rule.prefixLength) : QStringView(name);
+        if (rule.expression.matchView(target).hasMatch()) {
+            gitIgnored = rule.excludes;
         }
     }
+    if (gitIgnored) return true;
 
     // 5. Custom exclude patterns
     for (const QString& pattern : options.customExcludePatterns) {
@@ -124,11 +191,11 @@ bool TreeEngine::shouldExclude(const QString& name,
     return false;
 }
 
-TreeNode TreeEngine::scanDirectory(const QString& currentPath,
+TreeNode scanDirectory(const QString& currentPath,
                                    const QString& relativePath,
                                    int currentDepth,
                                    const TreeOptions& options,
-                                   const QStringList& gitignorePatterns,
+                                   QList<GitignoreRule>& gitignoreRules,
                                    int& dirCount,
                                    int& fileCount,
                                    qint64& totalSize)
@@ -154,12 +221,16 @@ TreeNode TreeEngine::scanDirectory(const QString& currentPath,
 
     QFileInfoList entries = dir.entryInfoList(filters, QDir::DirsFirst | QDir::Name | QDir::IgnoreCase);
 
+    const qsizetype inheritedRuleCount = gitignoreRules.size();
+    if (options.useGitignore)
+        appendGitignoreRules(currentPath, relativePath.isEmpty() ? 0 : relativePath.size() + 1, gitignoreRules);
+
     for (const QFileInfo& info : entries) {
         QString childName = info.fileName();
         QString childRel = relativePath.isEmpty() ? childName : (relativePath + "/" + childName);
-        bool childIsDir = info.isDir();
+        bool childIsDir = info.isDir() && !info.isSymLink();
 
-        if (shouldExclude(childName, childRel, childIsDir, options, gitignorePatterns)) {
+        if (shouldExclude(childName, childRel, childIsDir, options, gitignoreRules)) {
             continue;
         }
 
@@ -169,7 +240,7 @@ TreeNode TreeEngine::scanDirectory(const QString& currentPath,
                                                childRel,
                                                currentDepth + 1,
                                                options,
-                                               gitignorePatterns,
+                                               gitignoreRules,
                                                dirCount,
                                                fileCount,
                                                totalSize);
@@ -188,8 +259,11 @@ TreeNode TreeEngine::scanDirectory(const QString& currentPath,
         }
     }
 
+    gitignoreRules.resize(inheritedRuleCount);
     return node;
 }
+
+} // namespace
 
 static void renderAsciiHelper(const QList<TreeNode>& nodes,
                               const QString& prefix,
@@ -292,11 +366,7 @@ TreeResult TreeEngine::generate(const QString& rootPath, const TreeOptions& opti
         return result;
     }
 
-    QStringList gitignorePatterns;
-    if (options.useGitignore) {
-        gitignorePatterns = parseGitignore(rootPath);
-    }
-
+    QList<GitignoreRule> gitignoreRules;
     int dirCount = 0;
     int fileCount = 0;
     qint64 totalSize = 0;
@@ -305,7 +375,7 @@ TreeResult TreeEngine::generate(const QString& rootPath, const TreeOptions& opti
                                       "",
                                       0,
                                       options,
-                                      gitignorePatterns,
+                                      gitignoreRules,
                                       dirCount,
                                       fileCount,
                                       totalSize);

@@ -43,7 +43,7 @@ void TestCaseConverter::testToggleCase()
     QCOMPARE(CaseConverter::toToggleCase("Hello World"), QString("hELLO wORLD"));
     QCOMPARE(CaseConverter::toToggleCase("UPPER lower"), QString("upper LOWER"));
     QCOMPARE(CaseConverter::toToggleCase("123 !?"), QString("123 !?"));
-    
+
     QString mixed = "Qt6 + C++20 Project";
     QString toggled = CaseConverter::toToggleCase(mixed);
     QCOMPARE(toggled, QString("qT6 + c++20 pROJECT"));

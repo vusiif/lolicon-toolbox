@@ -48,6 +48,21 @@ QStringList splitWords(const QString& text)
     return words;
 }
 
+QString pathKey(const QString& path)
+{
+#ifdef Q_OS_WIN
+    return path.toCaseFolded();
+#else
+    return path;
+#endif
+}
+
+bool pathOccupied(const QString& path)
+{
+    const QFileInfo info(path);
+    return info.exists() || info.isSymLink();
+}
+
 } // namespace
 
 bool RenameEngine::isValidFileName(const QString& name)
@@ -211,7 +226,7 @@ QList<FileRenameItem> RenameEngine::generatePreview(const QStringList& filePaths
 
     QSet<QString> originalPathsSet;
     for (const auto& p : filePaths) {
-        originalPathsSet.insert(QDir::cleanPath(p));
+        originalPathsSet.insert(pathKey(QDir::cleanPath(QFileInfo(p).absoluteFilePath())));
     }
 
     QMap<QString, int> targetPathCounts;
@@ -230,7 +245,7 @@ QList<FileRenameItem> RenameEngine::generatePreview(const QStringList& filePaths
         item.newName = computeNewName(item.originalName, i, rule);
         item.targetPath = QDir::cleanPath(QDir(item.originalDir).filePath(item.newName));
 
-        targetPathCounts[item.targetPath]++;
+        targetPathCounts[pathKey(item.targetPath)]++;
         items.append(item);
     }
 
@@ -245,7 +260,8 @@ QList<FileRenameItem> RenameEngine::generatePreview(const QStringList& filePaths
         }
 
         // Duplicate target name within the batch
-        if (targetPathCounts[item.targetPath] > 1) {
+        const QString targetKey = pathKey(item.targetPath);
+        if (targetPathCounts[targetKey] > 1) {
             item.status = RenameItemStatus::Conflict;
             item.statusMessage = "Duplicate target file name in batch";
             continue;
@@ -253,8 +269,8 @@ QList<FileRenameItem> RenameEngine::generatePreview(const QStringList& filePaths
 
         // Target already exists on disk and is NOT one of the files being renamed
         if (item.targetPath != item.originalPath &&
-            QFile::exists(item.targetPath) &&
-            !originalPathsSet.contains(item.targetPath)) {
+            pathOccupied(item.targetPath) &&
+            !originalPathsSet.contains(targetKey)) {
             item.status = RenameItemStatus::Conflict;
             item.statusMessage = "Target file already exists on disk";
             continue;
@@ -309,7 +325,7 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items)
         QString tempName = QString(".tmp_rename_%1_%2").arg(QUuid::createUuid().toString(QUuid::Id128)).arg(i);
         QString tempPath = QDir(item.originalDir).filePath(tempName);
 
-        if (QFile::rename(item.originalPath, tempPath)) {
+        if (QDir().rename(item.originalPath, tempPath)) {
             tempOps.append(TempRename{i, item.originalPath, tempPath, item.targetPath});
         } else {
             item.status = RenameItemStatus::Error;
@@ -321,7 +337,7 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items)
     // Stage 2: Move from temporary name to targetPath
     for (const auto& op : tempOps) {
         auto& item = items[op.itemIndex];
-        if (QFile::rename(op.tempPath, op.targetPath)) {
+        if (QDir().rename(op.tempPath, op.targetPath)) {
             item.status = RenameItemStatus::Success;
             item.statusMessage = "Renamed successfully";
             item.originalPath = op.targetPath;
@@ -329,8 +345,10 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items)
             result.successCount++;
             result.history.append(RenameHistoryEntry{op.origPath, op.targetPath});
         } else {
-            // Attempt recovery from temp
-            QFile::rename(op.tempPath, op.origPath);
+            if (!QDir().rename(op.tempPath, op.origPath)) {
+                item.originalPath = op.tempPath;
+                result.history.append({op.origPath, op.tempPath});
+            }
             item.status = RenameItemStatus::Error;
             item.statusMessage = "Failed to commit target name";
             result.failCount++;
@@ -340,40 +358,65 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items)
     return result;
 }
 
-int RenameEngine::rollback(const QList<RenameHistoryEntry>& history)
+RenameRollbackResult RenameEngine::rollback(const QList<RenameHistoryEntry>& history)
 {
-    if (history.isEmpty()) return 0;
+    RenameRollbackResult result;
+    QSet<QString> currentKeys;
+    for (const auto& entry : history) {
+        result.currentPaths.append(entry.newPath);
+        currentKeys.insert(pathKey(entry.newPath));
+    }
+    for (const auto& entry : history) {
+        if (!pathOccupied(entry.newPath) ||
+            (pathOccupied(entry.oldPath) && !currentKeys.contains(pathKey(entry.oldPath)))) {
+            result.pending = history;
+            return result;
+        }
+    }
 
-    int restored = 0;
-    // Two-stage rollback to completely handle circular collisions (e.g. A->B, B->A)
-    struct RollbackTemp {
-        QString currentPath;
-        QString tempPath;
-        QString origPath;
-    };
-    QList<RollbackTemp> ops;
+    // Stage every entry before restoring original names, including rename cycles.
+    QStringList temporaryPaths;
+    QDir directory;
+    for (const auto& entry : history) {
+        const QString name = QStringLiteral(".tmp_rollback_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+        const QString temporary = QFileInfo(entry.newPath).dir().filePath(name);
+        if (!directory.rename(entry.newPath, temporary)) break;
+        result.currentPaths[temporaryPaths.size()] = temporary;
+        temporaryPaths.append(temporary);
+    }
 
-    // Stage 1: Move existing newPath to tempPath
-    for (int i = history.size() - 1; i >= 0; --i) {
-        const auto& entry = history[i];
-        if (QFile::exists(entry.newPath)) {
-            const QFileInfo fi(entry.newPath);
-            QString tempName = QString(".tmp_rollback_%1_%2").arg(QUuid::createUuid().toString(QUuid::Id128)).arg(i);
-            QString tempPath = fi.dir().filePath(tempName);
-            if (QFile::rename(entry.newPath, tempPath)) {
-                ops.append(RollbackTemp{entry.newPath, tempPath, entry.oldPath});
+    qsizetype restored = 0;
+    if (temporaryPaths.size() == history.size()) {
+        for (; restored < history.size(); ++restored) {
+            const QString& original = history[restored].oldPath;
+            if (!directory.rename(temporaryPaths[restored], original)) break;
+            result.currentPaths[restored] = original;
+        }
+    }
+
+    if (restored != history.size()) {
+        // Free any restored names before returning staged entries to their starting paths.
+        for (qsizetype i = 0; i < restored; ++i) {
+            if (directory.rename(result.currentPaths[i], temporaryPaths[i])) {
+                result.currentPaths[i] = temporaryPaths[i];
+            }
+        }
+        for (qsizetype i = 0; i < temporaryPaths.size(); ++i) {
+            if (result.currentPaths[i] == temporaryPaths[i] &&
+                directory.rename(temporaryPaths[i], history[i].newPath)) {
+                result.currentPaths[i] = history[i].newPath;
             }
         }
     }
 
-    // Stage 2: Move tempPath to origPath
-    for (const auto& op : ops) {
-        if (QFile::rename(op.tempPath, op.origPath)) {
-            restored++;
+    for (qsizetype i = 0; i < history.size(); ++i) {
+        if (result.currentPaths[i] == history[i].oldPath) {
+            ++result.restoredCount;
+        } else {
+            result.pending.append({history[i].oldPath, result.currentPaths[i]});
         }
     }
-
-    return restored;
+    return result;
 }
 
 } // namespace batch_rename

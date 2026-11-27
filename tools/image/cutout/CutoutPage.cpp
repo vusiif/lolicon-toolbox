@@ -45,7 +45,7 @@ public:
     const QImage& image() const { return m_image; }
 
 signals:
-    void canvasClicked(const QPoint& imgPoint, const QColor& color);
+    void canvasClicked(const QPoint& imgPoint);
 
 protected:
     void mousePressEvent(QMouseEvent* event) override {
@@ -57,8 +57,7 @@ protected:
             double scaleY = static_cast<double>(m_image.height()) / targetRect.height();
             int imgX = std::clamp(static_cast<int>((event->pos().x() - targetRect.x()) * scaleX), 0, m_image.width() - 1);
             int imgY = std::clamp(static_cast<int>((event->pos().y() - targetRect.y()) * scaleY), 0, m_image.height() - 1);
-            QColor c(m_image.pixel(imgX, imgY));
-            emit canvasClicked(QPoint(imgX, imgY), c);
+            emit canvasClicked(QPoint(imgX, imgY));
         }
     }
 
@@ -450,9 +449,10 @@ void CutoutPage::copyToClipboard() {
     }
 }
 
-void CutoutPage::onCanvasClicked(const QPoint& pt, const QColor& color) {
+void CutoutPage::onCanvasClicked(const QPoint& pt) {
+    if (!m_sourceImage.rect().contains(pt)) return;
     m_seedPoint = pt;
-    m_keyColor = color;
+    m_keyColor = m_sourceImage.pixelColor(pt);
     m_keyColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_keyColor.name()));
     processCutout();
 }

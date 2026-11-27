@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QBuffer>
+#include <QByteArrayView>
 #include <QDir>
 #include <QImage>
 #include <QImageReader>
@@ -15,11 +16,11 @@ namespace {
 
 struct TiffContext {
     const quint8* data = nullptr;
-    int size = 0;
+    qint64 size = 0;
     bool littleEndian = true;
 
-    quint16 readU16(int offset) const {
-        if (offset < 0 || offset + 2 > size) return 0;
+    quint16 readU16(qint64 offset) const {
+        if (offset < 0 || offset > size - 2) return 0;
         if (littleEndian) {
             return static_cast<quint16>(data[offset]) | (static_cast<quint16>(data[offset + 1]) << 8);
         } else {
@@ -27,8 +28,8 @@ struct TiffContext {
         }
     }
 
-    quint32 readU32(int offset) const {
-        if (offset < 0 || offset + 4 > size) return 0;
+    quint32 readU32(qint64 offset) const {
+        if (offset < 0 || offset > size - 4) return 0;
         if (littleEndian) {
             return static_cast<quint32>(data[offset]) |
                    (static_cast<quint32>(data[offset + 1]) << 8) |
@@ -42,17 +43,17 @@ struct TiffContext {
         }
     }
 
-    double readRational(int offset) const {
+    double readRational(qint64 offset) const {
         quint32 num = readU32(offset);
         quint32 den = readU32(offset + 4);
         if (den == 0) return 0.0;
         return static_cast<double>(num) / static_cast<double>(den);
     }
 
-    QString readAscii(int offset, int length) const {
+    QString readAscii(qint64 offset, qint64 length) const {
         if (offset < 0 || offset >= size) return {};
-        int maxLen = std::min(length, size - offset);
-        int actualLen = 0;
+        const qint64 maxLen = std::min(length, size - offset);
+        qint64 actualLen = 0;
         while (actualLen < maxLen && data[offset + actualLen] != 0) {
             actualLen++;
         }
@@ -60,7 +61,7 @@ struct TiffContext {
     }
 };
 
-void parseTiffBlock(const quint8* tiffData, int tiffSize, ExifMetadata& meta)
+void parseTiffBlock(const quint8* tiffData, qint64 tiffSize, ExifMetadata& meta)
 {
     if (!tiffData || tiffSize < 8) return;
 
@@ -80,13 +81,13 @@ void parseTiffBlock(const quint8* tiffData, int tiffSize, ExifMetadata& meta)
     if (magic != 42) return;
 
     quint32 ifd0Offset = ctx.readU32(4);
-    if (ifd0Offset >= static_cast<quint32>(tiffSize)) return;
+    if (ifd0Offset >= tiffSize) return;
 
     quint32 exifIfdOffset = 0;
     quint32 gpsIfdOffset = 0;
 
     // Helper to extract value from entry
-    auto getEntryOffsetOrValue = [&](int entryStart, quint16 type, quint32 count) -> int {
+    auto getEntryOffsetOrValue = [&](qint64 entryStart, quint16 type, quint32 count) -> qint64 {
         int typeSize = 1;
         switch (type) {
         case 1: case 2: case 7: typeSize = 1; break;
@@ -95,40 +96,38 @@ void parseTiffBlock(const quint8* tiffData, int tiffSize, ExifMetadata& meta)
         case 5: case 10: typeSize = 8; break;
         default: typeSize = 1; break;
         }
-        int totalBytes = static_cast<int>(count) * typeSize;
-        if (totalBytes <= 4) {
-            return entryStart + 8;
-        } else {
-            return static_cast<int>(ctx.readU32(entryStart + 8));
-        }
+        const qint64 totalBytes = static_cast<qint64>(count) * typeSize;
+        const qint64 offset = totalBytes <= 4 ? entryStart + 8 : ctx.readU32(entryStart + 8);
+        return totalBytes <= tiffSize - offset ? offset : -1;
     };
 
     // Parse IFD0
-    quint16 numEntries0 = ctx.readU16(static_cast<int>(ifd0Offset));
+    quint16 numEntries0 = ctx.readU16(ifd0Offset);
     for (int e = 0; e < numEntries0; ++e) {
-        int entryOffset = static_cast<int>(ifd0Offset) + 2 + e * 12;
+        const qint64 entryOffset = static_cast<qint64>(ifd0Offset) + 2 + e * 12;
         if (entryOffset + 12 > tiffSize) break;
 
         quint16 tag = ctx.readU16(entryOffset);
         quint16 type = ctx.readU16(entryOffset + 2);
         quint32 count = ctx.readU32(entryOffset + 4);
-        int valOffset = getEntryOffsetOrValue(entryOffset, type, count);
+        const qint64 valOffset = getEntryOffsetOrValue(entryOffset, type, count);
+        if (valOffset < 0) continue;
 
         switch (tag) {
         case 0x010F: // Make
-            meta.camera.make = ctx.readAscii(valOffset, static_cast<int>(count));
+            meta.camera.make = ctx.readAscii(valOffset, count);
             meta.rawTags["Make"] = meta.camera.make;
             break;
         case 0x0110: // Model
-            meta.camera.model = ctx.readAscii(valOffset, static_cast<int>(count));
+            meta.camera.model = ctx.readAscii(valOffset, count);
             meta.rawTags["Model"] = meta.camera.model;
             break;
         case 0x0131: // Software
-            meta.camera.software = ctx.readAscii(valOffset, static_cast<int>(count));
+            meta.camera.software = ctx.readAscii(valOffset, count);
             meta.rawTags["Software"] = meta.camera.software;
             break;
         case 0x0132: // DateTime
-            meta.timestamps.dateTime = ctx.readAscii(valOffset, static_cast<int>(count));
+            meta.timestamps.dateTime = ctx.readAscii(valOffset, count);
             meta.rawTags["DateTime"] = meta.timestamps.dateTime;
             break;
         case 0x0112: // Orientation
@@ -146,16 +145,17 @@ void parseTiffBlock(const quint8* tiffData, int tiffSize, ExifMetadata& meta)
     }
 
     // Parse ExifIFD (SubIFD)
-    if (exifIfdOffset > 0 && exifIfdOffset < static_cast<quint32>(tiffSize)) {
-        quint16 numSub = ctx.readU16(static_cast<int>(exifIfdOffset));
+    if (exifIfdOffset > 0 && exifIfdOffset < tiffSize) {
+        quint16 numSub = ctx.readU16(exifIfdOffset);
         for (int e = 0; e < numSub; ++e) {
-            int entryOffset = static_cast<int>(exifIfdOffset) + 2 + e * 12;
+            const qint64 entryOffset = static_cast<qint64>(exifIfdOffset) + 2 + e * 12;
             if (entryOffset + 12 > tiffSize) break;
 
             quint16 tag = ctx.readU16(entryOffset);
             quint16 type = ctx.readU16(entryOffset + 2);
             quint32 count = ctx.readU32(entryOffset + 4);
-            int valOffset = getEntryOffsetOrValue(entryOffset, type, count);
+            const qint64 valOffset = getEntryOffsetOrValue(entryOffset, type, count);
+            if (valOffset < 0) continue;
 
             switch (tag) {
             case 0x829A: { // ExposureTime
@@ -183,11 +183,11 @@ void parseTiffBlock(const quint8* tiffData, int tiffSize, ExifMetadata& meta)
                 break;
             }
             case 0x9003: // DateTimeOriginal
-                meta.timestamps.dateTimeOriginal = ctx.readAscii(valOffset, static_cast<int>(count));
+                meta.timestamps.dateTimeOriginal = ctx.readAscii(valOffset, count);
                 meta.rawTags["DateTimeOriginal"] = meta.timestamps.dateTimeOriginal;
                 break;
             case 0x9004: // DateTimeDigitized
-                meta.timestamps.dateTimeDigitized = ctx.readAscii(valOffset, static_cast<int>(count));
+                meta.timestamps.dateTimeDigitized = ctx.readAscii(valOffset, count);
                 meta.rawTags["DateTimeDigitized"] = meta.timestamps.dateTimeDigitized;
                 break;
             case 0x920A: { // FocalLength
@@ -199,7 +199,7 @@ void parseTiffBlock(const quint8* tiffData, int tiffSize, ExifMetadata& meta)
                 break;
             }
             case 0xA434: // LensModel
-                meta.camera.lensModel = ctx.readAscii(valOffset, static_cast<int>(count));
+                meta.camera.lensModel = ctx.readAscii(valOffset, count);
                 meta.rawTags["LensModel"] = meta.camera.lensModel;
                 break;
             case 0x9209: { // Flash
@@ -221,8 +221,8 @@ void parseTiffBlock(const quint8* tiffData, int tiffSize, ExifMetadata& meta)
     }
 
     // Parse GPSInfoIFD
-    if (gpsIfdOffset > 0 && gpsIfdOffset < static_cast<quint32>(tiffSize)) {
-        quint16 numGps = ctx.readU16(static_cast<int>(gpsIfdOffset));
+    if (gpsIfdOffset > 0 && gpsIfdOffset < tiffSize) {
+        quint16 numGps = ctx.readU16(gpsIfdOffset);
 
         QChar latRef = 'N';
         QChar lonRef = 'E';
@@ -231,13 +231,14 @@ void parseTiffBlock(const quint8* tiffData, int tiffSize, ExifMetadata& meta)
         bool hasLat = false, hasLon = false;
 
         for (int e = 0; e < numGps; ++e) {
-            int entryOffset = static_cast<int>(gpsIfdOffset) + 2 + e * 12;
+            const qint64 entryOffset = static_cast<qint64>(gpsIfdOffset) + 2 + e * 12;
             if (entryOffset + 12 > tiffSize) break;
 
             quint16 tag = ctx.readU16(entryOffset);
             quint16 type = ctx.readU16(entryOffset + 2);
             quint32 count = ctx.readU32(entryOffset + 4);
-            int valOffset = getEntryOffsetOrValue(entryOffset, type, count);
+            const qint64 valOffset = getEntryOffsetOrValue(entryOffset, type, count);
+            if (valOffset < 0) continue;
 
             switch (tag) {
             case 0x0001: // GPSLatitudeRef
@@ -312,189 +313,184 @@ void parseTiffBlock(const quint8* tiffData, int tiffSize, ExifMetadata& meta)
     }
 }
 
+template<class Visitor>
+bool visitJpegSegments(QByteArrayView input, Visitor visit)
+{
+    const quint8* data = reinterpret_cast<const quint8*>(input.constData());
+    const qsizetype size = input.size();
+    if (size < 4 || data[0] != 0xFF || data[1] != 0xD8) return false;
+    qsizetype pos = 2;
+    bool inScan = false;
+    while (pos < size) {
+        if (inScan) {
+            const qsizetype scanStart = pos;
+            while (pos < size) {
+                if (data[pos] != 0xFF) {
+                    ++pos;
+                    continue;
+                }
+                const qsizetype markerStart = pos++;
+                while (pos < size && data[pos] == 0xFF) ++pos;
+                if (pos == size) return false;
+                if (data[pos] == 0 || (data[pos] >= 0xD0 && data[pos] <= 0xD7)) {
+                    ++pos;
+                    continue;
+                }
+                pos = markerStart;
+                break;
+            }
+            visit(0, input.sliced(scanStart, pos - scanStart), QByteArrayView{});
+        }
+
+        if (pos == size || data[pos] != 0xFF) return false;
+        const qsizetype segmentStart = pos++;
+        while (pos < size && data[pos] == 0xFF) ++pos;
+        if (pos == size) return false;
+        const quint8 marker = data[pos++];
+        if (marker == 0 || marker == 0xD8) return false;
+        if (marker == 0xD9 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+            visit(marker, input.sliced(segmentStart, pos - segmentStart), QByteArrayView{});
+            if (marker == 0xD9) return true;
+            continue;
+        }
+
+        if (size - pos < 2) return false;
+        const quint16 segmentLength = qFromBigEndian<quint16>(data + pos);
+        if (segmentLength < 2 || segmentLength > size - pos) return false;
+        const auto payload = input.sliced(pos + 2, segmentLength - 2);
+        pos += segmentLength;
+        visit(marker, input.sliced(segmentStart, pos - segmentStart), payload);
+        inScan = marker == 0xDA || (inScan && marker == 0xDC);
+    }
+    return false;
+}
+
 // Losslessly strips metadata segments from JPEG bytes
 QPair<QByteArray, QStringList> stripJpeg(const QByteArray& input)
 {
     QStringList removed;
-    if (input.size() < 4) return {input, removed};
+    QByteArray output = input.left(2); // SOI
+    output.reserve(input.size());
 
-    const quint8* data = reinterpret_cast<const quint8*>(input.constData());
-    int size = input.size();
-
-    if (data[0] != 0xFF || data[1] != 0xD8) {
-        return {input, removed};
-    }
-
-    QByteArray output;
-    output.reserve(size);
-    output.append(reinterpret_cast<const char*>(data), 2); // SOI
-
-    int pos = 2;
-    while (pos < size) {
-        if (data[pos] != 0xFF) {
-            pos++;
-            continue;
-        }
-
-        quint8 marker = data[pos + 1];
-        if (marker == 0xD8) { // SOI inside?
-            pos += 2;
-            continue;
-        }
-        if (marker == 0xD9) { // EOI
-            output.append("\xFF\xD9", 2);
-            break;
-        }
-        if (marker == 0x00 || (marker >= 0xD0 && marker <= 0xD7)) {
-            // Stray or RST
-            output.append(reinterpret_cast<const char*>(data + pos), 2);
-            pos += 2;
-            continue;
-        }
-
-        if (pos + 4 > size) break;
-        int segLen = (static_cast<int>(data[pos + 2]) << 8) | static_cast<int>(data[pos + 3]);
-        if (pos + 2 + segLen > size) break;
-
-        // Check if segment is metadata to remove:
-        // 0xE1 (APP1: EXIF / XMP), 0xE2 (APP2: ICC/FlashPix), 0xED (APP13: Photoshop/IPTC), 0xFE (COM: Comment)
-        bool isMetadata = false;
-        QString segDesc;
+    const bool parsed = visitJpegSegments(input, [&](quint8 marker, QByteArrayView segment, QByteArrayView payload) {
+        QString description;
         if (marker == 0xE1) {
-            isMetadata = true;
-            if (pos + 10 <= size && qstrncmp(reinterpret_cast<const char*>(data + pos + 4), "Exif\0\0", 6) == 0) {
-                segDesc = "EXIF (APP1)";
-            } else if (pos + 32 <= size && qstrncmp(reinterpret_cast<const char*>(data + pos + 4), "http://ns.adobe.com/xap/1.0/", 28) == 0) {
-                segDesc = "XMP (APP1)";
+            if (payload.startsWith(QByteArrayView("Exif\0\0", 6))) {
+                description = "EXIF (APP1)";
+            } else if (payload.startsWith("http://ns.adobe.com/xap/1.0/")) {
+                description = "XMP (APP1)";
             } else {
-                segDesc = "APP1 Metadata";
+                description = "APP1 Metadata";
             }
         } else if (marker == 0xE2) {
-            isMetadata = true;
-            segDesc = "APP2 (ICC Profile)";
+            description = "APP2 (ICC Profile)";
         } else if (marker == 0xED) {
-            isMetadata = true;
-            segDesc = "APP13 (Photoshop IRB / IPTC)";
+            description = "APP13 (Photoshop IRB / IPTC)";
         } else if (marker == 0xFE) {
-            isMetadata = true;
-            segDesc = "COM (Comment)";
-        } else if (marker >= 0xE3 && marker <= 0xEC) {
-            isMetadata = true;
-            segDesc = QString("APP%1").arg(marker - 0xE0);
+            description = "COM (Comment)";
+        } else if ((marker >= 0xE3 && marker <= 0xEC) || marker == 0xEF) {
+            description = QString("APP%1").arg(marker - 0xE0);
         }
 
-        if (isMetadata) {
-            if (!removed.contains(segDesc)) removed.append(segDesc);
-            pos += 2 + segLen;
-        } else {
-            // Keep segment
-            output.append(reinterpret_cast<const char*>(data + pos), 2 + segLen);
-            pos += 2 + segLen;
-
-            if (marker == 0xDA) { // SOS (Start of Scan) - rest of data is entropy stream
-                while (pos < size) {
-                    if (data[pos] == 0xFF && pos + 1 < size && data[pos + 1] == 0xD9) {
-                        output.append("\xFF\xD9", 2);
-                        pos = size;
-                        break;
-                    }
-                    output.append(static_cast<char>(data[pos]));
-                    pos++;
-                }
-                break;
-            }
+        if (description.isEmpty()) {
+            output.append(segment.data(), segment.size());
+        } else if (!removed.contains(description)) {
+            removed.append(description);
         }
-    }
-
+    });
+    if (!parsed) return {};
     return {output, removed};
+}
+
+constexpr char PngSignature[] = "\x89PNG\r\n\x1a\n";
+
+struct ImageChunk {
+    QByteArrayView type;
+    qsizetype payloadSize = 0;
+    qsizetype totalSize = 0;
+};
+
+ImageChunk readPngChunk(QByteArrayView data, qsizetype pos)
+{
+    const qsizetype remaining = data.size() - pos;
+    if (remaining < 12) return {};
+    const quint32 length = qFromBigEndian<quint32>(data.data() + pos);
+    if (length > static_cast<quint64>(remaining - 12)) return {};
+    return {data.sliced(pos + 4, 4), static_cast<qsizetype>(length), 12 + static_cast<qsizetype>(length)};
+}
+
+qsizetype webpEnd(QByteArrayView data)
+{
+    if (data.size() < 12 || !data.startsWith("RIFF") || data.sliced(8, 4) != "WEBP") return 0;
+    const quint32 size = qFromLittleEndian<quint32>(data.data() + 4);
+    if (size < 4 || size > static_cast<quint64>(data.size() - 8)) return 0;
+    return 8 + static_cast<qsizetype>(size);
+}
+
+ImageChunk readWebpChunk(QByteArrayView data, qsizetype pos)
+{
+    const qsizetype remaining = data.size() - pos;
+    if (remaining < 8) return {};
+    const quint32 length = qFromLittleEndian<quint32>(data.data() + pos + 4);
+    const quint64 paddedLength = static_cast<quint64>(length) + (length & 1);
+    if (paddedLength > static_cast<quint64>(remaining - 8)) return {};
+    return {data.sliced(pos, 4), static_cast<qsizetype>(length), 8 + static_cast<qsizetype>(paddedLength)};
 }
 
 // Losslessly strips ancillary metadata chunks from PNG bytes
 QPair<QByteArray, QStringList> stripPng(const QByteArray& input)
 {
     QStringList removed;
-    if (input.size() < 8) return {input, removed};
+    if (!input.startsWith(PngSignature)) return {};
 
-    static const char pngSig[8] = {'\x89', 'P', 'N', 'G', '\x0D', '\x0A', '\x1A', '\x0A'};
-    if (qstrncmp(input.constData(), pngSig, 8) != 0) return {input, removed};
-
-    QByteArray output;
+    QByteArray output = input.left(8);
     output.reserve(input.size());
-    output.append(pngSig, 8);
 
-    int pos = 8;
-    int size = input.size();
-
-    while (pos + 8 <= size) {
-        quint32 len = qFromBigEndian<quint32>(reinterpret_cast<const uchar*>(input.constData() + pos));
-        QByteArray chunkType = input.mid(pos + 4, 4);
-        int totalChunkLen = 12 + static_cast<int>(len);
-
-        if (pos + totalChunkLen > size) break;
-
-        // Ancillary metadata chunk types
-        bool isMetadata = (chunkType == "eXIf" || chunkType == "tEXt" ||
-                           chunkType == "zTXt" || chunkType == "iTXt" ||
-                           chunkType == "tIME");
-
-        if (isMetadata) {
-            QString desc = QString::fromLatin1(chunkType) + " Chunk";
+    for (qsizetype pos = 8; pos < input.size();) {
+        const auto chunk = readPngChunk(input, pos);
+        if (!chunk.totalSize) return {};
+        if (chunk.type == "eXIf" || chunk.type == "tEXt" || chunk.type == "zTXt" ||
+            chunk.type == "iTXt" || chunk.type == "tIME") {
+            const QString desc = QString::fromLatin1(chunk.type) + " Chunk";
             if (!removed.contains(desc)) removed.append(desc);
-            pos += totalChunkLen;
         } else {
-            output.append(input.constData() + pos, totalChunkLen);
-            pos += totalChunkLen;
-            if (chunkType == "IEND") break;
+            output.append(input.constData() + pos, chunk.totalSize);
+            if (chunk.type == "IEND") {
+                if (chunk.payloadSize) return {};
+                return {output, removed};
+            }
         }
+        pos += chunk.totalSize;
     }
 
-    return {output, removed};
+    return {};
 }
 
 // Losslessly strips EXIF / XMP chunks from WebP bytes
 QPair<QByteArray, QStringList> stripWebp(const QByteArray& input)
 {
     QStringList removed;
-    if (input.size() < 12) return {input, removed};
+    const qsizetype end = webpEnd(input);
+    if (!end) return {};
 
-    if (qstrncmp(input.constData(), "RIFF", 4) != 0 ||
-        qstrncmp(input.constData() + 8, "WEBP", 4) != 0) {
-        return {input, removed};
-    }
+    QByteArray output = input.left(12);
+    output.reserve(end);
 
-    QByteArray output;
-    output.reserve(input.size());
-    output.append(input.constData(), 12);
-
-    int pos = 12;
-    int size = input.size();
-
-    while (pos + 8 <= size) {
-        QByteArray fourcc = input.mid(pos, 4);
-        quint32 len = qFromLittleEndian<quint32>(reinterpret_cast<const uchar*>(input.constData() + pos + 4));
-        int pad = (len % 2 == 1) ? 1 : 0;
-        int chunkTotal = 8 + static_cast<int>(len) + pad;
-
-        if (pos + chunkTotal > size) break;
-
-        if (fourcc == "EXIF" || fourcc == "XMP ") {
-            QString desc = QString::fromLatin1(fourcc).trimmed() + " Chunk";
+    for (qsizetype pos = 12; pos < end;) {
+        const auto chunk = readWebpChunk(QByteArrayView(input).first(end), pos);
+        if (!chunk.totalSize) return {};
+        if (chunk.type == "EXIF" || chunk.type == "XMP ") {
+            const QString desc = QString::fromLatin1(chunk.type).trimmed() + " Chunk";
             if (!removed.contains(desc)) removed.append(desc);
-            pos += chunkTotal;
         } else {
-            if (fourcc == "VP8X" && len >= 10) {
-                // Clear EXIF flag (bit 3) and XMP flag (bit 2) in VP8X flags byte (byte 8)
-                QByteArray vp8xData = input.mid(pos, chunkTotal);
-                quint8 flags = static_cast<quint8>(vp8xData[8]);
-                flags &= ~0x08; // clear EXIF
-                flags &= ~0x04; // clear XMP
-                vp8xData[8] = static_cast<char>(flags);
-                output.append(vp8xData);
-            } else {
-                output.append(input.constData() + pos, chunkTotal);
+            const qsizetype outputOffset = output.size();
+            output.append(input.constData() + pos, chunk.totalSize);
+            if (chunk.type == "VP8X" && chunk.payloadSize >= 10) {
+                const auto flags = static_cast<quint8>(output[outputOffset + 8]);
+                output[outputOffset + 8] = static_cast<char>(flags & ~0x0C); // EXIF and XMP flags
             }
-            pos += chunkTotal;
         }
+        pos += chunk.totalSize;
     }
 
     // Fix RIFF size header
@@ -549,76 +545,53 @@ ExifMetadata ExifEngine::parseData(const QByteArray& data, const QString& filePa
         meta.fileFormat = "Unknown";
     }
 
-    // 1. If JPEG: locate APP1 EXIF segment
+    const QByteArrayView bytes(data);
+    // 1. If JPEG: locate APP1 EXIF segments, including between scans
     if (meta.fileFormat == "JPEG") {
-        int pos = 2;
-        int size = data.size();
-        while (pos + 4 <= size) {
-            if (udata[pos] != 0xFF) { pos++; continue; }
-            quint8 marker = udata[pos + 1];
-            if (marker == 0xD9 || marker == 0xDA) break;
-            int segLen = (static_cast<int>(udata[pos + 2]) << 8) | static_cast<int>(udata[pos + 3]);
-            if (pos + 2 + segLen > size) break;
-
-            if (marker == 0xE1 && segLen >= 8) {
-                // Check for "Exif\0\0"
-                if (qstrncmp(data.constData() + pos + 4, "Exif\0\0", 6) == 0) {
-                    const quint8* tiffStart = udata + pos + 10;
-                    int tiffSize = segLen - 8;
-                    parseTiffBlock(tiffStart, tiffSize, meta);
-                    meta.isValid = true;
-                }
-            } else if ((marker == 0xC0 || marker == 0xC2) && segLen >= 7) {
-                meta.height = (static_cast<int>(udata[pos + 5]) << 8) | static_cast<int>(udata[pos + 6]);
-                meta.width = (static_cast<int>(udata[pos + 7]) << 8) | static_cast<int>(udata[pos + 8]);
+        const bool parsed = visitJpegSegments(bytes, [&](quint8 marker, QByteArrayView, QByteArrayView payload) {
+            if (marker == 0xE1 && payload.startsWith(QByteArrayView("Exif\0\0", 6))) {
+                parseTiffBlock(reinterpret_cast<const quint8*>(payload.data() + 6), payload.size() - 6, meta);
+            } else if ((marker == 0xC0 || marker == 0xC2) && payload.size() >= 5) {
+                meta.height = qFromBigEndian<quint16>(payload.data() + 1);
+                meta.width = qFromBigEndian<quint16>(payload.data() + 3);
             }
-            pos += 2 + segLen;
-        }
+        });
+        if (!parsed) return meta;
     }
     // 2. If PNG: locate eXIf chunk or IHDR
     else if (meta.fileFormat == "PNG") {
-        int pos = 8;
-        int size = data.size();
-        while (pos + 8 <= size) {
-            quint32 len = qFromBigEndian<quint32>(reinterpret_cast<const uchar*>(data.constData() + pos));
-            QByteArray chunkType = data.mid(pos + 4, 4);
-            int totalChunkLen = 12 + static_cast<int>(len);
-            if (pos + totalChunkLen > size) break;
-
-            if (chunkType == "IHDR" && len >= 8) {
-                meta.width = static_cast<int>(qFromBigEndian<quint32>(reinterpret_cast<const uchar*>(data.constData() + pos + 8)));
-                meta.height = static_cast<int>(qFromBigEndian<quint32>(reinterpret_cast<const uchar*>(data.constData() + pos + 12)));
-            } else if (chunkType == "eXIf" && len >= 8) {
-                const quint8* tiffStart = udata + pos + 8;
-                parseTiffBlock(tiffStart, static_cast<int>(len), meta);
-                meta.isValid = true;
+        bool reachedEnd = false;
+        for (qsizetype pos = 8; pos < bytes.size();) {
+            const auto chunk = readPngChunk(bytes, pos);
+            if (!chunk.totalSize) return meta;
+            if (chunk.type == "IHDR" && chunk.payloadSize >= 8) {
+                meta.width = static_cast<int>(qFromBigEndian<quint32>(udata + pos + 8));
+                meta.height = static_cast<int>(qFromBigEndian<quint32>(udata + pos + 12));
+            } else if (chunk.type == "eXIf") {
+                parseTiffBlock(udata + pos + 8, chunk.payloadSize, meta);
+            } else if (chunk.type == "IEND") {
+                reachedEnd = chunk.payloadSize == 0;
+                break;
             }
-            pos += totalChunkLen;
+            pos += chunk.totalSize;
         }
+        if (!reachedEnd) return meta;
     }
     // 3. If WebP: locate EXIF chunk
     else if (meta.fileFormat == "WebP") {
-        int pos = 12;
-        int size = data.size();
-        while (pos + 8 <= size) {
-            QByteArray fourcc = data.mid(pos, 4);
-            quint32 len = qFromLittleEndian<quint32>(reinterpret_cast<const uchar*>(data.constData() + pos + 4));
-            int pad = (len % 2 == 1) ? 1 : 0;
-            int chunkTotal = 8 + static_cast<int>(len) + pad;
-            if (pos + chunkTotal > size) break;
-
-            if (fourcc == "EXIF" && len >= 8) {
-                const quint8* tiffStart = udata + pos + 8;
-                int tiffLen = static_cast<int>(len);
-                // Sometimes WebP has "Exif\0\0" header
-                if (qstrncmp(reinterpret_cast<const char*>(tiffStart), "Exif\0\0", 6) == 0) {
-                    tiffStart += 6;
-                    tiffLen -= 6;
+        const qsizetype end = webpEnd(bytes);
+        if (!end) return meta;
+        for (qsizetype pos = 12; pos < end;) {
+            const auto chunk = readWebpChunk(bytes.first(end), pos);
+            if (!chunk.totalSize) return meta;
+            if (chunk.type == "EXIF") {
+                auto tiff = bytes.sliced(pos + 8, chunk.payloadSize);
+                if (tiff.startsWith(QByteArrayView("Exif\0\0", 6))) {
+                    tiff = tiff.sliced(6);
                 }
-                parseTiffBlock(tiffStart, tiffLen, meta);
-                meta.isValid = true;
+                parseTiffBlock(reinterpret_cast<const quint8*>(tiff.data()), tiff.size(), meta);
             }
-            pos += chunkTotal;
+            pos += chunk.totalSize;
         }
     }
     // 4. If TIFF directly
@@ -662,68 +635,92 @@ QPair<QByteArray, QStringList> ExifEngine::stripData(const QByteArray& inputData
     if (img.loadFromData(inputData)) {
         QByteArray out;
         QBuffer buf(&out);
-        buf.open(QIODevice::WriteOnly);
-        img.save(&buf, format.isEmpty() ? "PNG" : format.toUtf8().constData());
-        return {out, {"All Metadata (Re-encoded)"}};
+        if (buf.open(QIODevice::WriteOnly) &&
+            img.save(&buf, format.isEmpty() ? "PNG" : format.toUtf8().constData())) {
+            return {out, {"All Metadata (Re-encoded)"}};
+        }
     }
-    return {inputData, {}};
+    return {};
 }
 
-StripResult ExifEngine::strip(const QString& inputPath, const QString& outputPath)
+namespace {
+StripResult stripImage(const QString& inputPath, const QString& outputPath, bool chooseUniqueName)
 {
     StripResult res;
     res.outputPath = outputPath;
 
     QFile file(inputPath);
     if (!file.open(QIODevice::ReadOnly)) {
-        res.success = false;
         res.errorMessage = "Failed to open input image file.";
         return res;
     }
-    QByteArray inputData = file.readAll();
+    const QByteArray inputData = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        res.errorMessage = "Failed to read input image file.";
+        return res;
+    }
     file.close();
-
     res.originalBytes = inputData.size();
 
-    QFileInfo fi(inputPath);
-    QString ext = fi.suffix().toUpper();
-
-    auto [strippedBytes, removedList] = stripData(inputData, ext);
+    const QString ext = QFileInfo(inputPath).suffix();
+    const auto [strippedBytes, removedList] = ExifEngine::stripData(inputData, ext);
     if (strippedBytes.isEmpty()) {
-        res.success = false;
         res.errorMessage = "Failed to strip metadata.";
         return res;
     }
 
-    QFile outFile(outputPath);
-    if (!outFile.open(QIODevice::WriteOnly)) {
-        res.success = false;
-        res.errorMessage = "Failed to open output file for writing.";
-        return res;
+    const QFileInfo requested(outputPath);
+    const QString suffix = requested.suffix().isEmpty() ? QString{} : "." + requested.suffix();
+    QFile outFile;
+    for (qsizetype index = 1;; ++index) {
+        outFile.setFileName(res.outputPath);
+        if (outFile.open(QIODevice::WriteOnly | QIODevice::NewOnly)) break;
+        const QFileInfo occupied(res.outputPath);
+        if (!occupied.exists() && !occupied.isSymLink()) {
+            res.errorMessage = "Failed to open output file for writing.";
+            return res;
+        }
+        if (!chooseUniqueName) {
+            res.errorMessage = "Output file already exists.";
+            return res;
+        }
+        const QString name = QStringLiteral("%1_%2%3").arg(requested.completeBaseName()).arg(index + 1).arg(suffix);
+        res.outputPath = requested.dir().filePath(name);
     }
 
-    outFile.write(strippedBytes);
+    if (outFile.write(strippedBytes) != strippedBytes.size() || !outFile.flush()) {
+        outFile.close();
+        res.errorMessage = "Failed to write the complete output image.";
+        if (!outFile.remove()) {
+            res.errorMessage = QStringLiteral("Failed to write complete output. Incomplete file remains at %1.").arg(res.outputPath);
+        }
+        return res;
+    }
     outFile.close();
 
     res.success = true;
     res.strippedBytes = strippedBytes.size();
     res.removedSegments = removedList;
-    res.isLossless = true;
+    res.isLossless = !removedList.contains("All Metadata (Re-encoded)");
     return res;
+}
+} // namespace
+
+StripResult ExifEngine::strip(const QString& inputPath, const QString& outputPath)
+{
+    return stripImage(inputPath, outputPath, false);
 }
 
 QList<StripResult> ExifEngine::batchStrip(const QStringList& filePaths, const QString& outputDir)
 {
     QList<StripResult> results;
-    for (const QString& path : filePaths) {
-        QFileInfo fi(path);
-        QString outPath;
-        if (outputDir.isEmpty() || !QDir(outputDir).exists()) {
-            outPath = fi.dir().filePath(fi.baseName() + "_clean." + fi.suffix());
-        } else {
-            outPath = QDir(outputDir).filePath(fi.baseName() + "_clean." + fi.suffix());
-        }
-        results.append(strip(path, outPath));
+    results.reserve(filePaths.size());
+    for (const auto& path : filePaths) {
+        const QFileInfo source(path);
+        const QDir destination = outputDir.isEmpty() ? source.dir() : QDir(outputDir);
+        const QString suffix = source.suffix().isEmpty() ? QString{} : "." + source.suffix();
+        const QString name = source.completeBaseName() + "_clean" + suffix;
+        results.append(stripImage(path, destination.filePath(name), true));
     }
     return results;
 }

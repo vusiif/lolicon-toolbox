@@ -19,6 +19,7 @@
 #include <QLabel>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTimeZone>
 #include <QVBoxLayout>
 
 namespace timecalc {
@@ -351,14 +352,24 @@ void TimePage::setupTimezoneTab(QWidget* tab) {
 
     m_srcTimeLabel = ui::label({}, 10, ui::Tone::Primary, convCard);
     row1->addWidget(m_srcTimeLabel);
-    m_sourceDateTimeEdit = new QDateTimeEdit(QDateTime::currentDateTime(), convCard);
+    m_sourceDateTimeEdit = new QDateTimeEdit(convCard);
+    // The editor represents the selected source zone's wall-clock fields.
+    m_sourceDateTimeEdit->setTimeZone(QTimeZone::UTC);
+    const auto setSourceClockToNow = [this] {
+        const QTimeZone sourceZone(m_sourceTzCombo->currentData().toByteArray());
+        const QDateTime sourceNow = QDateTime::currentDateTime(sourceZone);
+        if (sourceNow.isValid()) {
+            m_sourceDateTimeEdit->setDateTime(QDateTime(sourceNow.date(), sourceNow.time(), QTimeZone::UTC));
+        }
+    };
+    setSourceClockToNow();
     m_sourceDateTimeEdit->setDisplayFormat("yyyy-MM-dd HH:mm:ss");
     m_sourceDateTimeEdit->setCalendarPopup(true);
     row1->addWidget(m_sourceDateTimeEdit);
 
     m_nowTzBtn = new ElaPushButton({}, convCard);
-    connect(m_nowTzBtn, &ElaPushButton::clicked, this, [this] {
-        m_sourceDateTimeEdit->setDateTime(QDateTime::currentDateTime());
+    connect(m_nowTzBtn, &ElaPushButton::clicked, this, [this, setSourceClockToNow] {
+        setSourceClockToNow();
         convertTimezone();
     });
     row1->addWidget(m_nowTzBtn);

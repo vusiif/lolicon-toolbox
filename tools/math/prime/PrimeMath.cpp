@@ -14,6 +14,36 @@
 
 namespace prime {
 
+namespace {
+
+uint64_t addMod(uint64_t a, uint64_t b, uint64_t mod)
+{
+    return a >= mod - b ? a - (mod - b) : a + b;
+}
+
+QString sumDivisors(const std::vector<uint64_t>& divisors)
+{
+    // Decimal chunks keep the sum exact even when it exceeds uint64_t.
+    constexpr uint64_t base = 1000000000;
+    uint64_t low = 0;
+    uint64_t middle = 0;
+    uint64_t high = 0;
+    for (const uint64_t divisor : divisors) {
+        low += divisor % base;
+        middle += (divisor / base) % base + low / base;
+        high += divisor / (base * base) + middle / base;
+        low %= base;
+        middle %= base;
+    }
+    if (high != 0)
+        return QString("%1%2%3").arg(high).arg(middle, 9, 10, QChar('0')).arg(low, 9, 10, QChar('0'));
+    if (middle != 0)
+        return QString("%1%2").arg(middle).arg(low, 9, 10, QChar('0'));
+    return QString::number(low);
+}
+
+} // namespace
+
 uint64_t PrimeMath::mulMod(uint64_t a, uint64_t b, uint64_t m) {
     if (m <= 1) return 0;
 #if defined(_MSC_VER) && defined(_M_X64)
@@ -28,8 +58,8 @@ uint64_t PrimeMath::mulMod(uint64_t a, uint64_t b, uint64_t m) {
     uint64_t res = 0;
     a %= m;
     while (b > 0) {
-        if (b & 1) res = (res + a) % m;
-        a = (a * 2) % m;
+        if (b & 1) res = addMod(res, a, m);
+        a = addMod(a, a, m);
         b >>= 1;
     }
     return res;
@@ -109,7 +139,7 @@ uint64_t pollardRho(uint64_t n) {
         uint64_t d = 1;
 
         auto f = [&](uint64_t val) {
-            return (PrimeMath::mulMod(val, val, n) + c) % n;
+            return addMod(PrimeMath::mulMod(val, val, n), c, n);
         };
 
         while (d == 1) {
@@ -177,7 +207,7 @@ PrimeAnalysisResult PrimeMath::analyze(uint64_t n) {
                                          : QStringLiteral("One (Unit, Neither Prime nor Composite)");
         res.factorizationExpression = (n == 0) ? QStringLiteral("0") : QStringLiteral("1");
         res.divisorCount = (n == 1) ? 1 : 0;
-        res.divisorSum = (n == 1) ? 1 : 0;
+        res.divisorSum = QString::number(n);
         if (n == 1) res.allDivisors = {1};
         res.nextPrime = 2;
         res.prevPrime = 0;
@@ -201,7 +231,6 @@ PrimeAnalysisResult PrimeMath::analyze(uint64_t n) {
 
     QStringList exprParts;
     uint64_t divCount = 1;
-    uint64_t divSum = 1;
 
     for (const auto& [p, exp] : counts) {
         FactorTerm term;
@@ -217,19 +246,10 @@ PrimeAnalysisResult PrimeMath::analyze(uint64_t n) {
 
         divCount *= (exp + 1);
 
-        // Sum of divisors contribution: (p^(exp+1) - 1) / (p - 1)
-        uint64_t pPow = 1;
-        uint64_t termSum = 1;
-        for (int i = 0; i < exp; ++i) {
-            pPow *= p;
-            termSum += pPow;
-        }
-        divSum *= termSum;
     }
 
     res.factorizationExpression = exprParts.join(" × ");
     res.divisorCount = divCount;
-    res.divisorSum = divSum;
 
     // Generate all divisors
     std::vector<uint64_t> divisors = {1};
@@ -244,6 +264,7 @@ PrimeAnalysisResult PrimeMath::analyze(uint64_t n) {
         }
     }
     std::sort(divisors.begin(), divisors.end());
+    res.divisorSum = sumDivisors(divisors);
 
     const size_t maxDisplayDivisors = 2000;
     if (divisors.size() > maxDisplayDivisors) {
@@ -265,7 +286,9 @@ uint64_t PrimeMath::findNextPrime(uint64_t n) {
     if (n <= 1) return 2;
     if (n == 2) return 3;
 
-    uint64_t cur = (n % 2 == 0) ? (n + 1) : (n + 2);
+    const uint64_t step = (n % 2 == 0) ? 1 : 2;
+    if (n > UINT64_MAX - step) return 0;
+    uint64_t cur = n + step;
     while (true) {
         if (isPrime(cur)) return cur;
         if (cur > UINT64_MAX - 2) return 0; // Overflow guard

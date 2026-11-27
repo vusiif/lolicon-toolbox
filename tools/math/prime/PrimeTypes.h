@@ -22,7 +22,7 @@ struct PrimeAnalysisResult {
     QString factorizationExpression; // e.g. "2^4 × 3^3 × 5^2 × 7"
 
     uint64_t divisorCount = 0;       // tau(n)
-    uint64_t divisorSum = 0;         // sigma(n)
+    QString divisorSum;             // Exact decimal sigma(n), which can exceed uint64_t.
     std::vector<uint64_t> allDivisors; // sorted list
     bool divisorsTruncated = false;
 

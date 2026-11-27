@@ -15,6 +15,7 @@ private slots:
     void testBetweenDelimiters();
     void testPrefixNumberSuffix();
     void testExplainer();
+    void testExplainerLiteralProgress();
     void testBuiltinTemplates();
 };
 
@@ -174,6 +175,18 @@ void TestRegex::testExplainer()
     }
     QVERIFY(foundNamedGroup);
     QVERIFY(foundUnicode);
+}
+
+void TestRegex::testExplainerLiteralProgress()
+{
+    for (const QString& pattern : {QStringLiteral("a]"), QStringLiteral("["), QStringLiteral("\\")}) {
+        QString parsed;
+        for (const auto& item : RegexEngine::explain(pattern)) {
+            QVERIFY(!item.token.isEmpty());
+            parsed += item.token;
+        }
+        QCOMPARE(parsed, pattern);
+    }
 }
 
 void TestRegex::testBuiltinTemplates()

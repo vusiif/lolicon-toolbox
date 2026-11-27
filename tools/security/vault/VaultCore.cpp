@@ -6,6 +6,7 @@
 #include <QBuffer>
 #include <QElapsedTimer>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QtEndian>
 
 #ifdef _WIN32
@@ -17,6 +18,19 @@
 namespace vault {
 
 namespace {
+
+bool isSafeFilename(const QString& filename)
+{
+    if (filename.isEmpty() || filename.endsWith('.') || filename.endsWith(' ')) return false;
+    const QString forbidden = QStringLiteral("<>:\"/\\|?*");
+    for (const QChar character : filename) {
+        if (character.unicode() < 32 || forbidden.contains(character)) return false;
+    }
+    static const QRegularExpression reserved(
+        QStringLiteral("^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³]|CONIN\\$|CONOUT\\$)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    return !reserved.match(filename.section('.', 0, 0).trimmed()).hasMatch();
+}
 
 QByteArray serializeHeaderV2(const QByteArray& salt,
                              const QByteArray& iv,
@@ -130,6 +144,10 @@ RpxHeader VaultCore::inspectHeader(QIODevice& input) {
         return header;
     }
     header.originalFilename = QString::fromUtf8(nameBytes);
+    if (header.originalFilename.toUtf8() != nameBytes || !isSafeFilename(header.originalFilename)) {
+        header.errorMessage = "Invalid original filename in container.";
+        return header;
+    }
 
     qint64 plainLenBe = 0;
     if (input.read(reinterpret_cast<char*>(&plainLenBe), 8) != 8) {
@@ -187,7 +205,8 @@ bool VaultCore::deriveKeyPbkdf2(const QString& password,
 QByteArray VaultCore::generateRandomBytes(int count) {
     QByteArray bytes(count, 0);
 #ifdef _WIN32
-    BCryptGenRandom(NULL, reinterpret_cast<PUCHAR>(bytes.data()), static_cast<ULONG>(count), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+    if (!BCRYPT_SUCCESS(BCryptGenRandom(NULL, reinterpret_cast<PUCHAR>(bytes.data()),
+                                       static_cast<ULONG>(count), BCRYPT_USE_SYSTEM_PREFERRED_RNG))) return {};
 #else
     for (int i = 0; i < count; ++i) {
         bytes[i] = static_cast<char>(QRandomGenerator::system()->generate() & 0xFF);
@@ -201,7 +220,7 @@ QString VaultCore::generateStrongPassword(int length) {
     QString result;
     result.reserve(length);
     for (int i = 0; i < length; ++i) {
-        int idx = QRandomGenerator::global()->bounded(chars.length());
+        int idx = QRandomGenerator::system()->bounded(chars.length());
         result.append(chars.at(idx));
     }
     return result;
@@ -233,8 +252,10 @@ QByteArray VaultCore::encryptBytes(const QByteArray& plainData,
                                    const QString& originalFilename,
                                    const QString& password,
                                    int iterations) {
+    if (!isSafeFilename(originalFilename) || originalFilename.toUtf8().size() > 4096) return {};
     const QByteArray salt = generateRandomBytes(SALT_SIZE);
     const QByteArray iv = generateRandomBytes(IV_SIZE);
+    if (salt.size() != SALT_SIZE || iv.size() != IV_SIZE) return {};
     const int64_t plainLength = plainData.size();
 
     const QByteArray header = serializeHeaderV2(salt, iv, iterations, originalFilename, plainLength);
@@ -305,15 +326,8 @@ VaultResult VaultCore::decryptBytes(const QByteArray& rpxBytes,
                                    const QString& password,
                                    QByteArray& outPlainData) {
     VaultResult res;
-    QDataStream stream(rpxBytes);
-    // Use QBuffer to wrap bytes
-    QByteArray localCopy = rpxBytes;
-    QIODevice* dev = nullptr;
-    // We can parse header directly
-    QByteArray buf = rpxBytes;
-    QFile dummy; // Use QBuffer
-    // Parse header using inspectHeader
-    QBuffer inBuffer(&buf);
+    QBuffer inBuffer;
+    inBuffer.setData(rpxBytes);
     inBuffer.open(QIODevice::ReadOnly);
     RpxHeader header = inspectHeader(inBuffer);
 
@@ -431,6 +445,10 @@ VaultResult VaultCore::encryptFile(const QString& sourceFilePath,
     QFileInfo srcInfo(sourceFilePath);
     const QString origFilename = srcInfo.fileName();
     const QByteArray plainData = srcFile.readAll();
+    if (srcFile.error() != QFileDevice::NoError) {
+        res.errorMessage = QString("Failed to read source file: %1").arg(sourceFilePath);
+        return res;
+    }
     srcFile.close();
 
     const QByteArray encryptedRpx = encryptBytes(plainData, origFilename, password, iterations);
@@ -440,17 +458,12 @@ VaultResult VaultCore::encryptFile(const QString& sourceFilePath,
     }
 
     QFile destFile(destRpxPath);
-    if (destFile.exists()) {
-        res.errorMessage = QString("Target destination file already exists: %1").arg(destRpxPath);
+    if (!destFile.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        res.errorMessage = QString("Failed to create new destination file: %1").arg(destRpxPath);
         return res;
     }
 
-    if (!destFile.open(QIODevice::WriteOnly)) {
-        res.errorMessage = QString("Failed to create destination file: %1").arg(destRpxPath);
-        return res;
-    }
-
-    if (destFile.write(encryptedRpx) != encryptedRpx.size()) {
+    if (destFile.write(encryptedRpx) != encryptedRpx.size() || !destFile.flush()) {
         destFile.close();
         destFile.remove();
         res.errorMessage = "Incomplete disk write error.";
@@ -485,6 +498,10 @@ VaultResult VaultCore::decryptFile(const QString& rpxFilePath,
     }
 
     const QByteArray rpxData = rpxFile.readAll();
+    if (rpxFile.error() != QFileDevice::NoError) {
+        res.errorMessage = QString("Failed to read container file: %1").arg(rpxFilePath);
+        return res;
+    }
     rpxFile.close();
 
     QByteArray plainData;
@@ -501,17 +518,12 @@ VaultResult VaultCore::decryptFile(const QString& rpxFilePath,
     }
 
     QFile outFile(finalOutputPath);
-    if (outFile.exists()) {
-        res.errorMessage = QString("Decrypted output file already exists. Aborted to avoid overwrite: %1").arg(finalOutputPath);
+    if (!outFile.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        res.errorMessage = QString("Failed to create new decrypted output file: %1").arg(finalOutputPath);
         return res;
     }
 
-    if (!outFile.open(QIODevice::WriteOnly)) {
-        res.errorMessage = QString("Failed to create decrypted output file: %1").arg(finalOutputPath);
-        return res;
-    }
-
-    if (outFile.write(plainData) != plainData.size()) {
+    if (outFile.write(plainData) != plainData.size() || !outFile.flush()) {
         outFile.close();
         outFile.remove();
         res.errorMessage = "Disk write failure while extracting decrypted payload.";

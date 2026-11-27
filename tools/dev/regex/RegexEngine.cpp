@@ -341,7 +341,7 @@ QList<RegexExplanationItem> RegexEngine::explain(const QString& pattern)
             addItem(")", trEngine("End capturing group"));
         } else {
             // Literal sequence
-            int literalStart = i;
+            const int literalStart = i++;
             while (i < len && !QString("^$.*+?|()[]{}\\").contains(pattern[i])) {
                 i++;
             }

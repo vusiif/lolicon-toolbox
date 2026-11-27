@@ -22,7 +22,7 @@ enum class ImageFormat {
 struct ImageEntry {
     int id = 0;
     int pageNumber = 1;            // 1-based page number for display
-    int objectIndex = 0;           // Internal index on the page
+    int objectIndex = 0;           // Index of the image in the page's resource traversal
     int width = 0;
     int height = 0;
     qint64 byteSize = 0;

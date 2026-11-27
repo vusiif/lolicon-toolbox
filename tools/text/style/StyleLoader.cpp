@@ -115,9 +115,9 @@ Loaded Loader::builtin() {
 }
 QList<Loaded> Loader::builtins() {
     static const QList<Loaded> results = [] {
-        initializeStyles();
         QList<Loaded> list;
-        for (const auto* path : {":/styles/mars_classic.json", ":/styles/unicode_fancy.json", ":/styles/kaomoji_frame.json"}) {
+        if (auto classic = builtin(); classic.style) list.append(std::move(classic));
+        for (const auto* path : {":/styles/unicode_fancy.json", ":/styles/kaomoji_frame.json"}) {
             QFile file(QString::fromLatin1(path));
             if (!file.open(QIODevice::ReadOnly)) continue;
             auto loaded = parse(file.readAll(), file.fileName());

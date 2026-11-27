@@ -11,7 +11,7 @@ param(
     [switch]$SkipBuild,
     [switch]$SkipTest,
     [switch]$SkipArchive,
-    [switch]$LocalOnly = $true,
+    [switch]$LocalOnly,
     [int]$KeepLast = 3,
     [switch]$CleanBuildDir
 )

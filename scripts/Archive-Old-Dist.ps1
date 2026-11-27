@@ -33,25 +33,13 @@ $builds = @(Get-ChildItem -LiteralPath $distRoot -File |
 $older = @($builds | Select-Object -Skip $KeepLast)
 Write-Output "Builds: $($builds.Count); keep newest $KeepLast; archive $($older.Count)."
 foreach ($build in $builds | Select-Object -First $KeepLast) { Write-Output "Keep: $($build.Name)" }
-if ($PlanOnly) { foreach ($build in $older) { Write-Output "Archive then prune: $($build.Name)" }; return }
-if ($older.Count -eq 0) { return }
-if ($LocalOnly) {
-    foreach ($build in $older) {
-        $zip = Assert-LocalPath $build.FullName
-        $checksum = Assert-LocalPath "$zip.sha256"
-        $directory = $zip.Substring(0, $zip.Length - 4)
-        if (Test-Path -LiteralPath $directory) {
-            Remove-Item -LiteralPath $directory -Recurse -Force
-        }
-        if (Test-Path -LiteralPath $checksum) {
-            Remove-Item -LiteralPath $checksum -Force
-        }
-        Remove-Item -LiteralPath $zip -Force
-        Write-Output "Locally pruned: $([IO.Path]::GetFileName($zip))"
-    }
+if ($PlanOnly) {
+    $action = if ($LocalOnly) { 'Prune locally' } else { 'Archive then prune' }
+    foreach ($build in $older) { Write-Output "${action}: $($build.Name)" }
     return
 }
-if (-not $GhPath) {
+if ($older.Count -eq 0) { return }
+if (-not $LocalOnly -and -not $GhPath) {
     $command = Get-Command gh -ErrorAction SilentlyContinue
     if ($command) { $GhPath = $command.Source }
     elseif (Test-Path -LiteralPath 'C:\Program Files\GitHub CLI\gh.exe') { $GhPath = 'C:\Program Files\GitHub CLI\gh.exe' }
@@ -84,6 +72,31 @@ foreach ($build in $older) {
         foreach ($entry in Get-ChildItem -LiteralPath $directory -Recurse -Force) { $null = Assert-LocalPath $entry.FullName }
     }
     $verified += [pscustomobject]@{ Zip = $zip; Checksum = $checksum; Directory = $directory; Hash = $hash; ChecksumHash = (File-Hash $checksum) }
+}
+function Remove-VerifiedBuild($Build) {
+    $zip = Assert-LocalPath $Build.Zip
+    $checksum = Assert-LocalPath $Build.Checksum
+    if ((File-Hash $zip) -ne $Build.Hash -or (File-Hash $checksum) -ne $Build.ChecksumHash) {
+        throw 'Local archive changed after verification; retained.'
+    }
+    if (Test-Path -LiteralPath $Build.Directory) {
+        $directory = Assert-LocalPath $Build.Directory
+        foreach ($entry in Get-ChildItem -LiteralPath $directory -Recurse -Force) { $null = Assert-LocalPath $entry.FullName }
+        foreach ($process in Get-Process -Name Toolbox -ErrorAction SilentlyContinue) {
+            if (-not $process.Path -or $process.Path.StartsWith($directory + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+                throw "Build is running (PID $($process.Id)); local files retained: $directory"
+            }
+        }
+        Remove-Item -LiteralPath $directory -Recurse -Force
+    }
+    Remove-Item -LiteralPath $zip, $checksum -Force
+}
+if ($LocalOnly) {
+    foreach ($build in $verified) {
+        Remove-VerifiedBuild $build
+        Write-Output "Locally pruned: $([IO.Path]::GetFileName($build.Zip))"
+    }
+    return
 }
 $marker = '<!-- toolbox-dist-archive:v1 -->'
 try { $release = Read-Release }
@@ -136,21 +149,7 @@ foreach ($build in $verified) {
         }
         Assert-RemoteAsset $release $path
     }
-    # Recheck local files and paths immediately before deleting a verified build.
-    $zip = Assert-LocalPath $build.Zip; $checksum = Assert-LocalPath $build.Checksum
-    if ((File-Hash $zip) -ne $build.Hash -or (File-Hash $checksum) -ne $build.ChecksumHash) { throw 'Local archive changed during upload; retained.' }
-    if (Test-Path -LiteralPath $build.Directory) {
-        $directory = Assert-LocalPath $build.Directory
-        foreach ($entry in Get-ChildItem -LiteralPath $directory -Recurse -Force) { $null = Assert-LocalPath $entry.FullName }
-        # Do not partially prune a package whose executable is still in use.
-        foreach ($process in Get-Process -Name Toolbox -ErrorAction SilentlyContinue) {
-            if (-not $process.Path -or $process.Path.StartsWith($directory + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
-                throw "Archive uploaded and verified, but build is running (PID $($process.Id)); local files retained: $directory"
-            }
-        }
-        Remove-Item -LiteralPath $directory -Recurse -Force
-    }
-    Remove-Item -LiteralPath $zip, $checksum -Force
-    Write-Output "Archived and pruned: $([IO.Path]::GetFileName($zip))"
+    Remove-VerifiedBuild $build
+    Write-Output "Archived and pruned: $([IO.Path]::GetFileName($build.Zip))"
 }
 Write-Output "Archive release: $($release.html_url)"

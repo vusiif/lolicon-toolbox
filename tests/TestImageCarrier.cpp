@@ -1,4 +1,5 @@
 #include <QTest>
+#include <QBuffer>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QImage>
@@ -61,6 +62,28 @@ private slots:
         QCOMPARE(res.boundary.format, CarrierImageFormat::Jpeg);
         QVERIFY(!res.hasHiddenPayload);
         QCOMPARE(res.boundary.imageBytes, res.totalFileSize);
+    }
+
+    void gifTrailerAtBlockBoundary() {
+        // The 59-pixel width contains 0x3B, as does the added comment sub-block.
+        QByteArray gif = QByteArray::fromHex(
+            "4749463837613b000800810000ffffff000000000000000000"
+            "2c000000003b0008000008260001081c48b0a0c18308132a5cc8b0a1c38710234a"
+            "9c48b1a2c58b18336adcc8b1a3c7830101003b");
+        gif.insert(25, QByteArray::fromHex("21fe013b00"));
+        QCOMPARE(QImage::fromData(gif, "GIF").size(), QSize(59, 8));
+
+        QBuffer buffer;
+        buffer.setData(gif + "appended data");
+        QVERIFY(buffer.open(QIODevice::ReadOnly));
+        const auto boundary = ImageCarrier::detectImageBoundary(buffer);
+        QVERIFY2(boundary.valid, qPrintable(boundary.error));
+        QCOMPARE(boundary.imageBytes, gif.size());
+
+        buffer.close();
+        buffer.setData(gif.chopped(1));
+        QVERIFY(buffer.open(QIODevice::ReadOnly));
+        QVERIFY(!ImageCarrier::detectImageBoundary(buffer).valid);
     }
 
     void packAndUnpackRoundtrip() {

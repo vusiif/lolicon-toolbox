@@ -97,4 +97,10 @@ struct RenameBatchResult {
     QList<RenameHistoryEntry> history;
 };
 
+struct RenameRollbackResult {
+    int restoredCount = 0;
+    QStringList currentPaths;
+    QList<RenameHistoryEntry> pending;
+};
+
 } // namespace batch_rename

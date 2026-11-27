@@ -60,7 +60,14 @@ building and A/B comparison are planned next. See
 Requirements: Windows, a Qt 6 MSVC 2022 64-bit kit with Widgets private headers
 and Qt Multimedia (tested with Qt 6.12.0), MSVC Build Tools, CMake, Ninja and
 Python 3 (build-time JSON validation only). Initialize the MSVC x64 environment
-before running CMake from PowerShell 7 (`pwsh`).
+before running CMake from PowerShell 7 (`pwsh`). The PDF Image Extractor uses
+MuPDF. Install its CMake package with vcpkg before configuring, for example
+`vcpkg install libmupdf:x64-windows`. Set `VCPKG_ROOT` to your vcpkg installation,
+and set `CMAKE_TOOLCHAIN_FILE` before the first configure so that CMake can find
+the package and deploy its runtime DLLs. An existing MuPDF installation that
+exports `unofficial-libmupdf` can also be selected through CMake's package search
+paths.
+Secure Vault uses Windows CNG and is available on Windows.
 
 The presets contain no machine paths. On the first configure of a build
 directory, CMake picks the Qt kit in this order:
@@ -76,6 +83,7 @@ the build directory; delete the directory to switch kits. A personal
 and set `CMAKE_PREFIX_PATH`.
 
 ```powershell
+$env:CMAKE_TOOLCHAIN_FILE = Join-Path $env:VCPKG_ROOT 'scripts/buildsystems/vcpkg.cmake'
 cmake --preset default
 cmake --build cmake-build-debug
 windeployqt cmake-build-debug/app/Toolbox.exe
@@ -94,7 +102,8 @@ The script reads the version from the CMake project and runs `windeployqt` from
 the same Qt kit the Release build was configured with; `-QtBin` overrides it.
 Each package contains `VERSION.txt` with the commit and Qt version. Pass
 `-SkipArchive` to leave older builds in `dist/` instead of running the
-GitHub archive step described below.
+GitHub archive step described below. `-LocalOnly` explicitly opts into pruning
+verified local packages without uploading them.
 
 The output lives in `dist/`, with a SHA256 checksum beside the ZIP. Extract the
 archive and run `Toolbox.exe` in its folder. No Qt installation is needed on the

@@ -9,7 +9,6 @@
 #include <QHBoxLayout>
 #include <QCloseEvent>
 #include <QStyle>
-#include <QTimer>
 
 MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const NavigationManager& navigationConfig, QWidget* parent)
     : ElaWindow(parent), m_settings(settings)
@@ -62,7 +61,6 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
                 const auto key = page->property("ElaPageKey").toString();
                 m_pageKeys.insert(tool->id, key);
                 m_toolNames.insert(tool->id, tool->name);
-                m_pendingWarmupPages.append(page);
                 if (firstPageKey.isEmpty()) firstPageKey = key;
             } else delete page;
         }
@@ -84,20 +82,6 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
         m_settings.setLastPage(m_pageKeys.key(savedKey));
     }
     setNavigationBarDisplayMode(settings.navigationExpanded() ? ElaNavigationType::Maximal : ElaNavigationType::Compact);
-    if (QCoreApplication::applicationName() == "Toolbox") {
-        QTimer::singleShot(500, this, [this] { warmupNextPage(); });
-    }
-}
-void MainWindow::warmupNextPage()
-{
-    while (!m_pendingWarmupPages.isEmpty()) {
-        auto* page = m_pendingWarmupPages.takeFirst();
-        if (page && !page->isLoaded()) {
-            page->preload();
-            QTimer::singleShot(20, this, [this] { warmupNextPage(); });
-            return;
-        }
-    }
 }
 QString MainWindow::pageKey(const QString& id) const { return m_pageKeys.value(id); }
 QString MainWindow::groupKey(const QString& id) const { return m_groupKeys.value(id); }

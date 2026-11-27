@@ -120,9 +120,10 @@ HashResult HashCalculator::calculateFile(const QString& filePath,
     QByteArray buffer(bufferSize, Qt::Uninitialized);
 
     qint64 totalRead = 0;
-    while (!file.atEnd()) {
+    while (true) {
         const qint64 bytesRead = file.read(buffer.data(), bufferSize);
-        if (bytesRead <= 0) break;
+        if (bytesRead < 0) return res;
+        if (bytesRead == 0) break;
 
         hMd5.addData(buffer.constData(), bytesRead);
         hSha1.addData(buffer.constData(), bytesRead);

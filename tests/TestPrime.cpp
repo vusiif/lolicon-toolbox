@@ -114,7 +114,10 @@ void TestPrime::testDivisorSumAndCount() {
     // 28 is a perfect number: sigma(28) - 28 = 28 -> sigma(28) = 56
     auto res28 = PrimeMath::analyze(28);
     QCOMPARE(res28.divisorCount, 6ULL); // 1, 2, 4, 7, 14, 28
-    QCOMPARE(res28.divisorSum, 56ULL);
+    QCOMPARE(res28.divisorSum, QStringLiteral("56"));
+    QCOMPARE(PrimeMath::analyze(13835058055282163712ULL).divisorSum,
+             QStringLiteral("36893488147419103228"));
+    QCOMPARE(PrimeMath::findNextPrime(UINT64_MAX), 0ULL);
 }
 
 QTEST_MAIN(TestPrime)
