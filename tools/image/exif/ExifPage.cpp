@@ -579,7 +579,7 @@ void ExifPage::retranslateUi()
 
     m_cameraTitleLabel->setText(tr("📷 Device & Shooting Specifications"));
     m_timeTitleLabel->setText(tr("🕒 Capture & Modification Timestamps"));
-    m_stripSingleBtn->setText(tr("⚡ Losslessly Strip Privacy Metadata & Save As..."));
+    ui::setButtonText(m_stripSingleBtn, tr("⚡ Losslessly Strip Privacy Metadata & Save As..."));
     m_copyGpsBtn->setText(tr("Copy Coordinates"));
     m_openMapBtn->setText(tr("View on Map"));
 

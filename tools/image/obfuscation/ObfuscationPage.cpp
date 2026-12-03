@@ -203,7 +203,10 @@ ObfuscationPage::ObfuscationPage(QWidget* parent) : ToolPage(parent) {
     m_doubleKeySpinBox->setValue(1.0);
     m_doubleKeySpinBox->setSingleStep(0.1);
     m_doubleKeySpinBox->setDecimals(4);
+    // The widest value ("100.0000") plus the step arrows must fit, or the last digit is cut.
+    m_doubleKeySpinBox->setMinimumWidth(m_doubleKeySpinBox->fontMetrics().horizontalAdvance("100.0000") + 96);
     m_resetDoubleKeyBtn = new ElaPushButton(tr("Default"), m_doubleKeyWidget);
+    m_resetDoubleKeyBtn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     numericActions->addWidget(m_doubleKeySpinBox, 1);
     numericActions->addWidget(m_resetDoubleKeyBtn);
     doubleKeyLayout->addLayout(numericActions);

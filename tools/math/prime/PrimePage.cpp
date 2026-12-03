@@ -71,7 +71,8 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     m_inputEdit->setPlaceholderText(tr("e.g. 75600, 2147483647, 1000000007, or 1234567890123456789"));
     m_inputEdit->setText("75600");
 
-    m_analyzeBtn = new ElaPushButton(tr("🔍 Factorize & Test"), inputCard);
+    m_analyzeBtn = new ElaPushButton(inputCard);
+    ui::setButtonText(m_analyzeBtn, tr("🔍 Factorize & Test"));
     m_analyzeBtn->setObjectName("primeAnalyze");
     ui::primaryButton(m_analyzeBtn);
     m_analyzeBtn->setMinimumHeight(36);
@@ -332,7 +333,7 @@ void PrimePage::retranslate() {
     m_inputHeader->setText(tr("Enter positive integer (up to 2^64 - 1):"));
     m_inputEdit->setPlaceholderText(tr("e.g. 75600, 2147483647, 1000000007, or 1234567890123456789"));
     m_presetsLabel->setText(tr("Presets:"));
-    m_analyzeBtn->setText(tr("🔍 Factorize & Test"));
+    ui::setButtonText(m_analyzeBtn, tr("🔍 Factorize & Test"));
     m_prevPrimeBtn->setText(tr("← Prev Prime"));
     m_nextPrimeBtn->setText(tr("Next Prime →"));
     m_factorTitle->setText(tr("Prime Factorization Expression (标准分解式):"));

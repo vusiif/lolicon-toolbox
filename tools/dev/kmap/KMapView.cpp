@@ -284,7 +284,8 @@ void KMapView::drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const
             font.setPointSize(7);
             font.setBold(false);
             p.setFont(font);
-            p.drawText(cellRect.adjusted(3, 2, -3, -2), Qt::AlignTop | Qt::AlignRight, QString("m%1").arg(minterm));
+            // Inside the implicant loop's outline, which runs 3-5 px from the cell edge.
+            p.drawText(cellRect.adjusted(7, 5, -7, -5), Qt::AlignTop | Qt::AlignRight, QString("m%1").arg(minterm));
 
             // Cell value
             const CellState state = (minterm < static_cast<int>(m_cellStates.size()))
@@ -328,14 +329,6 @@ void KMapView::drawImplicantLoops(QPainter& p, const Implicant& imp, const QRect
 
     if (activeRects.empty()) return;
 
-    // Compute bounding box of active rects in this submap
-    QRect bbox = activeRects.front();
-    for (const auto& r : activeRects) {
-        bbox = bbox.united(r);
-    }
-
-    // Check if the minterms form a contiguous block or wrap around
-    // For simplicity and clean visuals, draw rounded boxes with inset margins
     QColor c = imp.color;
     QPen pen(c, 2);
     pen.setJoinStyle(Qt::RoundJoin);
@@ -343,9 +336,32 @@ void KMapView::drawImplicantLoops(QPainter& p, const Implicant& imp, const QRect
     c.setAlpha(45);
     p.setBrush(c);
 
-    // If bbox contains exactly the same number of cells as activeRects, it's contiguous!
-    // Otherwise draw individual / cluster bounds
-    p.drawRoundedRect(bbox.adjusted(4, 4, -4, -4), 8, 8);
+    // A group that wraps around the map edge is split on screen (corners, or the
+    // left and right columns). One box around all of it would also cover cells
+    // outside the group, so draw one loop per edge-connected cluster of cells.
+    const auto touches = [](const QRect& a, const QRect& b) {
+        const bool sameRow = a.top() == b.top() && (a.right() + 1 == b.left() || b.right() + 1 == a.left());
+        const bool sameColumn = a.left() == b.left() && (a.bottom() + 1 == b.top() || b.bottom() + 1 == a.top());
+        return sameRow || sameColumn;
+    };
+    std::vector<bool> placed(activeRects.size(), false);
+    for (size_t start = 0; start < activeRects.size(); ++start) {
+        if (placed[start]) continue;
+        placed[start] = true;
+        QRect bbox = activeRects[start];
+        std::vector<size_t> pending{start};
+        while (!pending.empty()) {
+            const size_t current = pending.back();
+            pending.pop_back();
+            for (size_t other = 0; other < activeRects.size(); ++other) {
+                if (placed[other] || !touches(activeRects[current], activeRects[other])) continue;
+                placed[other] = true;
+                bbox = bbox.united(activeRects[other]);
+                pending.push_back(other);
+            }
+        }
+        p.drawRoundedRect(bbox.adjusted(4, 4, -4, -4), 8, 8);
+    }
 }
 
 void KMapView::mousePressEvent(QMouseEvent* event) {

@@ -8,6 +8,24 @@ namespace {
 inline QString trEngine(const char* sourceText) {
     return QCoreApplication::translate("regex_tool::RegexEngine", sourceText);
 }
+
+// The page (and its sample) write groups as $1, as most regex tools do, but
+// QString::replace() only understands \1. "$$" stays a literal "$".
+QString toQtReplacement(const QString& replacement) {
+    QString out;
+    out.reserve(replacement.size());
+    const auto isAsciiDigit = [](const QChar ch) { return ch >= u'0' && ch <= u'9'; };
+    for (qsizetype i = 0; i < replacement.size(); ++i) {
+        const QChar ch = replacement.at(i);
+        if (ch == u'$' && i + 1 < replacement.size()) {
+            const QChar next = replacement.at(i + 1);
+            if (next == u'$') { out += u'$'; ++i; continue; }
+            if (isAsciiDigit(next)) { out += u'\\'; continue; }
+        }
+        out += ch;
+    }
+    return out;
+}
 } // namespace
 
 RegexResult RegexEngine::test(const QString& pattern,
@@ -61,7 +79,7 @@ RegexResult RegexEngine::test(const QString& pattern,
 
     if (!replacement.isEmpty() || result.matchCount > 0) {
         QString replaced = text;
-        replaced.replace(re, replacement);
+        replaced.replace(re, toQtReplacement(replacement));
         result.replacedText = replaced;
     }
 

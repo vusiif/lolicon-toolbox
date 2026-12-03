@@ -324,7 +324,7 @@ void RenamePage::retranslateUi() {
     m_titleLabel->setText(tr("Batch Rename"));
     m_hintLabel->setText(tr("Replace text, add numbering, or change case. Preview the new names before applying."));
 
-    m_ruleTabs->setTabText(0, tr("Replace & Regex"));
+    m_ruleTabs->setTabText(0, ui::tabText(tr("Replace & Regex")));
     m_ruleTabs->setTabText(1, tr("Insert"));
     m_ruleTabs->setTabText(2, tr("Numbering"));
     m_ruleTabs->setTabText(3, tr("Change Case"));

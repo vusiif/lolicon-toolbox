@@ -55,6 +55,13 @@ void TestRegex::testReplacement()
 
     QVERIFY(res.isValid);
     QCOMPARE(res.replacedText, QString("Item #, Item #, Item #"));
+
+    // Groups are written $1 on the page (and in its default sample); $$ is a literal $.
+    const QString phone = "Office: 010-88888888";
+    const QString groups = "\\b(?<area>\\d{3,4})-(?<num>\\d{7,8})\\b";
+    QCOMPARE(RegexEngine::test(groups, phone, "[$1] $2").replacedText, QString("Office: [010] 88888888"));
+    QCOMPARE(RegexEngine::test(groups, phone, "$$1").replacedText, QString("Office: $1"));
+    QCOMPARE(RegexEngine::test(groups, phone, "\\2").replacedText, QString("Office: 88888888"));
 }
 
 void TestRegex::testPatternOptions()

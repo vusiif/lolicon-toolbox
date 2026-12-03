@@ -112,9 +112,9 @@ void TimePage::retranslate() {
     m_title->setText(tr("Time & Date Calculator"));
     m_hint->setText(tr("Time span & business days calculation, global time zone conversion, and date arithmetic offset."));
 
-    m_tabWidget->setTabText(0, tr("Duration & Business Days"));
-    m_tabWidget->setTabText(1, tr("Timezone & World Clock"));
-    m_tabWidget->setTabText(2, tr("Date Offset & Arithmetic"));
+    m_tabWidget->setTabText(0, ui::tabText(tr("Duration & Business Days")));
+    m_tabWidget->setTabText(1, ui::tabText(tr("Timezone & World Clock")));
+    m_tabWidget->setTabText(2, ui::tabText(tr("Date Offset & Arithmetic")));
 
     const QLocale calendarLocale(tr("en_US", "Locale for the date picker"));
     for (auto* edit : {m_startDateTimeEdit, m_endDateTimeEdit, m_sourceDateTimeEdit,

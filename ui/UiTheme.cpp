@@ -169,6 +169,10 @@ void applyGlobalStyleSheet()
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
             height: 0px;
         }
+        /* Unstyled, these show Qt's dotted page pattern over the track. */
+        QScrollBar::add-page, QScrollBar::sub-page {
+            background: none;
+        }
         QScrollBar:horizontal {
             background: %10;
             height: 8px;
@@ -281,6 +285,16 @@ void ui::styleTableWidget(QTableWidget* tableWidget)
     tableWidget->setAlternatingRowColors(true);
     tableWidget->setShowGrid(true);
     tableWidget->verticalHeader()->setVisible(false);
+}
+
+QString ui::tabText(const QString& text) { return QString(text).replace('&', "&&"); }
+
+void ui::setButtonText(ElaPushButton* button, const QString& text)
+{
+    button->setText(text);
+    // Room for the rounded border on both sides, as on Ela's buttons without '&'.
+    constexpr int padding = 32;
+    button->setMinimumWidth(button->fontMetrics().horizontalAdvance(text) + padding);
 }
 
 void ui::primaryButton(ElaPushButton* button)

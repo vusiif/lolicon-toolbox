@@ -820,9 +820,9 @@ void RegexPage::retranslateUi()
     m_title->setText(tr("Regular Expression Assistant"));
     m_description->setText(tr("Live regex tester, modular block builder, scenario wizards, and plain-human syntax explainer."));
 
-    m_tabWidget->setTabText(0, tr("Tester & Replace"));
+    m_tabWidget->setTabText(0, ui::tabText(tr("Tester & Replace")));
     m_tabWidget->setTabText(1, tr("Visual Block Builder"));
-    m_tabWidget->setTabText(2, tr("Wizards & Presets"));
+    m_tabWidget->setTabText(2, ui::tabText(tr("Wizards & Presets")));
     m_tabWidget->setTabText(3, tr("Syntax Explainer"));
 
     // Tab 1
@@ -897,12 +897,12 @@ void RegexPage::retranslateUi()
     m_delimRightEdit->setPlaceholderText(tr("Right delimiter (e.g. ], \", </tag>)"));
     m_chkIncludeDelims->setText(tr("Include Delimiters"));
     m_chkGreedyDelims->setText(tr("Greedy Mode (Outermost)"));
-    m_btnGenDelims->setText(tr("Generate & Send to Tester"));
+    ui::setButtonText(m_btnGenDelims, tr("Generate & Send to Tester"));
 
     m_prefixWizardTitle->setText(tr("Wizard 2: Fixed Prefix + Number Range + Suffix"));
     m_prefixEdit->setPlaceholderText(tr("Prefix (e.g. ORD-, ID:)"));
     m_suffixEdit->setPlaceholderText(tr("Suffix (e.g. .txt, optional)"));
-    m_btnGenPrefix->setText(tr("Generate & Send to Tester"));
+    ui::setButtonText(m_btnGenPrefix, tr("Generate & Send to Tester"));
 
     m_presetsTitle->setText(tr("High-Frequency Practical Regex Templates"));
     m_presetsTable->setHorizontalHeaderLabels({tr("Category"), tr("Name"), tr("Pattern"), tr("Description"), tr("Action")});

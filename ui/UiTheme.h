@@ -18,4 +18,11 @@ void styleToolScrollArea(QScrollArea* area);
 void styleTabWidget(QTabWidget* tabWidget);
 void styleTableWidget(QTableWidget* tableWidget);
 void primaryButton(ElaPushButton* button);
+// Tab bars read '&' as a shortcut marker and hide it; this returns the label to
+// pass to setTabText so "A & B" shows as written.
+QString tabText(const QString& text);
+// ElaPushButton paints its text as written, but its size comes from QPushButton,
+// which drops '&' as a shortcut marker, so a label with '&' is cut off. Sets the
+// text and a minimum width that fits it.
+void setButtonText(ElaPushButton* button, const QString& text);
 }

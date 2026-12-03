@@ -255,7 +255,7 @@ void ImageCarrierPage::retranslate() {
     m_hint->setText(tr("Attach a file to an image or extract an existing attachment."));
 
     m_tabWidget->setTabText(0, tr("Pack Carrier Image"));
-    m_tabWidget->setTabText(1, tr("Inspect & Unpack"));
+    m_tabWidget->setTabText(1, ui::tabText(tr("Inspect & Unpack")));
 
     if (m_coverStepLabel) m_coverStepLabel->setText(tr("Cover image"));
     if (m_payloadStepLabel) m_payloadStepLabel->setText(tr("Attachment"));

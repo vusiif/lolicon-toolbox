@@ -62,7 +62,8 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     setObjectName("textStylePage");
     m_clipboardWriter = [](const QString& text) { auto* clipboard = QApplication::clipboard(); clipboard->setText(text); return clipboard->ownsClipboard(); };
     auto* outer = new QVBoxLayout(this); outer->setContentsMargins(0, 0, 0, 0);
-    auto* scroll = new ElaScrollArea(this); scroll->setWidgetResizable(true); outer->addWidget(scroll);
+    // Shared settings: if the page is ever wider than the window it scrolls instead of being cut off.
+    auto* scroll = new ElaScrollArea(this); ui::styleToolScrollArea(scroll); outer->addWidget(scroll);
     auto* content = new QWidget(scroll); content->setAutoFillBackground(false); scroll->viewport()->setAutoFillBackground(false); scroll->setWidget(content);
     auto backdrop = [this, content, scroll] {
         auto colors = qApp->palette(); const auto background = eTheme->getThemeColor(eTheme->getThemeMode(), ElaThemeType::WindowBase);
@@ -106,7 +107,9 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     auto* modes=new ElaFlowLayout(0, 8, 6); modes->setIsAnimation(false);
     modes->addWidget(m_encodeMode); modes->addWidget(m_restoreMode); modes->addWidget(m_liveConvert); modes->addWidget(m_useCustomRules);
     m_convert = button("textStyleConvert"); ui::primaryButton(m_convert); m_randomConvert = button("textStyleRandomConvert"); m_cancel = button("textStyleCancel"); m_clear = button("textStyleClear"); m_copy = button("textStyleCopy");
-    auto* actions = new QHBoxLayout; actions->addWidget(m_convert); actions->addWidget(m_randomConvert); actions->addWidget(m_cancel); actions->addWidget(m_clear); actions->addStretch();
+    // Wraps in a narrow window; four buttons in one row were wider than the page at the minimum size.
+    auto* actions = new ElaFlowLayout(0, 8, 6); actions->setIsAnimation(false);
+    actions->addWidget(m_convert); actions->addWidget(m_randomConvert); actions->addWidget(m_cancel); actions->addWidget(m_clear);
     auto* outputActions = new QHBoxLayout; outputActions->addWidget(m_copy); outputActions->addStretch();
     left->addLayout(actions); right->addLayout(outputActions);
     m_seedLabel = ui::label({}, 10, ui::Tone::Secondary, content); m_seed = new ElaLineEdit(content); m_seed->setObjectName("textStyleSeed"); m_seed->setMaxLength(64);
