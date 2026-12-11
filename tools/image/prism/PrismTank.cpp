@@ -36,9 +36,9 @@ void boxBlurHorizontal(const QImage& src, QImage& dst, int r) {
         }
 
         for (int x = 0; x < w; ++x) {
-            dstLine[x] = qRgb(static_cast<int>(sumR * invDiv),
-                               static_cast<int>(sumG * invDiv),
-                               static_cast<int>(sumB * invDiv));
+            dstLine[x] = qRgb(static_cast<int>(sumR * invDiv + 0.5),
+                              static_cast<int>(sumG * invDiv + 0.5),
+                              static_cast<int>(sumB * invDiv + 0.5));
 
             const int nextX = std::clamp(x + r + 1, 0, w - 1);
             const int prevX = std::clamp(x - r, 0, w - 1);
@@ -72,9 +72,9 @@ void boxBlurVertical(const QImage& src, QImage& dst, int r) {
 
         for (int y = 0; y < h; ++y) {
             QRgb* dstPx = reinterpret_cast<QRgb*>(dst.scanLine(y) + x * sizeof(QRgb));
-            *dstPx = qRgb(static_cast<int>(sumR * invDiv),
-                           static_cast<int>(sumG * invDiv),
-                           static_cast<int>(sumB * invDiv));
+            *dstPx = qRgb(static_cast<int>(sumR * invDiv + 0.5),
+                          static_cast<int>(sumG * invDiv + 0.5),
+                          static_cast<int>(sumB * invDiv + 0.5));
 
             const int nextY = std::clamp(y + r + 1, 0, h - 1);
             const int prevY = std::clamp(y - r, 0, h - 1);

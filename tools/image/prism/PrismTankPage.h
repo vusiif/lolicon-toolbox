@@ -50,6 +50,8 @@ private:
     QBoxLayout* m_workspaceLayout{nullptr};
 
     // Sources
+    QLabel* m_titleA{nullptr};
+    QLabel* m_titleB{nullptr};
     QLabel* m_previewA{nullptr};
     QLabel* m_previewB{nullptr};
     QLabel* m_infoA{nullptr};
@@ -59,6 +61,11 @@ private:
     ElaPushButton* m_swapBtn{nullptr};
 
     // Synthesis Options
+    QLabel* m_modeLabel{nullptr};
+    QLabel* m_pitchLabel{nullptr};
+    QLabel* m_alignLabel{nullptr};
+    QLabel* m_blurLabel{nullptr};
+    QLabel* m_weightLabel{nullptr};
     ElaComboBox* m_modeCombo{nullptr};
     ElaComboBox* m_alignCombo{nullptr};
     ElaComboBox* m_pitchCombo{nullptr};
@@ -72,6 +79,10 @@ private:
 
     // Preview and Revealer
     PrismPreviewCanvas* m_previewCanvas{nullptr};
+    QLabel* m_phaseLabel{nullptr};
+    QLabel* m_zoomLabel{nullptr};
+    QLabel* m_contrastLabel{nullptr};
+    QLabel* m_gammaLabel{nullptr};
     ElaPushButton* m_toggleGratingBtn{nullptr};
     ElaPushButton* m_revealABtn{nullptr};
     ElaPushButton* m_revealBBtn{nullptr};

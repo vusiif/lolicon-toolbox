@@ -72,8 +72,16 @@ PhantomResult PhantomTank::generate(const QImage& surfaceImage,
 
     auto calcChannel = [](int alpha, double cw, double cb) -> int {
         const double aNorm = alpha / 255.0;
-        const double vFromB = (aNorm > 1e-4) ? (cb / aNorm) : 0.0;
-        const double vFromW = (1.0 - aNorm > 1e-4) ? (255.0 - (255.0 - cw) / (1.0 - aNorm)) : 255.0;
+        const bool hasBlack = (aNorm > 1e-4);
+        const bool hasWhite = (1.0 - aNorm > 1e-4);
+        const double vFromB = hasBlack ? (cb / aNorm) : 0.0;
+        const double vFromW = hasWhite ? (255.0 - (255.0 - cw) / (1.0 - aNorm)) : 255.0;
+        if (!hasWhite) {
+            return clamp255(vFromB);
+        }
+        if (!hasBlack) {
+            return clamp255(vFromW);
+        }
         return clamp255(0.5 * vFromB + 0.5 * vFromW);
     };
 
@@ -282,7 +290,7 @@ LuminanceStats PhantomTank::calculateLuminanceStats(const QImage& img) {
                                  ? img
                                  : img.convertToFormat(QImage::Format_ARGB32);
 
-    const int totalPixels = converted.width() * converted.height();
+    const int64_t totalPixels = static_cast<int64_t>(converted.width()) * converted.height();
     double sumY = 0.0;
     int64_t darkCount = 0;
     int64_t lightCount = 0;

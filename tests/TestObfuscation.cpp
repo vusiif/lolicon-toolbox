@@ -21,6 +21,7 @@ private slots:
     void testMd5ShuffleDeterminism();
     void testLcgSeedDeterminism();
     void testImageMetrics();
+    void testPixelCapGuard();
 };
 
 void TestObfuscation::testNullInput() {
@@ -432,6 +433,17 @@ void TestObfuscation::testImageMetrics() {
     QVERIFY(obf.metrics.entropy > 5.0);
     QVERIFY(obf.metrics.correlation < 0.20); // Neighbor correlation destroyed
     QVERIFY(obf.metrics.scrambleScore > 70.0f); // High scramble rating
+}
+
+void TestObfuscation::testPixelCapGuard() {
+    // 5001 x 5001 = 25,010,001 > 25M pixel limit; Format_Mono uses minimal memory for test
+    QImage oversized(5001, 5001, QImage::Format_Mono);
+    oversized.fill(0);
+    auto obf = ImageObfuscator::obfuscate(oversized, 1.0);
+    QVERIFY(!obf.success);
+    auto deobf = ImageObfuscator::deobfuscate(oversized, 1.0);
+    QVERIFY(!deobf.success);
+    QVERIFY(ImageObfuscator::generateGilbertCurve(5001, 5001).empty());
 }
 
 QTEST_MAIN(TestObfuscation)

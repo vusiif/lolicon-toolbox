@@ -15,6 +15,7 @@ private slots:
     void testRenderOnBackground();
     void testLuminanceStats();
     void testMirageAutoOptimizer();
+    void testColorModesOpaqueAlphaBlack();
 };
 
 void TestPhantomTank::testNullInputs() {
@@ -180,6 +181,39 @@ void TestPhantomTank::testMirageAutoOptimizer() {
     auto res = PhantomTank::generate(surf, hid, opts);
     QVERIFY(res.success);
     QVERIFY(!res.resultImage.isNull());
+}
+
+void TestPhantomTank::testColorModesOpaqueAlphaBlack() {
+    // When surface and hidden have equal luminance (both dark/same), delta == 0 -> alpha == 255.
+    // Opaque pixel must NOT be averaged with 255.0 on black background.
+    QImage surf(16, 16, QImage::Format_RGB32);
+    QImage hid(16, 16, QImage::Format_RGB32);
+    surf.fill(QColor(0, 0, 0));
+    hid.fill(QColor(0, 0, 0));
+
+    PhantomOptions opts;
+    opts.mode = Mode::FullColor;
+    opts.whiteMin = 10;
+    opts.blackMax = 10;
+
+    auto res = PhantomTank::generate(surf, hid, opts);
+    QVERIFY(res.success);
+    const QRgb px = res.resultImage.pixel(0, 0);
+    // rW = 10, rB = 0 -> minDelta = 10 -> alpha = 245
+    QCOMPARE(qAlpha(px), 245);
+
+    // With whiteMin = 50, blackMax = 50 and surf = (0,0,0), hid = (255,255,255):
+    // rW = 50, rB = 50 -> minDelta = 0 -> alpha = 255, c must be ~50 (NOT (50+255)/2 = 152)!
+    hid.fill(QColor(255, 255, 255));
+    opts.whiteMin = 50;
+    opts.blackMax = 50;
+    auto resOpaque = PhantomTank::generate(surf, hid, opts);
+    QVERIFY(resOpaque.success);
+    const QRgb opPx = resOpaque.resultImage.pixel(0, 0);
+    QCOMPARE(qAlpha(opPx), 255);
+    QVERIFY(std::abs(qRed(opPx) - 50) <= 1);
+    QVERIFY(std::abs(qGreen(opPx) - 50) <= 1);
+    QVERIFY(std::abs(qBlue(opPx) - 50) <= 1);
 }
 
 QTEST_MAIN(TestPhantomTank)

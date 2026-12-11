@@ -3,6 +3,7 @@
 #include "MatrixTypes.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 using namespace matrix;
 
@@ -18,6 +19,7 @@ private slots:
     void testEigenvalues();
     void testLinearSystemSolver();
     void testParserAndFormatter();
+    void testGuardsAndNumericalStability();
 };
 
 void TestMatrix::testBasicArithmetic() {
@@ -205,6 +207,55 @@ void TestMatrix::testParserAndFormatter() {
 
     QString formatted = MatrixMath::formatMatrix(M);
     QVERIFY(formatted.contains("5"));
+}
+
+void TestMatrix::testGuardsAndNumericalStability() {
+    // Negative and overflowing dimensions produce safe empty Matrix
+    Matrix neg(-3, 4);
+    QCOMPARE(neg.rows, 0);
+    QCOMPARE(neg.cols, 0);
+    QVERIFY(neg.data.empty());
+
+    Matrix overflow(50000, 50000);
+    QCOMPARE(overflow.rows, 0);
+    QCOMPARE(overflow.cols, 0);
+    QVERIFY(overflow.data.empty());
+
+    Matrix negId = Matrix::identity(-2);
+    QCOMPARE(negId.rows, 0);
+
+    // Partial pivoting in RREF avoids catastrophic cancellation on tiny leading pivot
+    Matrix illPivot(2, 2);
+    illPivot.at(0, 0) = 1e-16; illPivot.at(0, 1) = 1.0;
+    illPivot.at(1, 0) = 1.0;   illPivot.at(1, 1) = 1.0;
+    int rk = 0;
+    auto r = MatrixMath::rref(illPivot, &rk);
+    QCOMPARE(rk, 2);
+    QVERIFY(std::abs(r.at(0, 0) - 1.0) < 1e-12);
+    QVERIFY(std::abs(r.at(0, 1)) < 1e-12);
+    QVERIFY(std::abs(r.at(1, 0)) < 1e-12);
+    QVERIFY(std::abs(r.at(1, 1) - 1.0) < 1e-12);
+
+    // Scale-relative RREF tolerance handles uniformly small matrices
+    Matrix tiny(2, 2);
+    tiny.at(0, 0) = 1e-12; tiny.at(0, 1) = 2e-12;
+    tiny.at(1, 0) = 3e-12; tiny.at(1, 1) = 4e-12;
+    int tinyRk = 0;
+    auto tinyRref = MatrixMath::rref(tiny, &tinyRk);
+    QCOMPARE(tinyRk, 2);
+    QVERIFY(std::abs(tinyRref.at(0, 0) - 1.0) < 1e-12);
+    QVERIFY(std::abs(tinyRref.at(1, 1) - 1.0) < 1e-12);
+
+    // Non-finite eigenvalues guard for n=1,2,3
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    Matrix m2(2, 2);
+    m2.at(0, 0) = nan; m2.at(0, 1) = 1.0;
+    m2.at(1, 0) = 0.0; m2.at(1, 1) = 2.0;
+    QVERIFY(MatrixMath::eigenvalues(m2).isEmpty());
+
+    Matrix m3(3, 3);
+    m3.at(2, 2) = std::numeric_limits<double>::infinity();
+    QVERIFY(MatrixMath::eigenvalues(m3).isEmpty());
 }
 
 QTEST_MAIN(TestMatrix)

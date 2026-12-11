@@ -147,53 +147,89 @@ double MatrixMath::trace(const Matrix& a) {
 
 Matrix MatrixMath::rref(const Matrix& a, int* rankOut) {
     Matrix m = a;
+    if (m.rows <= 0 || m.cols <= 0) {
+        if (rankOut) *rankOut = 0;
+        return m;
+    }
+
+    double maxAbs = 0.0;
+    for (double v : m.data) {
+        if (!std::isfinite(v)) {
+            if (rankOut) *rankOut = 0;
+            return Matrix();
+        }
+        maxAbs = std::max(maxAbs, std::abs(v));
+    }
+
+    if (maxAbs == 0.0) {
+        if (rankOut) *rankOut = 0;
+        return m;
+    }
+
+    const double tol = std::max(
+        1e-12 * maxAbs,
+        std::numeric_limits<double>::epsilon() * static_cast<double>(std::max(m.rows, m.cols)) * maxAbs);
+
     int lead = 0;
     int rCount = 0;
 
-    for (int r = 0; r < m.rows; ++r) {
-        if (lead >= m.cols) break;
-        int i = r;
-        while (std::abs(m.at(i, lead)) < EPS) {
-            ++i;
-            if (i == m.rows) {
-                i = r;
-                ++lead;
-                if (lead == m.cols) break;
-            }
-        }
-        if (lead >= m.cols) break;
-
-        if (i != r) {
-            for (int c = 0; c < m.cols; ++c) {
-                std::swap(m.at(i, c), m.at(r, c));
+    for (int r = 0; r < m.rows && lead < m.cols;) {
+        int pivotRow = r;
+        double maxColVal = std::abs(m.at(r, lead));
+        for (int i = r + 1; i < m.rows; ++i) {
+            const double v = std::abs(m.at(i, lead));
+            if (v > maxColVal) {
+                maxColVal = v;
+                pivotRow = i;
             }
         }
 
-        double div = m.at(r, lead);
-        if (std::abs(div) > EPS) {
-            for (int c = 0; c < m.cols; ++c) {
-                m.at(r, c) /= div;
+        if (maxColVal <= tol) {
+            for (int i = r; i < m.rows; ++i) {
+                m.at(i, lead) = 0.0;
             }
+            ++lead;
+            continue;
+        }
+
+        if (pivotRow != r) {
+            for (int c = 0; c < m.cols; ++c) {
+                std::swap(m.at(pivotRow, c), m.at(r, c));
+            }
+        }
+
+        const double div = m.at(r, lead);
+        m.at(r, lead) = 1.0;
+        for (int c = lead + 1; c < m.cols; ++c) {
+            m.at(r, c) /= div;
         }
 
         for (int row = 0; row < m.rows; ++row) {
-            if (row != r) {
-                double sub = m.at(row, lead);
-                if (std::abs(sub) > EPS) {
-                    for (int c = 0; c < m.cols; ++c) {
-                        m.at(row, c) -= sub * m.at(r, c);
-                    }
+            if (row == r) continue;
+            const double sub = m.at(row, lead);
+            m.at(row, lead) = 0.0;
+            if (std::abs(sub) > 0.0) {
+                for (int c = lead + 1; c < m.cols; ++c) {
+                    m.at(row, c) -= sub * m.at(r, c);
                 }
             }
         }
+        ++r;
         ++lead;
         ++rCount;
     }
 
-    // Clean up numerical noise
-    for (size_t k = 0; k < m.data.size(); ++k) {
-        if (std::abs(m.data[k]) < EPS) {
-            m.data[k] = 0.0;
+    // Clean up tiny numerical noise relative to row scale
+    for (int r = 0; r < m.rows; ++r) {
+        double rowMax = 0.0;
+        for (int c = 0; c < m.cols; ++c) {
+            rowMax = std::max(rowMax, std::abs(m.at(r, c)));
+        }
+        const double cleanTol = std::max(1e-12, 1e-12 * rowMax);
+        for (int c = 0; c < m.cols; ++c) {
+            if (std::abs(m.at(r, c)) < cleanTol) {
+                m.at(r, c) = 0.0;
+            }
         }
     }
 
@@ -286,6 +322,12 @@ QList<std::complex<double>> MatrixMath::eigenvalues(const Matrix& a) {
         return result;
     }
 
+    double scale = 0.0;
+    for (const double entry : a.data) {
+        if (!std::isfinite(entry)) return {};
+        scale = std::max(scale, std::abs(entry));
+    }
+
     int n = a.rows;
     if (n == 1) {
         result.append(std::complex<double>(a.at(0, 0), 0.0));
@@ -321,11 +363,6 @@ QList<std::complex<double>> MatrixMath::eigenvalues(const Matrix& a) {
         return result;
     }
 
-    double scale = 0.0;
-    for (const double entry : a.data) {
-        if (!std::isfinite(entry)) return {};
-        scale = std::max(scale, std::abs(entry));
-    }
     if (scale == 0.0) return QList<std::complex<double>>(n);
 
     // A complex shift lets conjugate pairs converge to separate diagonal entries.

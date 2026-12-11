@@ -32,8 +32,10 @@ std::optional<double> CircuitCalculator::parseEngineeringValue(const QString& ra
         return std::nullopt;
     }
 
-    // Strip trailing unit symbols: Ohm, Ω, F, H, Hz, V, A, W
-    s.remove(QRegularExpression(R"((Ohm|ohms?|[ΩFHVWA]|Hz)\s*$)", QRegularExpression::CaseInsensitiveOption));
+    // Strip multi-char units (Ohm, ohms, Hz) case-insensitively and single-char SI units [ΩFHVWA] case-sensitively
+    // so lowercase 'f' (femto) is preserved as an engineering prefix.
+    s.remove(QRegularExpression(R"((ohms?|Hz)\s*$)", QRegularExpression::CaseInsensitiveOption));
+    s.remove(QRegularExpression(R"([ΩFHVWA]\s*$)"));
     s = s.trimmed();
     if (s.isEmpty()) {
         return std::nullopt;
@@ -51,11 +53,12 @@ std::optional<double> CircuitCalculator::parseEngineeringValue(const QString& ra
         if (!fracPart.isEmpty()) {
             base += fracPart.toDouble() / std::pow(10.0, fracPart.length());
         }
-        return base * getMultiplier(unitChar);
+        const double val = base * getMultiplier(unitChar);
+        return std::isfinite(val) ? std::optional<double>(val) : std::nullopt;
     }
 
     // Check standard scientific or decimal with trailing prefix: e.g. "4.7k", "100u", "10M", "0.05"
-    static const QRegularExpression prefixRegex(R"(^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([RKMGTmunpfμ])?$)");
+    static const QRegularExpression prefixRegex(R"(^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([rRkKMGTmunpfμ])?$)");
     auto matchPrefix = prefixRegex.match(s);
     if (matchPrefix.hasMatch()) {
         bool ok = false;
@@ -67,13 +70,13 @@ std::optional<double> CircuitCalculator::parseEngineeringValue(const QString& ra
         if (!unitCharStr.isEmpty()) {
             val *= getMultiplier(unitCharStr[0]);
         }
-        return val;
+        return std::isfinite(val) ? std::optional<double>(val) : std::nullopt;
     }
 
     // Fallback: standard toDouble
     bool ok = false;
     double val = s.toDouble(&ok);
-    if (ok) {
+    if (ok && std::isfinite(val)) {
         return val;
     }
 
@@ -170,13 +173,13 @@ ParallelResistorResult CircuitCalculator::calculateParallel(const QList<double>&
 
     double totalConductance = 0.0;
     for (double r : resistors) {
-        if (r > 0.0) {
+        if (std::isfinite(r) && r > 0.0) {
             totalConductance += (1.0 / r);
         }
     }
 
-    result.conductance = totalConductance;
-    if (totalConductance > 0.0) {
+    result.conductance = std::isfinite(totalConductance) ? totalConductance : 0.0;
+    if (std::isfinite(totalConductance) && totalConductance > 0.0) {
         result.equivalentResistance = 1.0 / totalConductance;
     } else {
         result.equivalentResistance = 0.0;
@@ -185,7 +188,7 @@ ParallelResistorResult CircuitCalculator::calculateParallel(const QList<double>&
     result.formattedEquivalentResistance = formatEngineeringValue(result.equivalentResistance, "Ω");
     result.formattedConductance = formatEngineeringValue(result.conductance, "S");
 
-    if (appliedVoltage > 0.0 && result.equivalentResistance > 0.0) {
+    if (std::isfinite(appliedVoltage) && appliedVoltage > 0.0 && result.equivalentResistance > 0.0) {
         result.totalCurrent = appliedVoltage / result.equivalentResistance;
         result.totalPower = appliedVoltage * result.totalCurrent;
 
@@ -197,12 +200,12 @@ ParallelResistorResult CircuitCalculator::calculateParallel(const QList<double>&
         ParallelBranch b;
         b.resistance = r;
         b.formattedResistance = formatEngineeringValue(r, "Ω");
-        if (appliedVoltage > 0.0 && r > 0.0) {
+        if (std::isfinite(appliedVoltage) && appliedVoltage > 0.0 && std::isfinite(r) && r > 0.0) {
             b.current = appliedVoltage / r;
-            b.power = (appliedVoltage * appliedVoltage) / r;
+            b.power = b.current * appliedVoltage;
             b.formattedCurrent = formatEngineeringValue(b.current, "A");
             b.formattedPower = formatEngineeringValue(b.power, "W");
-            if (result.totalCurrent > 0.0) {
+            if (std::isfinite(result.totalCurrent) && result.totalCurrent > 0.0) {
                 b.currentRatio = (b.current / result.totalCurrent) * 100.0;
             }
         }
@@ -220,12 +223,15 @@ TwoParallelResult CircuitCalculator::calculateTwoParallel(double r1, double r2) 
     result.r1 = r1;
     result.r2 = r2;
 
-    if (r1 <= 0.0 || r2 <= 0.0) {
+    if (!std::isfinite(r1) || !std::isfinite(r2) || r1 <= 0.0 || r2 <= 0.0) {
         result.summary = "Invalid resistor values (must be > 0)";
         return result;
     }
 
-    result.equivalentResistance = (r1 * r2) / (r1 + r2);
+    const double smaller = std::min(r1, r2);
+    const double larger = std::max(r1, r2);
+    const double eq = smaller / (1.0 + smaller / larger);
+    result.equivalentResistance = std::isfinite(eq) ? eq : 0.0;
     result.formattedR1 = formatEngineeringValue(r1, "Ω");
     result.formattedR2 = formatEngineeringValue(r2, "Ω");
     result.formattedEquivalent = formatEngineeringValue(result.equivalentResistance, "Ω");
@@ -251,20 +257,26 @@ ReactanceResult CircuitCalculator::calculateReactance(double frequencyHz,
     double omega = 2.0 * M_PI * frequencyHz;
 
     // X_L = omega * L
-    if (frequencyHz > 0.0 && inductanceH > 0.0) {
-        result.inductiveReactanceXl = omega * inductanceH;
+    if (std::isfinite(frequencyHz) && std::isfinite(inductanceH) && std::isfinite(omega)
+        && frequencyHz > 0.0 && inductanceH > 0.0) {
+        const double xl = omega * inductanceH;
+        result.inductiveReactanceXl = std::isfinite(xl) ? xl : 0.0;
     } else {
         result.inductiveReactanceXl = 0.0;
     }
 
     // X_C = 1 / (omega * C)
-    if (frequencyHz > 0.0 && capacitanceF > 0.0) {
-        result.capacitiveReactanceXc = 1.0 / (omega * capacitanceF);
+    if (std::isfinite(frequencyHz) && std::isfinite(capacitanceF) && std::isfinite(omega)
+        && frequencyHz > 0.0 && capacitanceF > 0.0) {
+        const double denom = omega * capacitanceF;
+        const double xc = (denom > 0.0 && std::isfinite(denom)) ? (1.0 / denom) : 0.0;
+        result.capacitiveReactanceXc = std::isfinite(xc) ? xc : 0.0;
     } else {
         result.capacitiveReactanceXc = 0.0;
     }
 
-    result.netReactance = result.inductiveReactanceXl - result.capacitiveReactanceXc;
+    const double net = result.inductiveReactanceXl - result.capacitiveReactanceXc;
+    result.netReactance = std::isfinite(net) ? net : 0.0;
 
     result.formattedXc = formatEngineeringValue(result.capacitiveReactanceXc, "Ω");
     result.formattedXl = formatEngineeringValue(result.inductiveReactanceXl, "Ω");
@@ -304,36 +316,45 @@ ResonanceResult CircuitCalculator::calculateResonance(std::optional<double> freq
     ResonanceResult result;
 
     if (indH && capF && (!freqHz || *freqHz <= 0.0)) {
-        // Solve for f_0 = 1 / (2 * pi * sqrt(L * C))
+        // Solve for f_0 = 1 / (2 * pi * sqrt(L) * sqrt(C))
         double l = *indH;
         double c = *capF;
-        if (l > 0.0 && c > 0.0) {
-            result.frequencyHz = 1.0 / (2.0 * M_PI * std::sqrt(l * c));
+        if (std::isfinite(l) && std::isfinite(c) && l > 0.0 && c > 0.0) {
+            const double sqrtL = std::sqrt(l);
+            const double sqrtC = std::sqrt(c);
+            const double denom = 2.0 * M_PI * sqrtL * sqrtC;
+            const double f0 = (denom > 0.0 && std::isfinite(denom)) ? (1.0 / denom) : 0.0;
+            const double z0 = (sqrtC > 0.0) ? (sqrtL / sqrtC) : 0.0;
+            result.frequencyHz = std::isfinite(f0) ? f0 : 0.0;
             result.inductanceH = l;
             result.capacitanceF = c;
-            result.characteristicImpedanceZ0 = std::sqrt(l / c);
+            result.characteristicImpedanceZ0 = std::isfinite(z0) ? z0 : 0.0;
         }
     } else if (freqHz && capF && (!indH || *indH <= 0.0)) {
         // Solve for L = 1 / ((2 * pi * f_0)^2 * C)
         double f = *freqHz;
         double c = *capF;
-        if (f > 0.0 && c > 0.0) {
+        if (std::isfinite(f) && std::isfinite(c) && f > 0.0 && c > 0.0) {
             double omega = 2.0 * M_PI * f;
-            result.inductanceH = 1.0 / (omega * omega * c);
+            const double lVal = (std::isfinite(omega) && omega > 0.0) ? ((1.0 / omega) / (omega * c)) : 0.0;
+            result.inductanceH = std::isfinite(lVal) ? lVal : 0.0;
             result.frequencyHz = f;
             result.capacitanceF = c;
-            result.characteristicImpedanceZ0 = std::sqrt(result.inductanceH / c);
+            const double z0 = (result.inductanceH > 0.0) ? (std::sqrt(result.inductanceH) / std::sqrt(c)) : 0.0;
+            result.characteristicImpedanceZ0 = std::isfinite(z0) ? z0 : 0.0;
         }
     } else if (freqHz && indH && (!capF || *capF <= 0.0)) {
         // Solve for C = 1 / ((2 * pi * f_0)^2 * L)
         double f = *freqHz;
         double l = *indH;
-        if (f > 0.0 && l > 0.0) {
+        if (std::isfinite(f) && std::isfinite(l) && f > 0.0 && l > 0.0) {
             double omega = 2.0 * M_PI * f;
-            result.capacitanceF = 1.0 / (omega * omega * l);
+            const double cVal = (std::isfinite(omega) && omega > 0.0) ? ((1.0 / omega) / (omega * l)) : 0.0;
+            result.capacitanceF = std::isfinite(cVal) ? cVal : 0.0;
             result.frequencyHz = f;
             result.inductanceH = l;
-            result.characteristicImpedanceZ0 = std::sqrt(l / result.capacitanceF);
+            const double z0 = (result.capacitanceF > 0.0) ? (std::sqrt(l) / std::sqrt(result.capacitanceF)) : 0.0;
+            result.characteristicImpedanceZ0 = std::isfinite(z0) ? z0 : 0.0;
         }
     }
 

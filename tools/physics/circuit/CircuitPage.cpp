@@ -562,7 +562,8 @@ void CircuitPage::calculateParallel() {
         return;
     }
 
-    double v = m_voltageEdit ? m_voltageEdit->text().toDouble() : 0.0;
+    const auto vOpt = m_voltageEdit ? CircuitCalculator::parseEngineeringValue(m_voltageEdit->text()) : std::nullopt;
+    const double v = (vOpt && std::isfinite(*vOpt) && *vOpt > 0.0) ? *vOpt : 0.0;
     auto res = CircuitCalculator::calculateParallel(rList, v);
 
     m_reqLabel->setText(res.formattedEquivalentResistance);

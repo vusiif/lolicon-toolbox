@@ -16,6 +16,7 @@ private slots:
     void testLargeSemiprimeFactorization();
     void testAdjacentPrimes();
     void testDivisorSumAndCount();
+    void testMulModUnreducedInputs();
 };
 
 void TestPrime::testSmallPrimesAndComposites() {
@@ -118,6 +119,19 @@ void TestPrime::testDivisorSumAndCount() {
     QCOMPARE(PrimeMath::analyze(13835058055282163712ULL).divisorSum,
              QStringLiteral("36893488147419103228"));
     QCOMPARE(PrimeMath::findNextPrime(UINT64_MAX), 0ULL);
+}
+
+void TestPrime::testMulModUnreducedInputs() {
+    QCOMPARE(PrimeMath::mulMod(UINT64_MAX, UINT64_MAX, 1000000007ULL),
+             ((UINT64_MAX % 1000000007ULL) * (UINT64_MAX % 1000000007ULL)) % 1000000007ULL);
+    QCOMPARE(PrimeMath::mulMod(UINT64_MAX, 123456789ULL, 3ULL), 0ULL);
+    QCOMPARE(PrimeMath::mulMod(100ULL, 200ULL, 1ULL), 0ULL);
+    QCOMPARE(PrimeMath::mulMod(100ULL, 200ULL, 0ULL), 0ULL);
+    // Large modulus (> 2^63) with a >= m and b >= m
+    const uint64_t mod = (1ULL << 63) + 29ULL;
+    const uint64_t a = mod + 7ULL;
+    const uint64_t b = mod + 11ULL;
+    QCOMPARE(PrimeMath::mulMod(a, b, mod), 77ULL);
 }
 
 QTEST_MAIN(TestPrime)

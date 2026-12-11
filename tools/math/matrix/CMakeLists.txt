@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent)
 
 add_library(MatrixLogic STATIC
     MatrixTypes.h
@@ -20,4 +20,5 @@ target_link_libraries(ToolMatrix PUBLIC
     MatrixLogic
     ToolboxUI
     Qt6::Widgets
+    Qt6::Concurrent
 )

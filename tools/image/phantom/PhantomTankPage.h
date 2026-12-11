@@ -49,6 +49,8 @@ private:
     QLabel* m_hint{nullptr};
     QBoxLayout* m_workspaceLayout{nullptr};
 
+    QLabel* m_surfaceTitleLabel{nullptr};
+    QLabel* m_hiddenTitleLabel{nullptr};
     QLabel* m_surfacePreview{nullptr};
     QLabel* m_hiddenPreview{nullptr};
     QLabel* m_surfaceInfoLabel{nullptr};
@@ -56,6 +58,17 @@ private:
     ElaPushButton* m_surfaceBrowseBtn{nullptr};
     ElaPushButton* m_hiddenBrowseBtn{nullptr};
     ElaPushButton* m_swapBtn{nullptr};
+
+    QLabel* m_modeLabel{nullptr};
+    QLabel* m_alignLabel{nullptr};
+    QLabel* m_sizeLabel{nullptr};
+    QLabel* m_whiteMinLabel{nullptr};
+    QLabel* m_blackMaxLabel{nullptr};
+    QLabel* m_surfaceBriLabel{nullptr};
+    QLabel* m_surfaceConLabel{nullptr};
+    QLabel* m_hiddenBriLabel{nullptr};
+    QLabel* m_hiddenConLabel{nullptr};
+    QLabel* m_bgBrightnessLabel{nullptr};
 
     ElaComboBox* m_modeCombo{nullptr};
     ElaComboBox* m_alignCombo{nullptr};

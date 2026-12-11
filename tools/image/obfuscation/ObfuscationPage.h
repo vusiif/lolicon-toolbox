@@ -2,6 +2,7 @@
 
 #include "tool/ToolPage.h"
 #include "ObfuscationTypes.h"
+#include <QFutureWatcher>
 #include <QImage>
 
 class ElaPushButton;
@@ -21,7 +22,7 @@ class ObfuscationPage : public ToolPage {
 
 public:
     explicit ObfuscationPage(QWidget* parent = nullptr);
-    ~ObfuscationPage() override = default;
+    ~ObfuscationPage() override;
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -46,6 +47,8 @@ private:
     void loadImage(const QString& path);
     void setImage(const QImage& img, const QString& sourceInfo = QString());
     void showResult(const QImage& image);
+    void startProcessing(bool restore);
+    void applyObfuscationResult(const ObfuscationResult& res, bool restore);
     ScrambleOptions currentOptions() const;
 
     QLabel* m_title{nullptr};
@@ -88,6 +91,11 @@ private:
 
     QImage m_sourceImg;
     QImage m_resultImg;
+
+    QFutureWatcher<ObfuscationResult>* m_processWatcher{nullptr};
+    quint64 m_processRevision{0};
+    quint64 m_pendingRevision{0};
+    bool m_pendingIsRestore{false};
 };
 
 } // namespace obfuscation

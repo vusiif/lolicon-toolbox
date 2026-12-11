@@ -1,11 +1,61 @@
 #include "CutoutEngine.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <queue>
 #include <vector>
 
 namespace cutout {
+
+namespace {
+
+constexpr size_t MaxCutoutPixels = 25'000'000;
+
+const std::array<double, 256>& srgbToLinearLut() {
+    static const std::array<double, 256> lut = [] {
+        std::array<double, 256> table{};
+        for (int i = 0; i < 256; ++i) {
+            const double c = static_cast<double>(i) / 255.0;
+            table[static_cast<size_t>(i)] = (c > 0.04045) ? std::pow((c + 0.055) / 1.055, 2.4) : (c / 12.92);
+        }
+        return table;
+    }();
+    return lut;
+}
+
+inline void qrgbToLab(QRgb px, double& L, double& a, double& b) {
+    const auto& lut = srgbToLinearLut();
+    const double rLin = lut[static_cast<size_t>(qRed(px))];
+    const double gLin = lut[static_cast<size_t>(qGreen(px))];
+    const double bLin = lut[static_cast<size_t>(qBlue(px))];
+
+    const double x = rLin * 0.4124564 + gLin * 0.3575761 + bLin * 0.1804375;
+    const double y = rLin * 0.2126729 + gLin * 0.7151522 + bLin * 0.0721750;
+    const double z = rLin * 0.0193339 + gLin * 0.1191920 + bLin * 0.9503041;
+
+    constexpr double xn = 0.95047;
+    constexpr double yn = 1.00000;
+    constexpr double zn = 1.08883;
+    constexpr double delta = 6.0 / 29.0;
+    constexpr double delta3 = delta * delta * delta;
+    constexpr double inv3Delta2 = 1.0 / (3.0 * delta * delta);
+    constexpr double offset = 4.0 / 29.0;
+
+    auto pivotXyz = [](double t) -> double {
+        return (t > delta3) ? std::cbrt(t) : (t * inv3Delta2 + offset);
+    };
+
+    const double fx = pivotXyz(x / xn);
+    const double fy = pivotXyz(y / yn);
+    const double fz = pivotXyz(z / zn);
+
+    L = 116.0 * fy - 16.0;
+    a = 500.0 * (fx - fy);
+    b = 200.0 * (fy - fz);
+}
+
+} // namespace
 
 void CutoutEngine::rgbToLab(const QColor& rgb, double& L, double& a, double& b) {
     // 1. sRGB to linear RGB
@@ -75,69 +125,128 @@ double CutoutEngine::colorDistance(const QColor& c1, const QColor& c2, ColorMetr
 void CutoutEngine::applyFeather(std::vector<uint8_t>& alphaMask, int width, int height, int radius) {
     if (radius <= 0 || width <= 0 || height <= 0) return;
 
+    const size_t w = static_cast<size_t>(width);
+    const size_t h = static_cast<size_t>(height);
+    if (alphaMask.size() < w * h) return;
+
     std::vector<uint8_t> temp(alphaMask.size());
     int kernelSize = 2 * radius + 1;
 
     // Horizontal pass
     for (int y = 0; y < height; ++y) {
         int sum = 0;
-        int rowOffset = y * width;
+        const size_t rowOffset = static_cast<size_t>(y) * w;
         // Prime window
         for (int k = -radius; k <= radius; ++k) {
             int cx = std::clamp(k, 0, width - 1);
-            sum += alphaMask[rowOffset + cx];
+            sum += alphaMask[rowOffset + static_cast<size_t>(cx)];
         }
         for (int x = 0; x < width; ++x) {
-            temp[rowOffset + x] = static_cast<uint8_t>(sum / kernelSize);
+            temp[rowOffset + static_cast<size_t>(x)] = static_cast<uint8_t>(sum / kernelSize);
             int nextX = std::clamp(x + radius + 1, 0, width - 1);
             int prevX = std::clamp(x - radius, 0, width - 1);
-            sum += alphaMask[rowOffset + nextX] - alphaMask[rowOffset + prevX];
+            sum += alphaMask[rowOffset + static_cast<size_t>(nextX)] - alphaMask[rowOffset + static_cast<size_t>(prevX)];
         }
     }
 
     // Vertical pass
     for (int x = 0; x < width; ++x) {
         int sum = 0;
+        const size_t ux = static_cast<size_t>(x);
         for (int k = -radius; k <= radius; ++k) {
             int cy = std::clamp(k, 0, height - 1);
-            sum += temp[cy * width + x];
+            sum += temp[static_cast<size_t>(cy) * w + ux];
         }
         for (int y = 0; y < height; ++y) {
-            alphaMask[y * width + x] = static_cast<uint8_t>(sum / kernelSize);
+            alphaMask[static_cast<size_t>(y) * w + ux] = static_cast<uint8_t>(sum / kernelSize);
             int nextY = std::clamp(y + radius + 1, 0, height - 1);
             int prevY = std::clamp(y - radius, 0, height - 1);
-            sum += temp[nextY * width + x] - temp[prevY * width + x];
+            sum += temp[static_cast<size_t>(nextY) * w + ux] - temp[static_cast<size_t>(prevY) * w + ux];
         }
     }
 }
 
 CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOptions& options) {
     CutoutResult result;
-    if (sourceImage.isNull()) {
+    if (sourceImage.isNull() || sourceImage.width() <= 0 || sourceImage.height() <= 0) {
         result.summary = "Empty image";
         return result;
     }
 
-    QImage src = sourceImage.convertToFormat(QImage::Format_ARGB32);
-    int w = src.width();
-    int h = src.height();
-    int totalPx = w * h;
+    const int w = sourceImage.width();
+    const int h = sourceImage.height();
+    const size_t uw = static_cast<size_t>(w);
+    const size_t uh = static_cast<size_t>(h);
+    if (uw > MaxCutoutPixels / uh) {
+        result.summary = QString("Image exceeds 25M pixel limit (%1x%2)").arg(w).arg(h);
+        return result;
+    }
 
-    result.totalPixels = totalPx;
+    const size_t totalPx = uw * uh;
+    result.totalPixels = static_cast<int>(totalPx);
+
+    QImage src = (sourceImage.format() == QImage::Format_ARGB32)
+                     ? sourceImage
+                     : sourceImage.convertToFormat(QImage::Format_ARGB32);
+
+    std::vector<const QRgb*> scanLines(uh);
+    for (int y = 0; y < h; ++y) {
+        scanLines[static_cast<size_t>(y)] = reinterpret_cast<const QRgb*>(src.constScanLine(y));
+    }
+
+    // Precompute key color components once before pixel loops
+    double keyL = 0.0;
+    double keyA = 0.0;
+    double keyB = 0.0;
+    if (options.metric == ColorMetric::CieLab) {
+        rgbToLab(options.keyColor, keyL, keyA, keyB);
+    }
+    const int keyRed = options.keyColor.red();
+    const int keyGreen = options.keyColor.green();
+    const int keyBlue = options.keyColor.blue();
+    const double tol = std::max(0.0, static_cast<double>(options.tolerance));
+    const double tolSq = tol * tol;
+    const double percScale = 255.0 / 100.0;
+    const double percTolSq = (tol * percScale) * (tol * percScale);
+    const double euclidScale = (255.0 * std::sqrt(3.0)) / 100.0;
+    const double euclidTolSq = (tol * euclidScale) * (tol * euclidScale);
+
+    auto matchesKey = [&](QRgb px) -> bool {
+        switch (options.metric) {
+        case ColorMetric::CieLab: {
+            double L = 0.0, a = 0.0, b = 0.0;
+            qrgbToLab(px, L, a, b);
+            const double dL = L - keyL;
+            const double da = a - keyA;
+            const double db = b - keyB;
+            return (dL * dL + da * da + db * db) <= tolSq;
+        }
+        case ColorMetric::PerceptualRgb: {
+            const double dr = qRed(px) - keyRed;
+            const double dg = qGreen(px) - keyGreen;
+            const double db = qBlue(px) - keyBlue;
+            return (0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db) <= percTolSq;
+        }
+        case ColorMetric::EuclideanRgb: {
+            const double dr = qRed(px) - keyRed;
+            const double dg = qGreen(px) - keyGreen;
+            const double db = qBlue(px) - keyBlue;
+            return (dr * dr + dg * dg + db * db) <= euclidTolSq;
+        }
+        }
+        return false;
+    };
 
     // Binary mask: 1 = background to remove, 0 = foreground to keep
     std::vector<uint8_t> bgMask(totalPx, 0);
 
-    double tol = static_cast<double>(options.tolerance);
-
     if (options.mode == CutoutMode::GlobalChroma) {
         for (int y = 0; y < h; ++y) {
-            const QRgb* line = reinterpret_cast<const QRgb*>(src.constScanLine(y));
-            int rowOffset = y * w;
+            const QRgb* line = scanLines[static_cast<size_t>(y)];
+            const size_t rowOffset = static_cast<size_t>(y) * uw;
             for (int x = 0; x < w; ++x) {
-                QColor pix(line[x]);
-                if (colorDistance(pix, options.keyColor, options.metric) <= tol) {
-                    bgMask[rowOffset + x] = 1;
+                if (matchesKey(line[x])) {
+                    bgMask[rowOffset + static_cast<size_t>(x)] = 1;
                 }
             }
         }
@@ -149,17 +258,19 @@ CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOption
         int sx = std::clamp(options.seedPoint.x(), 0, w - 1);
         int sy = std::clamp(options.seedPoint.y(), 0, h - 1);
 
-        QColor seedColor(src.pixel(sx, sy));
-        if (colorDistance(seedColor, options.keyColor, options.metric) <= tol) {
+        if (matchesKey(scanLines[static_cast<size_t>(sy)][sx])) {
             q.push(QPoint(sx, sy));
-            visited[sy * w + sx] = 1;
+            visited[static_cast<size_t>(sy) * uw + static_cast<size_t>(sx)] = 1;
         } else {
             // Seed does not match keyColor; try the 4 image corners as common background roots
             const QPoint corners[] = { {0, 0}, {w - 1, 0}, {0, h - 1}, {w - 1, h - 1} };
             for (const auto& pt : corners) {
-                if (colorDistance(QColor(src.pixel(pt)), options.keyColor, options.metric) <= tol) {
-                    q.push(pt);
-                    visited[pt.y() * w + pt.x()] = 1;
+                if (matchesKey(scanLines[static_cast<size_t>(pt.y())][pt.x()])) {
+                    const size_t cIdx = static_cast<size_t>(pt.y()) * uw + static_cast<size_t>(pt.x());
+                    if (!visited[cIdx]) {
+                        q.push(pt);
+                        visited[cIdx] = 1;
+                    }
                 }
             }
         }
@@ -173,17 +284,16 @@ CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOption
 
             int cx = cur.x();
             int cy = cur.y();
-            bgMask[cy * w + cx] = 1;
+            bgMask[static_cast<size_t>(cy) * uw + static_cast<size_t>(cx)] = 1;
 
             for (int i = 0; i < 4; ++i) {
                 int nx = cx + dx[i];
                 int ny = cy + dy[i];
                 if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
-                    int idx = ny * w + nx;
+                    const size_t idx = static_cast<size_t>(ny) * uw + static_cast<size_t>(nx);
                     if (!visited[idx]) {
                         visited[idx] = 1;
-                        QColor neighborColor(src.pixel(nx, ny));
-                        if (colorDistance(neighborColor, options.keyColor, options.metric) <= tol) {
+                        if (matchesKey(scanLines[static_cast<size_t>(ny)][nx])) {
                             q.push(QPoint(nx, ny));
                         }
                     }
@@ -194,9 +304,9 @@ CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOption
 
     // Convert bgMask (1=remove, 0=keep) to alphaMask (0=transparent, 255=opaque)
     std::vector<uint8_t> alphaMask(totalPx, 255);
-    int removedCount = 0;
+    size_t removedCount = 0;
 
-    for (int i = 0; i < totalPx; ++i) {
+    for (size_t i = 0; i < totalPx; ++i) {
         bool isBg = (bgMask[i] == 1);
         if (options.invert) {
             isBg = !isBg;
@@ -209,8 +319,8 @@ CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOption
         }
     }
 
-    result.removedPixels = removedCount;
-    result.removedPercentage = (totalPx > 0) ? (static_cast<double>(removedCount) * 100.0 / totalPx) : 0.0;
+    result.removedPixels = static_cast<int>(removedCount);
+    result.removedPercentage = (totalPx > 0) ? (static_cast<double>(removedCount) * 100.0 / static_cast<double>(totalPx)) : 0.0;
 
     // Apply edge feathering if requested
     if (options.featherRadius > 0) {
@@ -227,13 +337,13 @@ CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOption
     int bgB = qBlue(bgRgb);
 
     for (int y = 0; y < h; ++y) {
-        const QRgb* srcLine = reinterpret_cast<const QRgb*>(src.constScanLine(y));
+        const QRgb* srcLine = scanLines[static_cast<size_t>(y)];
         QRgb* dstLine = reinterpret_cast<QRgb*>(dst.scanLine(y));
-        int rowOffset = y * w;
+        const size_t rowOffset = static_cast<size_t>(y) * uw;
 
         for (int x = 0; x < w; ++x) {
             QRgb p = srcLine[x];
-            const int alpha = qAlpha(p) * alphaMask[rowOffset + x] / 255;
+            const int alpha = qAlpha(p) * alphaMask[rowOffset + static_cast<size_t>(x)] / 255;
 
             if (!replaceBg) {
                 dstLine[x] = qRgba(qRed(p), qGreen(p), qBlue(p), alpha);

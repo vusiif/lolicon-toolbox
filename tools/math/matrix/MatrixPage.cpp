@@ -17,7 +17,9 @@
 #include <QLabel>
 #include <QResizeEvent>
 #include <QTabWidget>
+#include <QTimer>
 #include <QVBoxLayout>
+#include <QtConcurrentRun>
 
 namespace matrix {
 
@@ -70,11 +72,30 @@ MatrixPage::MatrixPage(QWidget* parent) : ToolPage(parent) {
 
     contentLayout->addWidget(m_tabWidget);
 
+    m_analyzeDebounceTimer = new QTimer(this);
+    m_analyzeDebounceTimer->setSingleShot(true);
+    m_analyzeDebounceTimer->setInterval(120);
+    connect(m_analyzeDebounceTimer, &QTimer::timeout, this, &MatrixPage::analyzeMatrixA);
+
+    m_analyzeWatcher = new QFutureWatcher<MatrixAnalysis>(this);
+    connect(m_analyzeWatcher, &QFutureWatcher<MatrixAnalysis>::finished, this, [this] {
+        if (m_pendingRevision != m_analyzeRevision) {
+            return;
+        }
+        applyAnalysisResult(m_analyzeWatcher->result());
+    });
+
     retranslate();
 
     analyzeMatrixA();
-    computeArithmetic("add");
+    computeArithmetic(m_lastArithmeticOp);
     solveSystem();
+}
+
+MatrixPage::~MatrixPage() {
+    if (m_analyzeWatcher && m_analyzeWatcher->isRunning()) {
+        m_analyzeWatcher->waitForFinished();
+    }
 }
 
 void MatrixPage::changeEvent(QEvent* event) {
@@ -82,7 +103,7 @@ void MatrixPage::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslate();
         analyzeMatrixA();
-        computeArithmetic("add");
+        computeArithmetic(m_lastArithmeticOp);
         solveSystem();
     }
 }
@@ -200,7 +221,11 @@ void MatrixPage::setupSingleMatrixTab(QWidget* tab) {
 
     inputLayout->addLayout(pRow);
 
-    connect(m_matrixAEdit, &QPlainTextEdit::textChanged, this, &MatrixPage::analyzeMatrixA);
+    connect(m_matrixAEdit, &QPlainTextEdit::textChanged, this, [this] {
+        if (m_analyzeDebounceTimer) {
+            m_analyzeDebounceTimer->start();
+        }
+    });
     tabLayout->addWidget(inputCard);
 
     // Results Card
@@ -481,8 +506,12 @@ void MatrixPage::setupSolverTab(QWidget* tab) {
 }
 
 void MatrixPage::analyzeMatrixA() {
+    if (m_analyzeDebounceTimer) {
+        m_analyzeDebounceTimer->stop();
+    }
     if (!m_matrixAEdit || !m_detLabel) return;
 
+    const quint64 rev = ++m_analyzeRevision;
     Matrix A = MatrixMath::parseMatrix(m_matrixAEdit->toPlainText());
     if (A.rows == 0 || A.cols == 0) {
         m_detLabel->setText("-");
@@ -496,8 +525,19 @@ void MatrixPage::analyzeMatrixA() {
         return;
     }
 
-    auto an = MatrixMath::analyze(A);
+    if (std::max(A.rows, A.cols) <= 3 || !m_analyzeWatcher) {
+        applyAnalysisResult(MatrixMath::analyze(A));
+        return;
+    }
 
+    m_pendingRevision = rev;
+    m_eigenLabel->setText(tr("Computing..."));
+    m_analyzeWatcher->setFuture(QtConcurrent::run([A]() {
+        return MatrixMath::analyze(A);
+    }));
+}
+
+void MatrixPage::applyAnalysisResult(const MatrixAnalysis& an) {
     m_detLabel->setText(an.hasDeterminant ? QString::number(an.determinant, 'g', 6) : "N/A (Non-square)");
     m_traceLabel->setText(an.hasTrace ? QString::number(an.trace, 'g', 6) : "N/A (Non-square)");
     m_rankLabel->setText(QString::number(an.rank));
@@ -529,6 +569,7 @@ void MatrixPage::analyzeMatrixA() {
 }
 
 void MatrixPage::computeArithmetic(const QString& op) {
+    m_lastArithmeticOp = op;
     if (!m_arithAEdit || !m_arithBEdit || !m_arithResultEdit) return;
 
     Matrix A = MatrixMath::parseMatrix(m_arithAEdit->toPlainText());

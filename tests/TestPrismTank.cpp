@@ -108,6 +108,12 @@ void TestPrismTank::testHighLowFrequency() {
     QImage blurred = PrismTank::gaussianBlur(imgA, 4);
     QCOMPARE(blurred.size(), QSize(w, h));
 
+    // Solid white image must not drift down to 254 due to truncation in boxBlur
+    QImage white(32, 32, QImage::Format_RGB32);
+    white.fill(Qt::white);
+    QImage blurredWhite = PrismTank::gaussianBlur(white, 3);
+    QCOMPARE(blurredWhite.pixel(16, 16), qRgb(255, 255, 255));
+
     // Test High pass
     QImage hp = PrismTank::highPass(imgB, 4, 1.2);
     QCOMPARE(hp.size(), QSize(w, h));

@@ -46,6 +46,8 @@ QString sumDivisors(const std::vector<uint64_t>& divisors)
 
 uint64_t PrimeMath::mulMod(uint64_t a, uint64_t b, uint64_t m) {
     if (m <= 1) return 0;
+    a %= m;
+    b %= m;
 #if defined(_MSC_VER) && defined(_M_X64)
     unsigned __int64 high;
     unsigned __int64 low = _umul128(a, b, &high);

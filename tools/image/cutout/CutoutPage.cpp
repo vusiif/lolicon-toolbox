@@ -19,15 +19,53 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QImageReader>
 #include <QLabel>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
+#include <QSignalBlocker>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QCheckBox>
+#include <QtConcurrentRun>
 
 namespace cutout {
+
+namespace {
+constexpr qint64 MaxCutoutInputPixels = 25'000'000;
+
+QImage loadImageWithCap(const QString& path, QString* errorOut) {
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize declaredSize = reader.size();
+    if (declaredSize.isValid() && declaredSize.width() > 0 && declaredSize.height() > 0) {
+        if (static_cast<qint64>(declaredSize.width()) * declaredSize.height() > MaxCutoutInputPixels) {
+            if (errorOut) {
+                *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
+                                .arg(declaredSize.width()).arg(declaredSize.height());
+            }
+            return {};
+        }
+    }
+    QImage img = reader.read();
+    if (img.isNull()) {
+        if (errorOut) {
+            *errorOut = reader.errorString();
+        }
+        return {};
+    }
+    if (static_cast<qint64>(img.width()) * img.height() > MaxCutoutInputPixels) {
+        if (errorOut) {
+            *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
+                            .arg(img.width()).arg(img.height());
+        }
+        return {};
+    }
+    return img;
+}
+} // namespace
 
 class CutoutCanvas : public QWidget {
     Q_OBJECT
@@ -139,6 +177,26 @@ CutoutPage::CutoutPage(QWidget* parent) : ToolPage(parent) {
     setupUI(content);
     retranslate();
 
+    m_debounceTimer = new QTimer(this);
+    m_debounceTimer->setSingleShot(true);
+    m_debounceTimer->setInterval(100);
+    connect(m_debounceTimer, &QTimer::timeout, this, &CutoutPage::processCutout);
+
+    m_processWatcher = new QFutureWatcher<CutoutResult>(this);
+    connect(m_processWatcher, &QFutureWatcher<CutoutResult>::finished, this, [this] {
+        if (m_pendingRevision != m_processRevision) {
+            return;
+        }
+        const auto res = m_processWatcher->result();
+        m_resultImage = res.resultImage;
+        if (m_canvas) {
+            m_canvas->setImage(m_resultImage);
+        }
+        if (m_statLabel) {
+            m_statLabel->setText(res.summary);
+        }
+    });
+
     // Create a demo sample image with white background and colored circles
     QImage demo(400, 300, QImage::Format_ARGB32);
     demo.fill(Qt::white);
@@ -158,6 +216,12 @@ CutoutPage::CutoutPage(QWidget* parent) : ToolPage(parent) {
     }
     m_sourceImage = demo;
     processCutout();
+}
+
+CutoutPage::~CutoutPage() {
+    if (m_processWatcher && m_processWatcher->isRunning()) {
+        m_processWatcher->waitForFinished();
+    }
 }
 
 void CutoutPage::changeEvent(QEvent* event) {
@@ -358,7 +422,7 @@ void CutoutPage::setupUI(QWidget* content) {
     m_toleranceValLabel->setMinimumWidth(m_toleranceValLabel->fontMetrics().horizontalAdvance("100"));
     connect(m_toleranceSlider, &ElaSlider::valueChanged, this, [this](int v) {
         m_toleranceValLabel->setText(QString::number(v));
-        processCutout();
+        scheduleCutout();
     });
     toleranceRow->addWidget(m_toleranceSlider, 1);
     toleranceRow->addWidget(m_toleranceValLabel);
@@ -373,7 +437,7 @@ void CutoutPage::setupUI(QWidget* content) {
     m_featherValLabel->setMinimumWidth(m_featherValLabel->fontMetrics().horizontalAdvance("10 px"));
     connect(m_featherSlider, &ElaSlider::valueChanged, this, [this](int v) {
         m_featherValLabel->setText(QString("%1 px").arg(v));
-        processCutout();
+        scheduleCutout();
     });
     featherRow->addWidget(m_featherSlider, 1);
     featherRow->addWidget(m_featherValLabel);
@@ -384,10 +448,12 @@ void CutoutPage::setupUI(QWidget* content) {
     m_bgReplacementCombo = new ElaComboBox(ctrlCard);
     connect(m_bgReplacementCombo, &ElaComboBox::currentIndexChanged, this, [this](int) {
         QString data = m_bgReplacementCombo->currentData().toString();
+        if (data == "custom") {
+            pickBgColor();
+            return;
+        }
         if (data == "transparent") {
             m_replacementColor = Qt::transparent;
-        } else if (data == "custom") {
-            pickBgColor();
         } else {
             m_replacementColor = QColor(data);
         }
@@ -415,42 +481,57 @@ void CutoutPage::dragEnterEvent(QDragEnterEvent* event) {
     }
 }
 
+void CutoutPage::loadImageFromPath(const QString& path) {
+    if (path.isEmpty()) return;
+    QString err;
+    QImage img = loadImageWithCap(path, &err);
+    if (!img.isNull()) {
+        m_sourceImage = img;
+        m_seedPoint = QPoint(0, 0);
+        m_keyColor = m_sourceImage.pixelColor(0, 0);
+        m_keyColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_keyColor.name()));
+        processCutout();
+    } else if (!err.isEmpty() && m_statLabel) {
+        m_statLabel->setText(tr("Failed to load image: %1").arg(err));
+    }
+}
+
 void CutoutPage::dropEvent(QDropEvent* event) {
     const auto urls = event->mimeData()->urls();
     if (urls.isEmpty()) return;
 
-    QString localPath = urls.first().toLocalFile();
-    QImage img(localPath);
-    if (!img.isNull()) {
-        m_sourceImage = img;
-        m_seedPoint = QPoint(0, 0);
-        m_keyColor = QColor(m_sourceImage.pixel(0, 0));
-        m_keyColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_keyColor.name()));
-        processCutout();
-    }
+    loadImageFromPath(urls.first().toLocalFile());
 }
 
 void CutoutPage::openImage() {
     QString path = QFileDialog::getOpenFileName(this, tr("Open Image for Cutout"), "", tr("Images (*.png *.jpg *.jpeg *.bmp *.webp)"));
     if (path.isEmpty()) return;
 
-    QImage img(path);
-    if (!img.isNull()) {
-        m_sourceImage = img;
-        m_seedPoint = QPoint(0, 0);
-        m_keyColor = QColor(m_sourceImage.pixel(0, 0));
-        m_keyColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_keyColor.name()));
-        processCutout();
-    }
+    loadImageFromPath(path);
 }
 
 void CutoutPage::saveImage() {
     if (m_resultImage.isNull()) return;
 
-    QString path = QFileDialog::getSaveFileName(this, tr("Save Cutout Image"), "cutout_result.png", tr("PNG Image (*.png);;JPEG Image (*.jpg)"));
+    QString path = QFileDialog::getSaveFileName(
+        this, tr("Save Cutout Image"), "cutout_result.png",
+        tr("PNG Image (*.png);;JPEG Image (*.jpg)"), nullptr, QFileDialog::DontConfirmOverwrite);
     if (path.isEmpty()) return;
 
-    m_resultImage.save(path);
+    if (QFileInfo::exists(path)) {
+        if (m_statLabel) {
+            m_statLabel->setText(tr("File already exists. Aborted to avoid accidental overwrite: %1").arg(path));
+        }
+        return;
+    }
+
+    if (m_resultImage.save(path)) {
+        if (m_statLabel) {
+            m_statLabel->setText(tr("Saved successfully to: %1").arg(path));
+        }
+    } else if (m_statLabel) {
+        m_statLabel->setText(tr("Failed to save image: %1").arg(path));
+    }
 }
 
 void CutoutPage::copyToClipboard() {
@@ -486,6 +567,11 @@ void CutoutPage::pickBgColor() {
 }
 
 void CutoutPage::applyPreset(const QString& presetName) {
+    const QSignalBlocker blockTol(m_toleranceSlider);
+    const QSignalBlocker blockFeather(m_featherSlider);
+    const QSignalBlocker blockBg(m_bgReplacementCombo);
+    const QSignalBlocker blockMode(m_modeCombo);
+
     if (presetName == "white_trans") {
         m_keyColor = Qt::white;
         m_replacementColor = Qt::transparent;
@@ -513,12 +599,29 @@ void CutoutPage::applyPreset(const QString& presetName) {
         m_bgReplacementCombo->setCurrentIndex(0);
     }
 
+    m_toleranceValLabel->setText(QString::number(m_toleranceSlider->value()));
+    m_featherValLabel->setText(QString("%1 px").arg(m_featherSlider->value()));
+    m_bgColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;")
+        .arg(m_replacementColor.alpha() > 0 ? m_replacementColor.name() : "transparent"));
     m_keyColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_keyColor.name()));
     processCutout();
 }
 
+void CutoutPage::scheduleCutout() {
+    if (m_debounceTimer) {
+        m_debounceTimer->start();
+    } else {
+        processCutout();
+    }
+}
+
 void CutoutPage::processCutout() {
+    if (m_debounceTimer) {
+        m_debounceTimer->stop();
+    }
     if (m_sourceImage.isNull() || !m_canvas) return;
+
+    const quint64 rev = ++m_processRevision;
 
     CutoutOptions opts;
     opts.keyColor = m_keyColor;
@@ -530,11 +633,22 @@ void CutoutPage::processCutout() {
     opts.invert = m_invertCheck->isChecked();
     opts.replacementBgColor = m_replacementColor;
 
-    auto res = CutoutEngine::process(m_sourceImage, opts);
-    m_resultImage = res.resultImage;
+    const QImage srcCopy = m_sourceImage;
+    if (!m_processWatcher) {
+        auto res = CutoutEngine::process(srcCopy, opts);
+        m_resultImage = res.resultImage;
+        m_canvas->setImage(m_resultImage);
+        m_statLabel->setText(res.summary);
+        return;
+    }
 
-    m_canvas->setImage(m_resultImage);
-    m_statLabel->setText(res.summary);
+    m_pendingRevision = rev;
+    if (m_statLabel) {
+        m_statLabel->setText(tr("Processing cutout..."));
+    }
+    m_processWatcher->setFuture(QtConcurrent::run([srcCopy, opts]() {
+        return CutoutEngine::process(srcCopy, opts);
+    }));
 }
 
 } // namespace cutout

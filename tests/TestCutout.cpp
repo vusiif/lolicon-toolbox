@@ -16,6 +16,7 @@ private slots:
     void testReplacementColor();
     void testReplacementUsesSourceAlpha();
     void testInvertMask();
+    void testAllMetricsAndPixelCap();
 };
 
 void TestCutout::testColorDistance() {
@@ -188,6 +189,35 @@ void TestCutout::testInvertMask() {
 
     // Black square should be removed (transparent)
     QCOMPARE(qAlpha(res.resultImage.pixel(25, 25)), 0);
+}
+
+void TestCutout::testAllMetricsAndPixelCap() {
+    QImage img(32, 32, QImage::Format_ARGB32);
+    img.fill(QColor(0, 200, 0));
+    {
+        QPainter p(&img);
+        p.fillRect(10, 10, 12, 12, QColor(200, 0, 0));
+    }
+
+    for (auto metric : {ColorMetric::CieLab, ColorMetric::PerceptualRgb, ColorMetric::EuclideanRgb}) {
+        CutoutOptions opts;
+        opts.keyColor = QColor(0, 200, 0);
+        opts.mode = CutoutMode::ConnectedFloodFill;
+        opts.metric = metric;
+        opts.tolerance = 15;
+        opts.featherRadius = 0;
+
+        auto res = CutoutEngine::process(img, opts);
+        QCOMPARE(res.totalPixels, 1024);
+        QCOMPARE(qAlpha(res.resultImage.pixel(0, 0)), 0);
+        QCOMPARE(qAlpha(res.resultImage.pixel(16, 16)), 255);
+    }
+
+    // Empty image handled safely
+    QImage nullImg;
+    auto emptyRes = CutoutEngine::process(nullImg, CutoutOptions{});
+    QVERIFY(emptyRes.resultImage.isNull());
+    QCOMPARE(emptyRes.totalPixels, 0);
 }
 
 QTEST_MAIN(TestCutout)

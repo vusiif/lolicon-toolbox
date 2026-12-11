@@ -11,6 +11,8 @@ namespace obfuscation {
 
 namespace {
 
+constexpr qint64 MaxObfuscationPixels = 25'000'000;
+
 class JavaRandom {
 public:
     explicit JavaRandom(int64_t seed) {
@@ -199,14 +201,16 @@ std::vector<int32_t> ImageObfuscator::shuffleMd5(const QString& key, int32_t len
 
 int ImageObfuscator::calculateOffset(int width, int height, double key) {
     const double phi = (std::sqrt(5.0) - 1.0) / 2.0; // 0.6180339887...
-    const double raw = phi * static_cast<double>(width * height) * key;
+    const double raw = phi * static_cast<double>(static_cast<qint64>(width) * height) * key;
     return static_cast<int>(std::floor(raw + 0.5));
 }
 
 std::vector<QPoint> ImageObfuscator::generateGilbertCurve(int width, int height) {
     if (width <= 0 || height <= 0) return {};
+    const qint64 total = static_cast<qint64>(width) * height;
+    if (total > MaxObfuscationPixels) return {};
     std::vector<QPoint> pts;
-    pts.reserve(width * height);
+    pts.reserve(static_cast<size_t>(total));
     if (width >= height) {
         generate2d(0, 0, width, 0, 0, height, pts);
     } else {
@@ -351,8 +355,12 @@ ImageMetrics ImageObfuscator::calculateMetrics(const QImage& img) {
 }
 
 ObfuscationResult ImageObfuscator::obfuscate(const QImage& src, const ScrambleOptions& options) {
-    if (src.isNull()) {
+    if (src.isNull() || src.width() <= 0 || src.height() <= 0) {
         return {.success = false, .errorMessage = "Input image is null or empty."};
+    }
+    if (static_cast<qint64>(src.width()) * src.height() > MaxObfuscationPixels) {
+        return {.success = false,
+                .errorMessage = QString("Image exceeds 25M pixel limit (%1x%2).").arg(src.width()).arg(src.height())};
     }
     ObfuscationResult res;
     switch (options.algorithm) {
@@ -380,8 +388,12 @@ ObfuscationResult ImageObfuscator::obfuscate(const QImage& src, const ScrambleOp
 }
 
 ObfuscationResult ImageObfuscator::deobfuscate(const QImage& src, const ScrambleOptions& options) {
-    if (src.isNull()) {
+    if (src.isNull() || src.width() <= 0 || src.height() <= 0) {
         return {.success = false, .errorMessage = "Input image is null or empty."};
+    }
+    if (static_cast<qint64>(src.width()) * src.height() > MaxObfuscationPixels) {
+        return {.success = false,
+                .errorMessage = QString("Image exceeds 25M pixel limit (%1x%2).").arg(src.width()).arg(src.height())};
     }
     ObfuscationResult res;
     switch (options.algorithm) {
@@ -417,31 +429,38 @@ ObfuscationResult ImageObfuscator::runTomato(const QImage& src, double key, bool
 
     const int w = src.width();
     const int h = src.height();
-    const int n = w * h;
-    if (n <= 1) {
+    const qint64 n64 = static_cast<qint64>(w) * h;
+    if (n64 <= 1) {
         return {.success = true, .resultImage = src, .offset = 0, .elapsedMs = timer.elapsed(), .algorithm = ScrambleAlgorithm::Tomato};
     }
+    if (n64 > MaxObfuscationPixels) {
+        return {.success = false, .errorMessage = "Image exceeds 25M pixel limit."};
+    }
+    const size_t n = static_cast<size_t>(n64);
 
     QImage img = (src.format() == QImage::Format_ARGB32) ? src : src.convertToFormat(QImage::Format_ARGB32);
     const auto pts = generateGilbertCurve(w, h);
-    if (static_cast<int>(pts.size()) != n) {
+    if (pts.size() != n) {
         return {.success = false, .errorMessage = "Failed to generate Gilbert space-filling curve."};
     }
 
     int rawOffset = calculateOffset(w, h, key);
-    int offset = ((rawOffset % n) + n) % n;
+    qint64 offset64 = ((static_cast<qint64>(rawOffset) % n64) + n64) % n64;
     if (decrypt) {
-        offset = (n - offset) % n;
+        offset64 = (n64 - offset64) % n64;
     }
+    const size_t offset = static_cast<size_t>(offset64);
 
     QImage dest(w, h, QImage::Format_ARGB32);
     const QRgb* srcBits = reinterpret_cast<const QRgb*>(img.constBits());
     QRgb* destBits = reinterpret_cast<QRgb*>(dest.bits());
 
-    for (int i = 0; i < n; ++i) {
+    const size_t uw = static_cast<size_t>(w);
+    for (size_t i = 0; i < n; ++i) {
         const QPoint srcPt = pts[i];
         const QPoint destPt = pts[(i + offset) % n];
-        destBits[destPt.y() * w + destPt.x()] = srcBits[srcPt.y() * w + srcPt.x()];
+        destBits[static_cast<size_t>(destPt.y()) * uw + static_cast<size_t>(destPt.x())] =
+            srcBits[static_cast<size_t>(srcPt.y()) * uw + static_cast<size_t>(srcPt.x())];
     }
 
     return {
@@ -470,9 +489,14 @@ ObfuscationResult ImageObfuscator::runBlock(const QImage& src, const QString& ke
 
     const int newWidth = (width % xBlocks > 0) ? (width + xBlocks - (width % xBlocks)) : width;
     const int newHeight = (height % yBlocks > 0) ? (height + yBlocks - (height % yBlocks)) : height;
+    if (static_cast<qint64>(newWidth) * newHeight > MaxObfuscationPixels * 2) {
+        return {.success = false, .errorMessage = "Padded image exceeds maximum pixel limit."};
+    }
 
     const int blockWidth = newWidth / xBlocks;
     const int blockHeight = newHeight / yBlocks;
+    const size_t uWidth = static_cast<size_t>(width);
+    const size_t uNewWidth = static_cast<size_t>(newWidth);
 
     QImage img = (src.format() == QImage::Format_ARGB32) ? src : src.convertToFormat(QImage::Format_ARGB32);
     const auto* srcPixels = reinterpret_cast<const int32_t*>(img.constBits());
@@ -489,7 +513,8 @@ ObfuscationResult ImageObfuscator::runBlock(const QImage& src, const QString& ke
                     m = xArray[m / blockWidth] * blockWidth + (m % blockWidth);
                     int32_t ny = (yArray[(m / blockWidth) % yBlocks] * blockHeight + n) % newHeight;
                     ny = yArray[ny / blockHeight] * blockHeight + (ny % blockHeight);
-                    destPixels[i + j * newWidth] = srcPixels[(m % width) + (ny % height) * width];
+                    destPixels[static_cast<size_t>(i) + static_cast<size_t>(j) * uNewWidth] =
+                        srcPixels[static_cast<size_t>(m % width) + static_cast<size_t>(ny % height) * uWidth];
                 }
             }
         } else {
@@ -500,7 +525,8 @@ ObfuscationResult ImageObfuscator::runBlock(const QImage& src, const QString& ke
                     m = xArray[m / blockWidth] * blockWidth + (m % blockWidth);
                     int32_t ny = (yArray[(m / blockWidth) % yBlocks] * blockHeight + n) % newHeight;
                     ny = yArray[ny / blockHeight] * blockHeight + (ny % blockHeight);
-                    destPixels[m + ny * newWidth] = srcPixels[(i % width) + (j % height) * width];
+                    destPixels[static_cast<size_t>(m) + static_cast<size_t>(ny) * uNewWidth] =
+                        srcPixels[static_cast<size_t>(i % width) + static_cast<size_t>(j % height) * uWidth];
                 }
             }
         }
@@ -534,19 +560,22 @@ ObfuscationResult ImageObfuscator::runRowPixel(const QImage& src, const QString&
     QImage dest(width, height, QImage::Format_ARGB32);
     auto* destPixels = reinterpret_cast<int32_t*>(dest.bits());
 
+    const size_t uWidth = static_cast<size_t>(width);
     auto worker = [&](int32_t begin, int32_t end) {
         if (!decrypt) {
             for (int32_t i = begin; i < end; ++i) {
                 for (int32_t j = 0; j < height; ++j) {
                     const int32_t m = xArray[(xArray[j % width] + i) % width];
-                    destPixels[i + j * width] = srcPixels[m + j * width];
+                    const size_t rowOff = static_cast<size_t>(j) * uWidth;
+                    destPixels[static_cast<size_t>(i) + rowOff] = srcPixels[static_cast<size_t>(m) + rowOff];
                 }
             }
         } else {
             for (int32_t i = begin; i < end; ++i) {
                 for (int32_t j = 0; j < height; ++j) {
                     const int32_t m = xArray[(xArray[j % width] + i) % width];
-                    destPixels[m + j * width] = srcPixels[i + j * width];
+                    const size_t rowOff = static_cast<size_t>(j) * uWidth;
+                    destPixels[static_cast<size_t>(m) + rowOff] = srcPixels[static_cast<size_t>(i) + rowOff];
                 }
             }
         }
@@ -581,13 +610,15 @@ ObfuscationResult ImageObfuscator::runPerPixel(const QImage& src, const QString&
     QImage dest(width, height, QImage::Format_ARGB32);
     auto* destPixels = reinterpret_cast<int32_t*>(dest.bits());
 
+    const size_t uWidth = static_cast<size_t>(width);
     auto worker = [&](int32_t begin, int32_t end) {
         if (!decrypt) {
             for (int32_t i = begin; i < end; ++i) {
                 for (int32_t j = 0; j < height; ++j) {
                     const int32_t m = xArray[(xArray[j % width] + i) % width];
                     const int32_t n = yArray[(yArray[m % height] + j) % height];
-                    destPixels[i + j * width] = srcPixels[m + n * width];
+                    destPixels[static_cast<size_t>(i) + static_cast<size_t>(j) * uWidth] =
+                        srcPixels[static_cast<size_t>(m) + static_cast<size_t>(n) * uWidth];
                 }
             }
         } else {
@@ -595,7 +626,8 @@ ObfuscationResult ImageObfuscator::runPerPixel(const QImage& src, const QString&
                 for (int32_t j = 0; j < height; ++j) {
                     const int32_t m = xArray[(xArray[j % width] + i) % width];
                     const int32_t n = yArray[(yArray[m % height] + j) % height];
-                    destPixels[m + n * width] = srcPixels[i + j * width];
+                    destPixels[static_cast<size_t>(m) + static_cast<size_t>(n) * uWidth] =
+                        srcPixels[static_cast<size_t>(i) + static_cast<size_t>(j) * uWidth];
                 }
             }
         }
@@ -629,19 +661,22 @@ ObfuscationResult ImageObfuscator::runPicEncryptRow(const QImage& src, double ke
     QImage dest(width, height, QImage::Format_ARGB32);
     auto* destPixels = reinterpret_cast<int32_t*>(dest.bits());
 
+    const size_t uWidth = static_cast<size_t>(width);
     auto worker = [&](int32_t begin, int32_t end) {
         if (!decrypt) {
             for (int32_t i = begin; i < end; ++i) {
                 const int32_t m = positions[i];
                 for (int32_t j = 0; j < height; ++j) {
-                    destPixels[i + j * width] = srcPixels[m + j * width];
+                    const size_t rowOff = static_cast<size_t>(j) * uWidth;
+                    destPixels[static_cast<size_t>(i) + rowOff] = srcPixels[static_cast<size_t>(m) + rowOff];
                 }
             }
         } else {
             for (int32_t i = begin; i < end; ++i) {
                 const int32_t m = positions[i];
                 for (int32_t j = 0; j < height; ++j) {
-                    destPixels[m + j * width] = srcPixels[i + j * width];
+                    const size_t rowOff = static_cast<size_t>(j) * uWidth;
+                    destPixels[static_cast<size_t>(m) + rowOff] = srcPixels[static_cast<size_t>(i) + rowOff];
                 }
             }
         }
@@ -667,7 +702,8 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
 
     const int width = src.width();
     const int height = src.height();
-    const int total = width * height;
+    const size_t uWidth = static_cast<size_t>(width);
+    const size_t total = uWidth * static_cast<size_t>(height);
 
     QImage img = (src.format() == QImage::Format_ARGB32) ? src : src.convertToFormat(QImage::Format_ARGB32);
     const auto* srcPixels = reinterpret_cast<const int32_t*>(img.constBits());
@@ -700,9 +736,9 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
         auto rowWorker = [&](int32_t rBegin, int32_t rEnd) {
             for (int32_t j = rBegin; j < rEnd; ++j) {
                 const auto pos = generateLogisticPositions(rowSeeds[j], width);
-                const int32_t offset = j * width;
+                const size_t offset = static_cast<size_t>(j) * uWidth;
                 for (int32_t i = 0; i < width; ++i) {
-                    workingPixels[i + offset] = srcPixels[pos[i] + offset];
+                    workingPixels[static_cast<size_t>(i) + offset] = srcPixels[static_cast<size_t>(pos[i]) + offset];
                 }
             }
         };
@@ -711,8 +747,10 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
         auto colWorker = [&](int32_t cBegin, int32_t cEnd) {
             for (int32_t i = cBegin; i < cEnd; ++i) {
                 const auto pos = generateLogisticPositions(colSeeds[i], height);
+                const size_t ui = static_cast<size_t>(i);
                 for (int32_t j = 0; j < height; ++j) {
-                    destPixels[i + j * width] = workingPixels[i + pos[j] * width];
+                    destPixels[ui + static_cast<size_t>(j) * uWidth] =
+                        workingPixels[ui + static_cast<size_t>(pos[j]) * uWidth];
                 }
             }
         };
@@ -722,8 +760,10 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
         auto colWorker = [&](int32_t cBegin, int32_t cEnd) {
             for (int32_t i = cBegin; i < cEnd; ++i) {
                 const auto pos = generateLogisticPositions(colSeeds[i], height);
+                const size_t ui = static_cast<size_t>(i);
                 for (int32_t j = 0; j < height; ++j) {
-                    workingPixels[i + pos[j] * width] = srcPixels[i + j * width];
+                    workingPixels[ui + static_cast<size_t>(pos[j]) * uWidth] =
+                        srcPixels[ui + static_cast<size_t>(j) * uWidth];
                 }
             }
         };
@@ -732,9 +772,9 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
         auto rowWorker = [&](int32_t rBegin, int32_t rEnd) {
             for (int32_t j = rBegin; j < rEnd; ++j) {
                 const auto pos = generateLogisticPositions(rowSeeds[j], width);
-                const int32_t offset = j * width;
+                const size_t offset = static_cast<size_t>(j) * uWidth;
                 for (int32_t i = 0; i < width; ++i) {
-                    destPixels[pos[i] + offset] = workingPixels[i + offset];
+                    destPixels[static_cast<size_t>(pos[i]) + offset] = workingPixels[static_cast<size_t>(i) + offset];
                 }
             }
         };
@@ -757,10 +797,14 @@ ObfuscationResult ImageObfuscator::runLcgShuffle(const QImage& src, const QStrin
     QElapsedTimer timer;
     timer.start();
 
-    const int total = src.width() * src.height();
-    if (total <= 1) {
+    const qint64 total64 = static_cast<qint64>(src.width()) * src.height();
+    if (total64 <= 1) {
         return {.success = true, .resultImage = src, .offset = 0, .elapsedMs = timer.elapsed(), .algorithm = ScrambleAlgorithm::LcgShuffle};
     }
+    if (total64 > MaxObfuscationPixels) {
+        return {.success = false, .errorMessage = "Image exceeds 25M pixel limit."};
+    }
+    const int32_t total = static_cast<int32_t>(total64);
 
     const int64_t seed = stringToLcgSeed(key);
     QImage dest = (src.format() == QImage::Format_ARGB32) ? src.copy() : src.convertToFormat(QImage::Format_ARGB32);

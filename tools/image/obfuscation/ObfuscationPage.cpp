@@ -14,6 +14,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QImageReader>
 #include <QVBoxLayout>
 #include <QFrame>
 #include <QLabel>
@@ -23,12 +24,45 @@
 #include <QMimeData>
 #include <QRandomGenerator>
 #include <QResizeEvent>
+#include <QtConcurrentRun>
 
 namespace obfuscation {
 
 namespace {
 constexpr int WideWorkspaceWidth = 760;
+constexpr qint64 MaxObfuscationInputPixels = 25'000'000;
+constexpr qint64 SyncThresholdPixels = 65536;
+
+QImage loadImageWithCap(const QString& path, QString* errorOut) {
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize declaredSize = reader.size();
+    if (declaredSize.isValid() && declaredSize.width() > 0 && declaredSize.height() > 0) {
+        if (static_cast<qint64>(declaredSize.width()) * declaredSize.height() > MaxObfuscationInputPixels) {
+            if (errorOut) {
+                *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
+                                .arg(declaredSize.width()).arg(declaredSize.height());
+            }
+            return {};
+        }
+    }
+    QImage img = reader.read();
+    if (img.isNull()) {
+        if (errorOut) {
+            *errorOut = reader.errorString();
+        }
+        return {};
+    }
+    if (static_cast<qint64>(img.width()) * img.height() > MaxObfuscationInputPixels) {
+        if (errorOut) {
+            *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
+                            .arg(img.width()).arg(img.height());
+        }
+        return {};
+    }
+    return img;
 }
+} // namespace
 
 class ObfuscationPreviewCanvas : public QWidget {
     Q_DECLARE_TR_FUNCTIONS(obfuscation::ObfuscationPreviewCanvas)
@@ -306,7 +340,21 @@ ObfuscationPage::ObfuscationPage(QWidget* parent) : ToolPage(parent) {
     connect(m_saveBtn, &ElaPushButton::clicked, this, &ObfuscationPage::saveResultImage);
     connect(m_copyBtn, &ElaPushButton::clicked, this, &ObfuscationPage::copyToClipboard);
 
+    m_processWatcher = new QFutureWatcher<ObfuscationResult>(this);
+    connect(m_processWatcher, &QFutureWatcher<ObfuscationResult>::finished, this, [this] {
+        if (m_pendingRevision != m_processRevision) {
+            return;
+        }
+        applyObfuscationResult(m_processWatcher->result(), m_pendingIsRestore);
+    });
+
     retranslate();
+}
+
+ObfuscationPage::~ObfuscationPage() {
+    if (m_processWatcher && m_processWatcher->isRunning()) {
+        m_processWatcher->waitForFinished();
+    }
 }
 
 void ObfuscationPage::changeEvent(QEvent* event) {
@@ -416,19 +464,24 @@ void ObfuscationPage::pasteFromClipboard() {
 }
 
 void ObfuscationPage::loadImage(const QString& path) {
-    QImage img(path);
+    QString err;
+    QImage img = loadImageWithCap(path, &err);
     if (!img.isNull()) {
         setImage(img, QFileInfo(path).fileName());
+    } else if (!err.isEmpty() && m_statusLabel) {
+        m_statusLabel->setText(tr("Failed to load image: %1").arg(err));
     }
 }
 
 void ObfuscationPage::setImage(const QImage& img, const QString& sourceInfo) {
+    ++m_processRevision;
     m_sourceImg = img;
     m_sourcePreview->setPixmap(QPixmap::fromImage(
         img.scaled(m_sourcePreview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
     m_sourcePreview->show();
 
-    const QString dimStr = tr("%1x%2 px (%3 pixels)").arg(img.width()).arg(img.height()).arg(img.width() * img.height());
+    const qint64 pixels = static_cast<qint64>(img.width()) * img.height();
+    const QString dimStr = tr("%1x%2 px (%3 pixels)").arg(img.width()).arg(img.height()).arg(pixels);
     m_sourceInfoLabel->setText(sourceInfo.isEmpty() ? dimStr : QString("%1 - %2").arg(sourceInfo, dimStr));
 
     updateControlsState();
@@ -485,43 +538,62 @@ ScrambleOptions ObfuscationPage::currentOptions() const {
 }
 
 void ObfuscationPage::runObfuscate() {
-    if (m_sourceImg.isNull()) return;
-
-    const auto options = currentOptions();
-    m_statusLabel->setText(tr("Scrambling image..."));
-
-    const auto res = ImageObfuscator::obfuscate(m_sourceImg, options);
-    if (res.success) {
-        showResult(res.resultImage);
-        m_statusLabel->setText(tr("Scrambled in %1 ms | Size: %2x%3 px | Rating: %4% | Entropy: %5 bits | Corr: %6")
-                                   .arg(res.elapsedMs)
-                                   .arg(m_resultImg.width())
-                                   .arg(m_resultImg.height())
-                                   .arg(QString::number(res.metrics.scrambleScore, 'f', 1))
-                                   .arg(QString::number(res.metrics.entropy, 'f', 2))
-                                   .arg(QString::number(res.metrics.correlation, 'f', 3)));
-    } else {
-        m_statusLabel->setText(tr("Scramble failed: %1").arg(res.errorMessage));
-    }
+    startProcessing(false);
 }
 
 void ObfuscationPage::runRestore() {
+    startProcessing(true);
+}
+
+void ObfuscationPage::startProcessing(bool restore) {
     if (m_sourceImg.isNull()) return;
 
+    const quint64 rev = ++m_processRevision;
     const auto options = currentOptions();
-    m_statusLabel->setText(tr("Restoring image..."));
+    m_statusLabel->setText(restore ? tr("Restoring image...") : tr("Scrambling image..."));
 
-    const auto res = ImageObfuscator::deobfuscate(m_sourceImg, options);
+    const QImage srcCopy = m_sourceImg;
+    const qint64 pixels = static_cast<qint64>(srcCopy.width()) * srcCopy.height();
+    if (pixels <= SyncThresholdPixels || !m_processWatcher) {
+        const auto res = restore
+            ? ImageObfuscator::deobfuscate(srcCopy, options)
+            : ImageObfuscator::obfuscate(srcCopy, options);
+        applyObfuscationResult(res, restore);
+        return;
+    }
+
+    m_pendingRevision = rev;
+    m_pendingIsRestore = restore;
+    m_processWatcher->setFuture(QtConcurrent::run([srcCopy, options, restore]() {
+        return restore
+            ? ImageObfuscator::deobfuscate(srcCopy, options)
+            : ImageObfuscator::obfuscate(srcCopy, options);
+    }));
+}
+
+void ObfuscationPage::applyObfuscationResult(const ObfuscationResult& res, bool restore) {
     if (res.success) {
         showResult(res.resultImage);
-        m_statusLabel->setText(tr("Restored in %1 ms | Size: %2x%3 px | Restored Entropy: %4 bits | Corr: %5")
-                                   .arg(res.elapsedMs)
-                                   .arg(m_resultImg.width())
-                                   .arg(m_resultImg.height())
-                                   .arg(QString::number(res.metrics.entropy, 'f', 2))
-                                   .arg(QString::number(res.metrics.correlation, 'f', 3)));
+        if (!restore) {
+            m_statusLabel->setText(tr("Scrambled in %1 ms | Size: %2x%3 px | Rating: %4% | Entropy: %5 bits | Corr: %6")
+                                       .arg(res.elapsedMs)
+                                       .arg(m_resultImg.width())
+                                       .arg(m_resultImg.height())
+                                       .arg(QString::number(res.metrics.scrambleScore, 'f', 1))
+                                       .arg(QString::number(res.metrics.entropy, 'f', 2))
+                                       .arg(QString::number(res.metrics.correlation, 'f', 3)));
+        } else {
+            m_statusLabel->setText(tr("Restored in %1 ms | Size: %2x%3 px | Restored Entropy: %4 bits | Corr: %5")
+                                       .arg(res.elapsedMs)
+                                       .arg(m_resultImg.width())
+                                       .arg(m_resultImg.height())
+                                       .arg(QString::number(res.metrics.entropy, 'f', 2))
+                                       .arg(QString::number(res.metrics.correlation, 'f', 3)));
+        }
     } else {
-        m_statusLabel->setText(tr("Restoration failed: %1").arg(res.errorMessage));
+        m_statusLabel->setText(restore
+            ? tr("Restoration failed: %1").arg(res.errorMessage)
+            : tr("Scramble failed: %1").arg(res.errorMessage));
     }
 }
 

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <complex>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <vector>
 #include <QList>
@@ -14,14 +16,20 @@ struct Matrix {
     std::vector<double> data;
 
     Matrix() = default;
-    Matrix(int r, int c, double defaultVal = 0.0) : rows(r), cols(c), data(static_cast<size_t>(r * c), defaultVal) {}
+    Matrix(int r, int c, double defaultVal = 0.0) {
+        if (r > 0 && c > 0 && r <= std::numeric_limits<int>::max() / c) {
+            rows = r;
+            cols = c;
+            data.assign(static_cast<size_t>(r) * static_cast<size_t>(c), defaultVal);
+        }
+    }
 
     double at(int r, int c) const {
-        return data[static_cast<size_t>(r * cols + c)];
+        return data[static_cast<size_t>(r) * static_cast<size_t>(cols) + static_cast<size_t>(c)];
     }
 
     double& at(int r, int c) {
-        return data[static_cast<size_t>(r * cols + c)];
+        return data[static_cast<size_t>(r) * static_cast<size_t>(cols) + static_cast<size_t>(c)];
     }
 
     bool isSquare() const {
@@ -30,7 +38,7 @@ struct Matrix {
 
     static Matrix identity(int n) {
         Matrix m(n, n, 0.0);
-        for (int i = 0; i < n; ++i) {
+        for (int i = 0; i < m.rows; ++i) {
             m.at(i, i) = 1.0;
         }
         return m;

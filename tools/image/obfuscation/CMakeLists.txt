@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent)
 
 add_library(ObfuscationLogic STATIC
     ObfuscationTypes.h
@@ -17,4 +17,5 @@ target_link_libraries(ToolObfuscation PUBLIC
     ObfuscationLogic
     ToolboxUI
     Qt6::Widgets
+    Qt6::Concurrent
 )

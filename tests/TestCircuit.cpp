@@ -2,6 +2,7 @@
 #include "CircuitCalculator.h"
 #include "CircuitTypes.h"
 #include <cmath>
+#include <limits>
 
 using namespace circuit;
 
@@ -15,6 +16,7 @@ private slots:
     void testMultiResistorsParallelAndVoltage();
     void testReactanceCalculation();
     void testResonanceCalculation();
+    void testFemtoUnitAndOverflowGuards();
 };
 
 void TestCircuit::testEngineeringParser() {
@@ -116,6 +118,58 @@ void TestCircuit::testResonanceCalculation() {
     // Round trip: solve for L using f0 and C
     auto resL = CircuitCalculator::calculateResonance(f0, std::nullopt, c);
     QVERIFY(std::abs(resL.inductanceH - l) < 1e-6);
+}
+
+void TestCircuit::testFemtoUnitAndOverflowGuards() {
+    auto vf = CircuitCalculator::parseEngineeringValue("10f");
+    QVERIFY(vf.has_value());
+    QVERIFY(std::abs(*vf - 1e-14) < 1e-26);
+
+    auto vF = CircuitCalculator::parseEngineeringValue("10F");
+    QVERIFY(vF.has_value());
+    QCOMPARE(*vF, 10.0);
+
+    auto vuF = CircuitCalculator::parseEngineeringValue("10uF");
+    QVERIFY(vuF.has_value());
+    QVERIFY(std::abs(*vuF - 1e-5) < 1e-17);
+
+    auto vpF = CircuitCalculator::parseEngineeringValue("10pF");
+    QVERIFY(vpF.has_value());
+    QVERIFY(std::abs(*vpF - 1e-11) < 1e-23);
+
+    auto vfF = CircuitCalculator::parseEngineeringValue("10fF");
+    QVERIFY(vfF.has_value());
+    QVERIFY(std::abs(*vfF - 1e-14) < 1e-26);
+
+    auto vHz = CircuitCalculator::parseEngineeringValue("2.4GHz");
+    QVERIFY(vHz.has_value());
+    QCOMPARE(*vHz, 2.4e9);
+
+    auto vOhm = CircuitCalculator::parseEngineeringValue("4.7kOhms");
+    QVERIFY(vOhm.has_value());
+    QCOMPARE(*vOhm, 4700.0);
+
+    auto vSpacedOhm = CircuitCalculator::parseEngineeringValue("4.7 kΩ");
+    QVERIFY(vSpacedOhm.has_value());
+    QCOMPARE(*vSpacedOhm, 4700.0);
+
+    // Overflow avoidance in calculateTwoParallel
+    auto hugePar = CircuitCalculator::calculateTwoParallel(1e200, 1e200);
+    QVERIFY(std::isfinite(hugePar.equivalentResistance));
+    QVERIFY(std::abs(hugePar.equivalentResistance - 5e199) < 1e188);
+
+    // Non-finite inputs guarded
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    QCOMPARE(CircuitCalculator::calculateTwoParallel(nan, 10.0).equivalentResistance, 0.0);
+    QCOMPARE(CircuitCalculator::calculateTwoParallel(inf, 10.0).equivalentResistance, 0.0);
+
+    // Underflow/overflow avoidance in calculateResonance (l * c would underflow 1e-400)
+    auto tinyRes = CircuitCalculator::calculateResonance(std::nullopt, 1e-200, 1e-200);
+    QVERIFY(std::isfinite(tinyRes.frequencyHz));
+    QVERIFY(tinyRes.frequencyHz > 0.0);
+    QVERIFY(std::isfinite(tinyRes.characteristicImpedanceZ0));
+    QCOMPARE(tinyRes.characteristicImpedanceZ0, 1.0);
 }
 
 QTEST_MAIN(TestCircuit)

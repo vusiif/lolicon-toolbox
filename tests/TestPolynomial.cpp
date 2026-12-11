@@ -2,6 +2,7 @@
 #include "PolynomialSolver.h"
 #include "PolynomialTypes.h"
 #include <cmath>
+#include <limits>
 
 using namespace poly;
 
@@ -20,6 +21,8 @@ private slots:
     void testQuarticBiquadratic();
     void testQuarticPureComplex();
     void testQuarticGeneralFerrari();
+    void testQuarticMultiplicityAndScaling();
+    void testNonFiniteCoefficients();
 };
 
 void TestPolynomial::testLinear() {
@@ -159,6 +162,49 @@ void TestPolynomial::testQuarticGeneralFerrari() {
         }
         QVERIFY(found);
     }
+}
+
+void TestPolynomial::testQuarticMultiplicityAndScaling() {
+    // x^4 = 0 -> root 0 with multiplicity 4
+    auto zeroQuartic = PolynomialSolver::solve({1.0, 0.0, 0.0, 0.0, 0.0});
+    QCOMPARE(zeroQuartic.degree, 4);
+    QCOMPARE(zeroQuartic.roots.size(), 1);
+    QCOMPARE(zeroQuartic.roots[0].multiplicity, 4);
+    QCOMPARE(zeroQuartic.realRootCount, 4);
+
+    // (x^2 - 1)^2 = x^4 - 2x^2 + 1 = 0 -> roots +1 (mult 2) and -1 (mult 2)
+    auto doublePair = PolynomialSolver::solve({1.0, 0.0, -2.0, 0.0, 1.0});
+    QCOMPARE(doublePair.degree, 4);
+    QCOMPARE(doublePair.roots.size(), 2);
+    QCOMPARE(doublePair.roots[0].multiplicity, 2);
+    QCOMPARE(doublePair.roots[1].multiplicity, 2);
+    QCOMPARE(doublePair.realRootCount, 4);
+
+    // Scaled cubic: 1e-30 * (x - 1e-4)(x - 2e-4)(x - 3e-4) = 1e-30 * (x^3 - 6e-4 x^2 + 11e-8 x - 6e-12)
+    auto smallCubic = PolynomialSolver::solve({1e-30, -6e-34, 1.1e-37, -6e-42});
+    QCOMPARE(smallCubic.degree, 3);
+    QCOMPARE(smallCubic.realRootCount, 3);
+    for (double expectedRoot : {3e-4, 2e-4, 1e-4}) {
+        bool found = false;
+        for (const auto& r : smallCubic.roots) {
+            if (std::abs(r.value.real() - expectedRoot) < 1e-8) found = true;
+        }
+        QVERIFY(found);
+    }
+
+    // Scaled quartic: 1e30 * (x^4 - 5x^2 + 4)
+    auto largeQuartic = PolynomialSolver::solve({1e30, 0.0, -5e30, 0.0, 4e30});
+    QCOMPARE(largeQuartic.degree, 4);
+    QCOMPARE(largeQuartic.realRootCount, 4);
+}
+
+void TestPolynomial::testNonFiniteCoefficients() {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    QVERIFY(PolynomialSolver::solve({1.0, nan, 1.0}).roots.isEmpty());
+    QVERIFY(PolynomialSolver::solve({1.0, 0.0, inf, 0.0}).roots.isEmpty());
+    QVERIFY(PolynomialSolver::solveQuartic(1.0, 0.0, nan, 0.0, 1.0).roots.isEmpty());
 }
 
 QTEST_MAIN(TestPolynomial)

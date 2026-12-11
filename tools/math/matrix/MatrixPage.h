@@ -2,6 +2,7 @@
 
 #include "tool/ToolPage.h"
 #include "MatrixMath.h"
+#include <QFutureWatcher>
 
 class ElaComboBox;
 class ElaPushButton;
@@ -11,6 +12,7 @@ class QBoxLayout;
 class QLabel;
 class QResizeEvent;
 class QTabWidget;
+class QTimer;
 
 namespace matrix {
 
@@ -18,7 +20,7 @@ class MatrixPage : public ToolPage {
     Q_OBJECT
 public:
     explicit MatrixPage(QWidget* parent = nullptr);
-    ~MatrixPage() override = default;
+    ~MatrixPage() override;
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -33,6 +35,7 @@ private:
     void setupSingleMatrixTab(QWidget* tab);
     void setupArithmeticTab(QWidget* tab);
     void setupSolverTab(QWidget* tab);
+    void applyAnalysisResult(const MatrixAnalysis& an);
     void retranslate();
 
     QLabel* m_title{nullptr};
@@ -95,6 +98,12 @@ private:
     ElaPushButton* m_solverCopyBtn{nullptr};
     QLabel* m_solverStatusLabel{nullptr};
     QLabel* m_solverResultLabel{nullptr};
+
+    QTimer* m_analyzeDebounceTimer{nullptr};
+    QFutureWatcher<MatrixAnalysis>* m_analyzeWatcher{nullptr};
+    quint64 m_analyzeRevision{0};
+    quint64 m_pendingRevision{0};
+    QString m_lastArithmeticOp{QStringLiteral("add")};
 };
 
 } // namespace matrix

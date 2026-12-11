@@ -2,6 +2,7 @@
 
 #include "tool/ToolPage.h"
 #include "CutoutEngine.h"
+#include <QFutureWatcher>
 
 class ElaComboBox;
 class ElaPushButton;
@@ -10,6 +11,7 @@ class QBoxLayout;
 class QCheckBox;
 class QFrame;
 class QLabel;
+class QTimer;
 
 namespace cutout {
 
@@ -19,7 +21,7 @@ class CutoutPage : public ToolPage {
     Q_OBJECT
 public:
     explicit CutoutPage(QWidget* parent = nullptr);
-    ~CutoutPage() override = default;
+    ~CutoutPage() override;
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -39,6 +41,8 @@ private slots:
 private:
     void setupUI(QWidget* content);
     void applyPreset(const QString& presetName);
+    void loadImageFromPath(const QString& path);
+    void scheduleCutout();
     void retranslate();
 
     QLabel* m_title{nullptr};
@@ -87,6 +91,11 @@ private:
     QImage m_sourceImage;
     QImage m_resultImage;
     QPoint m_seedPoint{0, 0};
+
+    QTimer* m_debounceTimer{nullptr};
+    QFutureWatcher<CutoutResult>* m_processWatcher{nullptr};
+    quint64 m_processRevision{0};
+    quint64 m_pendingRevision{0};
 };
 
 } // namespace cutout
