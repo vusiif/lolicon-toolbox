@@ -32,6 +32,14 @@ target_link_libraries(UiGallery PRIVATE ToolboxShell ToolBase64 ToolMojibake Too
 if(WIN32)
     target_link_libraries(UiGallery PRIVATE ToolVault)
 endif()
+add_executable(TestApplication TestApplication.cpp ${PROJECT_SOURCE_DIR}/app/Application.h ${PROJECT_SOURCE_DIR}/app/Application.cpp)
+target_include_directories(TestApplication PRIVATE ${PROJECT_SOURCE_DIR}/app)
+target_compile_definitions(TestApplication PRIVATE TOOLBOX_VERSION="${PROJECT_VERSION}")
+target_link_libraries(TestApplication PRIVATE Qt6::Test ToolboxShell ToolBase64 ToolMojibake ToolTextStyle ToolCaseConverter ToolDelimiter ToolVoiceDesigner ToolCharacterArt ToolPdfExtract ToolCarrier ToolPhantom ToolPrism ToolObfuscation ToolCutout ToolExif ToolKMap ToolTree ToolRegex ToolDice ToolPrime ToolUrlCodec ToolHash ToolTime ToolCircuit ToolPolynomial ToolMatrix ToolRename)
+if(WIN32)
+    target_link_libraries(TestApplication PRIVATE ToolVault)
+endif()
+add_test(NAME TestApplication COMMAND TestApplication -o application-results.txt,txt)
 # Manual: calls the AI service configured in the app (see the file). Not run by ctest.
 add_executable(RunAiRefinement RunAiRefinement.cpp)
 target_link_libraries(RunAiRefinement PRIVATE ToolMojibake ToolboxCore)
@@ -149,13 +157,15 @@ add_test(NAME TestRename COMMAND TestRename -o rename-results.txt,txt)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME TestStyleJsonValidation COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Check-Style-Json.py" --self-test)
 add_test(NAME TestMartianDictionaryMerge COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Merge-Martian-Dictionaries.py" --self-test)
-set_tests_properties(TestBase64Codec TestUi TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestAiRefinement TestFileRecovery TestFilenameRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt TestPdfExtract TestImageCarrier TestPhantomTank TestPrismTank TestObfuscation TestKMap TestDice TestPrime TestUrlCodec TestHash ${vault_test} TestTime TestCircuit TestPolynomial TestMatrix TestCutout TestCaseConverter TestTree TestRegex TestDelimiter TestExif TestRename PROPERTIES
+add_test(NAME TestAiHarness COMMAND "${Python3_EXECUTABLE}" -m unittest discover -s "${PROJECT_SOURCE_DIR}/tests/harness" -p "test_*.py")
+set_tests_properties(TestBase64Codec TestUi TestApplication TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestAiRefinement TestFileRecovery TestFilenameRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt TestPdfExtract TestImageCarrier TestPhantomTank TestPrismTank TestObfuscation TestKMap TestDice TestPrime TestUrlCodec TestHash ${vault_test} TestTime TestCircuit TestPolynomial TestMatrix TestCutout TestCaseConverter TestTree TestRegex TestDelimiter TestExif TestRename PROPERTIES
     TIMEOUT 30
     ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins/platforms"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>;PATH=path_list_prepend:${CMAKE_BINARY_DIR}/app"
 )
 # The UI suite covers every tool page and takes ~40 s on a typical machine.
 set_tests_properties(TestUi PROPERTIES TIMEOUT 120)
+set_tests_properties(TestApplication PROPERTIES TIMEOUT 60)
 set_tests_properties(TestMojibake PROPERTIES TIMEOUT 90)
 set_tests_properties(TestLossyGbk PROPERTIES TIMEOUT 120)
 # Hundreds of generated analyses; Debug builds are roughly ten times slower than Release.

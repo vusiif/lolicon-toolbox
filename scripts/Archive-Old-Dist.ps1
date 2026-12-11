@@ -135,8 +135,12 @@ function Assert-RemoteAsset($Release, [string]$Path) {
         # Older GitHub assets may lack digest. Download and hash before pruning.
         $verifyDir = Join-Path $projectRoot "out/release-verification/$([Guid]::NewGuid().ToString('N'))"
         $null = New-Item -ItemType Directory -Path $verifyDir -Force
-        $null = Invoke-Gh @('release', 'download', $ArchiveTag, '--repo', $Repository, '--pattern', $file.Name, '--dir', $verifyDir)
-        if ((File-Hash (Join-Path $verifyDir $file.Name)) -ne $expected) { throw "Downloaded asset hash mismatch: $($file.Name)" }
+        try {
+            $null = Invoke-Gh @('release', 'download', $ArchiveTag, '--repo', $Repository, '--pattern', $file.Name, '--dir', $verifyDir)
+            if ((File-Hash (Join-Path $verifyDir $file.Name)) -ne $expected) { throw "Downloaded asset hash mismatch: $($file.Name)" }
+        } finally {
+            Remove-Item -LiteralPath $verifyDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 foreach ($build in $verified) {

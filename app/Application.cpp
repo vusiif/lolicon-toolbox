@@ -35,12 +35,12 @@
 #include "UiTheme.h"
 #include <ElaApplication.h>
 #include <ElaTheme.h>
-Application::Application(int& argc, char** argv) : QApplication(argc, argv)
+Application::Application(int& argc, char** argv, const QString& settingsPath, const bool headless) : QApplication(argc, argv)
 {
     setApplicationName("Toolbox");
     setApplicationVersion(TOOLBOX_VERSION);
     eApp->init();
-    m_settings = std::make_unique<AppSettings>();
+    m_settings = std::make_unique<AppSettings>(settingsPath);
     eTheme->setThemeMode(m_settings->themeMode());
     ui::initializeTheme(this);
     m_tools = std::make_unique<ToolRegistry>();
@@ -202,6 +202,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     navigation.addGroup({.id = "physics", .name = QT_TRANSLATE_NOOP("Navigation", "Physics & Electronics"), .order = 60});
     navigation.addItem({.toolId = "physics.circuit", .groupId = "physics", .order = 10, .visible = true});
     m_window = std::make_unique<MainWindow>(*m_settings, *m_tools, navigation);
+    if (headless) m_window->setAttribute(Qt::WA_DontShowOnScreen);
     m_window->show();
 }
 Application::~Application() = default;

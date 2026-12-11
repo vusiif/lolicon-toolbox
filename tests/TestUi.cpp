@@ -23,6 +23,7 @@
 #include <QPainter>
 #include <QTreeView>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QCheckBox>
 #include <QBoxLayout>
 #include <QGridLayout>
@@ -889,6 +890,37 @@ void TestUi::lossyRecoveryWorkflow()
     QVERIFY(page.findChild<QLabel*>("mojibakeAiStatus")->text().contains(QString::fromUtf8("校验")));
     QVERIFY(review->isVisible());
     QCOMPARE(review->text(), QStringLiteral("用可读邻段复审…"));
+    // Null inputs are ignored safely; clicking review opens the readable-context dialog and sends lossy_gbk_review.
+    MojibakePage::requestReadableContext(nullptr, nullptr);
+    const auto chunkedOnRequest = server.onRequest;
+    server.onRequest = [&](const QByteArray&) {
+        server.response = TestHttpServer::wrap(QStringLiteral(R"({"replacements":{}})"));
+    };
+    QTimer::singleShot(0, &page, [] {
+        QDialog* dialog = nullptr;
+        for (auto* w : QApplication::topLevelWidgets()) {
+            if ((dialog = qobject_cast<QDialog*>(w)) && dialog->findChild<QPlainTextEdit*>("readableContextBefore")) break;
+            dialog = nullptr;
+        }
+        QVERIFY(dialog);
+        auto* before = dialog->findChild<QPlainTextEdit*>("readableContextBefore");
+        auto* after = dialog->findChild<QPlainTextEdit*>("readableContextAfter");
+        auto* buttons = dialog->findChild<QDialogButtonBox*>();
+        QVERIFY(before && after && buttons);
+        auto* ok = buttons->button(QDialogButtonBox::Ok);
+        QVERIFY(ok && !ok->isEnabled());
+        before->setPlainText(QString::fromUtf8("石板路尽头的老茶馆。"));
+        after->setPlainText(QString::fromUtf8("茶香顺着巷口飘过来。"));
+        QVERIFY(ok->isEnabled());
+        ok->click();
+    });
+    review->click();
+    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
+    QVERIFY(server.lastBody.contains("lossy_gbk_review") && server.lastBody.contains("neighbor_context"));
+    QVERIFY(server.lastBody.contains(QByteArray("石板路尽头的老茶馆。")));
+    QVERIFY(page.findChild<QLabel*>("mojibakeAiStatus")->text().contains(QString::fromUtf8("复审完成")));
+    QCOMPARE(output->toPlainText(), truth);
+    server.onRequest = chunkedOnRequest;
     // A chunk is sent with the local text on both sides as read-only context.
     {
         const auto local = mojibake::LossyGbkRecovery::recover(damaged);
