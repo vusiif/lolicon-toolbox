@@ -54,8 +54,10 @@ void TestUi::systemDefaults()
     QCOMPARE(settings.localePreference(), QString("system"));
     QCOMPARE(settings.locale(), AppSettings::localeForUiLanguages(QLocale::system().uiLanguages()));
     SettingsPage page(settings);
-    QVERIFY(!page.findChild<ElaComboBox*>("themeCombo"));
+    auto* themeCombo = page.findChild<ElaComboBox*>("themeCombo");
     auto* language = page.findChild<ElaComboBox*>("languageCombo");
+    QVERIFY(themeCombo && language);
+    QCOMPARE(themeCombo->currentData().toString(), QString("system"));
     QCOMPARE(language->currentData().toString(), QString("system"));
     ToolRegistry tools;
     NavigationManager navigationConfig;
@@ -66,15 +68,26 @@ void TestUi::systemDefaults()
     QCOMPARE(settings.themeMode(), ElaThemeType::Dark);
     QCOMPARE(eTheme->getThemeMode(), ElaThemeType::Dark);
     QVERIFY(settings.followsSystemTheme());
+    {
+        MainWindow darkWindow(settings, tools, navigationConfig);
+        auto* toggle = darkWindow.findChild<ElaToolButton*>("themeToggle");
+        QVERIFY(toggle);
+        QCOMPARE(toggle->property("ElaIconType").toChar(), QChar(static_cast<ushort>(ElaIconType::SunBright)));
+    }
     settings.sync();
     QSettings saved(file, QSettings::IniFormat);
     QVERIFY(!saved.contains("Appearance/theme"));
     QVERIFY(!saved.contains("Appearance/locale"));
     settings.setThemeMode(ElaThemeType::Light);
     QVERIFY(!settings.followsSystemTheme());
+    QCOMPARE(themeCombo->currentData().toString(), QString("light"));
     hints->setColorScheme(Qt::ColorScheme::Light);
     hints->setColorScheme(Qt::ColorScheme::Dark);
     QCOMPARE(settings.themeMode(), ElaThemeType::Light);
+    themeCombo->setCurrentIndex(themeCombo->findData("system"));
+    QVERIFY(settings.followsSystemTheme());
+    QCOMPARE(settings.themePreference(), QString("system"));
+    QCOMPARE(settings.themeMode(), ElaThemeType::Dark);
     QVERIFY(settings.setLocale("en"));
     QCOMPARE(language->currentData().toString(), QString("en"));
     language->setCurrentIndex(language->findData("system"));
@@ -343,10 +356,27 @@ void TestUi::windowWorkflow()
     QTest::qWait(100);
     QCOMPARE(window.getCurrentNavigationPageKey(), window.pageKey("settings"));
     auto* settingsPage = window.findChild<SettingsPage*>();
-    QVERIFY(!settingsPage->findChild<ElaComboBox*>("themeCombo"));
+    auto* themeCombo = settingsPage->findChild<ElaComboBox*>("themeCombo");
+    QVERIFY(themeCombo);
+    QCOMPARE(themeCombo->currentData().toString(), QString("light"));
     theme->click();
     QTest::qWait(300);
     QCOMPARE(eTheme->getThemeMode(), ElaThemeType::Dark);
+    QCOMPARE(themeCombo->currentData().toString(), QString("dark"));
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() == "windows") {
+        const auto hwnd = reinterpret_cast<HWND>(window.winId());
+        const QSize beforeSize = window.size();
+        QVERIFY(!window.isMaximized());
+        SendMessageW(hwnd, WM_NCLBUTTONDBLCLK, HTCAPTION, 0);
+        QTRY_VERIFY(window.isMaximized() || IsZoomed(hwnd));
+        QCOMPARE(maximize->property("ElaIconType").toChar(), QChar(static_cast<ushort>(ElaIconType::WindowRestore)));
+        SendMessageW(hwnd, WM_NCLBUTTONDBLCLK, HTCAPTION, 0);
+        QTRY_VERIFY(!window.isMaximized() && !IsZoomed(hwnd));
+        QCOMPARE(window.size(), beforeSize);
+        QCOMPARE(maximize->property("ElaIconType").toChar(), QChar(static_cast<ushort>(ElaIconType::Square)));
+    }
+#endif
     QVERIFY(settings.setLocale("zh_CN"));
     QCoreApplication::processEvents();
     QCOMPARE(window.getNavigationNodeTitle(window.pageKey("settings")), QString::fromUtf8("设置"));

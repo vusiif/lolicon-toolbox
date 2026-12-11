@@ -38,13 +38,7 @@ AppSettings::AppSettings(const QString& path, QObject* parent) : QObject(parent)
     const auto preference = localePreference();
     applyLocale(preference == "system" ? localeForUiLanguages(QLocale::system().uiLanguages()) : preference);
     if (auto* hints = QGuiApplication::styleHints()) {
-        connect(hints, &QStyleHints::colorSchemeChanged, this, [this] {
-            if (!followsSystemTheme()) return;
-            const auto mode = systemTheme();
-            if (mode == m_themeMode) return;
-            m_themeMode = mode;
-            emit themeChanged(mode);
-        });
+        connect(hints, &QStyleHints::colorSchemeChanged, this, &AppSettings::refreshSystemTheme);
     }
     if (qApp) qApp->installEventFilter(this);
 }
@@ -63,10 +57,37 @@ bool AppSettings::followsSystemTheme() const
     const auto choice = m_store->value("Appearance/theme").toString();
     return choice != "light" && choice != "dark";
 }
+QString AppSettings::themePreference() const
+{
+    const auto choice = m_store->value("Appearance/theme").toString();
+    return choice == "light" || choice == "dark" ? choice : QStringLiteral("system");
+}
+bool AppSettings::setThemePreference(const QString& preference)
+{
+    if (preference != "system" && preference != "light" && preference != "dark") return false;
+    const auto previous = themePreference();
+    ElaThemeType::ThemeMode nextMode = m_themeMode;
+    if (preference == "system") {
+        m_store->remove("Appearance/theme");
+        nextMode = systemTheme();
+    } else {
+        m_store->setValue("Appearance/theme", preference);
+        nextMode = preference == "light" ? ElaThemeType::Light : ElaThemeType::Dark;
+    }
+    if (previous != preference) emit themePreferenceChanged();
+    if (m_themeMode != nextMode) {
+        m_themeMode = nextMode;
+        emit themeChanged(m_themeMode);
+    }
+    return true;
+}
 void AppSettings::setThemeMode(const ElaThemeType::ThemeMode mode)
 {
     if (mode != ElaThemeType::Light && mode != ElaThemeType::Dark) return;
-    m_store->setValue("Appearance/theme", mode == ElaThemeType::Light ? "light" : "dark");
+    const QString value = mode == ElaThemeType::Light ? QStringLiteral("light") : QStringLiteral("dark");
+    const bool preferenceChanged = themePreference() != value;
+    m_store->setValue("Appearance/theme", value);
+    if (preferenceChanged) emit themePreferenceChanged();
     if (m_themeMode == mode) return;
     m_themeMode = mode;
     emit themeChanged(mode);
@@ -116,10 +137,20 @@ void AppSettings::refreshSystemLocale()
     if (const auto locale = localeForUiLanguages(QLocale::system().uiLanguages()); locale != m_locale && applyLocale(locale))
         emit localeChanged();
 }
+void AppSettings::refreshSystemTheme()
+{
+    if (!followsSystemTheme()) return;
+    const auto mode = systemTheme();
+    if (mode == m_themeMode) return;
+    m_themeMode = mode;
+    emit themeChanged(mode);
+}
 bool AppSettings::eventFilter(QObject* watched, QEvent* event)
 {
     if (event->type() == QEvent::LocaleChange)
         QTimer::singleShot(0, this, &AppSettings::refreshSystemLocale);
+    else if (event->type() == QEvent::ThemeChange && watched == qApp)
+        QTimer::singleShot(0, this, &AppSettings::refreshSystemTheme);
     return QObject::eventFilter(watched, event);
 }
 QByteArray AppSettings::windowGeometry() const { return m_store->value("Window/geometry").toByteArray(); }

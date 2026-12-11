@@ -1,6 +1,7 @@
 #include <QTest>
 #include <QTemporaryDir>
 #include <QSet>
+#include <ElaTheme.h>
 #include "Application.h"
 #include "MainWindow.h"
 #include "LazyToolPage.h"
@@ -23,6 +24,9 @@ void TestApplication::registersAllToolsAndOpensPages() {
     auto* tools = m_app.tools();
     auto* settings = m_app.settings();
     QVERIFY(window && tools && settings);
+    QVERIFY(settings->followsSystemTheme());
+    QCOMPARE(settings->themePreference(), QStringLiteral("system"));
+    QCOMPARE(eTheme->getThemeMode(), settings->themeMode());
 
     const auto all = tools->allTools();
 #ifdef Q_OS_WIN

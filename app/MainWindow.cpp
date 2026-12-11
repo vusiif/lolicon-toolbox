@@ -6,8 +6,12 @@
 #include "SettingsPage.h"
 #include <ElaTheme.h>
 #include <ElaNavigationBar.h>
+#ifdef Q_OS_WIN
+#include <ElaWinShadowHelper.h>
+#endif
 #include <QHBoxLayout>
 #include <QCloseEvent>
+#include <QShowEvent>
 #include <QStyle>
 
 MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const NavigationManager& navigationConfig, QWidget* parent)
@@ -44,6 +48,11 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     connect(&settings, &AppSettings::themeChanged, this, [](const ElaThemeType::ThemeMode mode) {
         if (eTheme->getThemeMode() != mode) eTheme->setThemeMode(mode);
     });
+#ifdef Q_OS_WIN
+    connect(eTheme, &ElaTheme::themeModeChanged, this, [this](const ElaThemeType::ThemeMode mode) {
+        if (const auto hwnd = effectiveWinId()) ElaWinShadowHelper::getInstance()->setWindowThemeMode(hwnd, mode == ElaThemeType::Light);
+    });
+#endif
     QString firstPageKey;
     for (const auto& [group, items] : navigationConfig.sections(tools)) {
         QString groupKey;
@@ -92,6 +101,14 @@ void MainWindow::retranslate()
         setNavigationNodeTitle(groupKey(it.key()), QCoreApplication::translate("Navigation", it.value().toUtf8().constData()));
     for (auto it = m_toolNames.cbegin(); it != m_toolNames.cend(); ++it)
         setNavigationNodeTitle(pageKey(it.key()), QCoreApplication::translate("Tools", it.value().toUtf8().constData()));
+}
+void MainWindow::showEvent(QShowEvent* event)
+{
+    ElaWindow::showEvent(event);
+#ifdef Q_OS_WIN
+    if (const auto hwnd = effectiveWinId())
+        ElaWinShadowHelper::getInstance()->setWindowThemeMode(hwnd, eTheme->getThemeMode() == ElaThemeType::Light);
+#endif
 }
 void MainWindow::changeEvent(QEvent* event)
 {

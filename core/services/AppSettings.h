@@ -16,6 +16,8 @@ public:
     ElaThemeType::ThemeMode themeMode() const;
     void setThemeMode(ElaThemeType::ThemeMode mode);
     bool followsSystemTheme() const;
+    QString themePreference() const;
+    bool setThemePreference(const QString& preference);
     QString locale() const { return m_locale; }
     QString localePreference() const;
     static QString localeForUiLanguages(const QStringList& languages);
@@ -42,6 +44,7 @@ public:
     bool eventFilter(QObject* watched, QEvent* event) override;
 signals:
     void themeChanged(ElaThemeType::ThemeMode mode);
+    void themePreferenceChanged();
     void localeChanged();
     void aiConfigurationChanged();
     void voiceConfigurationChanged();
@@ -49,6 +52,7 @@ private:
     bool storeConfiguration(const QString& group, const ai::Configuration& config);
     bool applyLocale(const QString& locale);
     void refreshSystemLocale();
+    void refreshSystemTheme();
     std::unique_ptr<QSettings> m_store;
     std::unique_ptr<QTranslator> m_translator;
     QString m_locale = "en";

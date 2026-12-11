@@ -58,6 +58,10 @@ SettingsPage::SettingsPage(AppSettings& settings, QWidget* parent) : QWidget(par
     m_language->addItem("English", "en");
     m_language->addItem(QString::fromUtf8("简体中文"), "zh_CN");
     m_language->addItem(QString::fromUtf8("繁體中文"), "zh_TW");
+    row(m_themeLabel, m_theme, "themeCombo");
+    m_theme->addItem(QString(), QStringLiteral("system"));
+    m_theme->addItem(QString(), QStringLiteral("light"));
+    m_theme->addItem(QString(), QStringLiteral("dark"));
     m_error = ui::label({}, 10, ui::Tone::Danger, this);
     layout->addWidget(m_error);
     for (const auto api : {Api::Text, Api::Voice}) {
@@ -73,7 +77,12 @@ SettingsPage::SettingsPage(AppSettings& settings, QWidget* parent) : QWidget(par
             synchronize();
         } else m_error->clear();
     });
+    connect(m_theme, &QComboBox::currentIndexChanged, this, [this] {
+        m_settings.setThemePreference(m_theme->currentData().toString());
+    });
     connect(&settings, &AppSettings::localeChanged, this, &SettingsPage::synchronize);
+    connect(&settings, &AppSettings::themePreferenceChanged, this, &SettingsPage::synchronize);
+    connect(&settings, &AppSettings::themeChanged, this, &SettingsPage::synchronize);
     // While the voice API is unsaved it mirrors the text API. Follow that in the voice
     // fields unless the user has already started editing them.
     m_voiceMirror = settings.voiceConfiguration();
@@ -181,13 +190,20 @@ void SettingsPage::synchronize()
 {
     const QSignalBlocker languageBlock(m_language);
     m_language->setCurrentIndex(m_language->findData(m_settings.localePreference()));
+    const QSignalBlocker themeBlock(m_theme);
+    m_theme->setCurrentIndex(m_theme->findData(m_settings.themePreference()));
 }
 void SettingsPage::retranslate()
 {
     const QSignalBlocker blocker(m_language);
+    const QSignalBlocker themeBlocker(m_theme);
     m_title->setText(tr("Settings"));
     m_languageLabel->setText(tr("Display Language"));
     m_language->setItemText(0, tr("Follow system"));
+    m_themeLabel->setText(tr("Theme"));
+    m_theme->setItemText(0, tr("Follow system"));
+    m_theme->setItemText(1, tr("Light"));
+    m_theme->setItemText(2, tr("Dark"));
     m_text.title->setText(tr("AI API (OpenAI compatible)"));
     m_text.info->setText(tr("Used by the text AI tools. Requests are sent only when you click an AI button. The API key is encrypted for your Windows account."));
     m_voice.title->setText(tr("Voice API (MiMo VoiceDesign)"));

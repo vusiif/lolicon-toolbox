@@ -40,10 +40,14 @@ void ElaAppBarPrivate::onMaxButtonClicked()
 {
     Q_Q(ElaAppBar);
     bool isMaximized = q->window()->isMaximized();
-    isMaximized ? q->window()->showNormal() : q->window()->showMaximized();
-#ifndef Q_OS_WIM
-    _changeMaxButtonAwesome(!isMaximized);
+#ifdef Q_OS_WIN
+    if (const HWND hwnd = reinterpret_cast<HWND>(_currentWinID))
+    {
+        isMaximized = isMaximized || ::IsZoomed(hwnd);
+    }
 #endif
+    isMaximized ? q->window()->showNormal() : q->window()->showMaximized();
+    _changeMaxButtonAwesome(!isMaximized);
 }
 
 void ElaAppBarPrivate::onCloseButtonClicked()

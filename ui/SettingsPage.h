@@ -41,8 +41,10 @@ private:
     AppSettings& m_settings;
     QLabel* m_title;
     QLabel* m_languageLabel;
+    QLabel* m_themeLabel;
     QLabel* m_error;
     ElaComboBox* m_language;
+    ElaComboBox* m_theme;
     ApiForm m_text, m_voice;
     ai::Configuration m_voiceMirror; // Inherited values last shown in the unsaved voice form.
 };

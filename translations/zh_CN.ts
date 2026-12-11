@@ -2081,7 +2081,7 @@ Unavailable</source>
     </message>
     <message>
         <source>Theme</source>
-        <translation type="vanished">主题</translation>
+        <translation>主题</translation>
     </message>
     <message>
         <source>Color Theme</source>
@@ -2098,11 +2098,11 @@ Unavailable</source>
     </message>
     <message>
         <source>Light</source>
-        <translation type="vanished">浅色</translation>
+        <translation>浅色</translation>
     </message>
     <message>
         <source>Dark</source>
-        <translation type="vanished">深色</translation>
+        <translation>深色</translation>
     </message>
     <message>
         <location filename="../ui/SettingsPage.cpp" line="72" />

@@ -133,7 +133,7 @@ ElaAppBar::ElaAppBar(QWidget* parent)
 
     // 主题变更
     d->_themeChangeButton = new ElaToolButton(this);
-    d->_themeChangeButton->setElaIcon(ElaIconType::MoonStars);
+    d->_onThemeModeChange(eTheme->getThemeMode());
     d->_themeChangeButton->setObjectName("themeToggle");
     d->_themeChangeButton->setFixedSize(40, 30);
     connect(d->_themeChangeButton, &ElaToolButton::clicked, this, &ElaAppBar::themeChangeButtonClicked);
@@ -707,6 +707,12 @@ int ElaAppBar::takeOverNativeEvent(const QByteArray& eventType, void* message, l
     {
         if (!d->_pIsOnlyAllowMinAndClose && !d->_pIsFixedSize)
         {
+            if (wParam == HTCAPTION && !window()->isFullScreen())
+            {
+                d->onMaxButtonClicked();
+                *result = 0;
+                return 1;
+            }
             return 0;
         }
         return 1;
