@@ -70,6 +70,7 @@ private slots:
     void reviewMaximalSubpartOffsetDrift();
     void cancelDuringReviewAndImmediateRestart();
     void failChunkDuringReview();
+    void protocolParsingAndRequestBuilders();
 };
 void TestAiRefinement::boundedPlanning() {
     const auto local = fixture(150);
@@ -466,6 +467,38 @@ void TestAiRefinement::failChunkDuringReview() {
     QVERIFY(ai.text().startsWith(QStringLiteral("A文")));
     QVERIFY(ai.status().contains("stopped"));
     QVERIFY(ai.canReview());
+}
+void TestAiRefinement::protocolParsingAndRequestBuilders() {
+    const auto suggestionJson = QJsonDocument::fromJson(R"({"status":"uncertain","confidence":"unknown","recovered_text":null,"reason":"Missing bytes","selected_candidate":null,"guessed_spans":[]})").object();
+    QVERIFY(MojibakeAi::parseSuggestion(suggestionJson, 1));
+    auto badConfidence = suggestionJson; badConfidence.insert("confidence", "certain");
+    QVERIFY(!MojibakeAi::parseSuggestion(badConfidence, 1));
+    auto badCandidate = suggestionJson; badCandidate.insert("selected_candidate", 1.5);
+    QVERIFY(!MojibakeAi::parseSuggestion(badCandidate, 2));
+    auto outOfRange = suggestionJson; outOfRange.insert("selected_candidate", 2);
+    QVERIFY(!MojibakeAi::parseSuggestion(outOfRange, 1));
+
+    const auto fillsJson = QJsonDocument::fromJson(R"({"status":"recovered","confidence":"low","reason":"r","fills":{"1":"继承","2":null,"3":"发"}})").object();
+    const auto fills = MojibakeAi::parseFills(fillsJson);
+    QVERIFY(fills); QCOMPARE(fills->size(), 2); QCOMPARE(fills->value("1").toString(), QString("继承"));
+    auto badNullFill = fillsJson; auto fillsObj = badNullFill.value("fills").toObject(); fillsObj.insert("2", 7); badNullFill.insert("fills", fillsObj);
+    QVERIFY(!MojibakeAi::parseFills(badNullFill));
+
+    const auto reviewJson = QJsonDocument::fromJson(R"({"replacements":{"1":["文"]}})").object();
+    QVERIFY(MojibakeAi::parseReplacements(reviewJson));
+    QVERIFY(!MojibakeAi::parseReplacements(QJsonObject{{"replacements", QJsonArray{}}}));
+
+    const auto unitsReq = MojibakeAi::buildUnitsRequest({{"task", "lossy_gbk_units"}}, "zh_CN");
+    QVERIFY(unitsReq.boundedThinking && unitsReq.allowOutputLimited);
+    QVERIFY(unitsReq.systemPrompt.contains("Simplified Chinese"));
+    QVERIFY(unitsReq.acceptsReply(fillsJson, true));
+    QVERIFY(!unitsReq.acceptsReply(QJsonObject{{"status", "recovered"}, {"confidence", "low"}, {"reason", "r"}, {"fills", QJsonObject{}}}, true));
+
+    const auto reviewReq = MojibakeAi::buildReviewRequest({{"task", "lossy_gbk_review"}}, "en");
+    QVERIFY(reviewReq.boundedThinking && reviewReq.allowOutputLimited);
+    QVERIFY(reviewReq.systemPrompt.contains("Review a Chinese text"));
+    QVERIFY(reviewReq.acceptsReply(reviewJson, true));
+    QVERIFY(!reviewReq.acceptsReply(QJsonObject{{"replacements", QJsonObject{}}}, true));
 }
 }
 QTEST_GUILESS_MAIN(TestAiRefinement)

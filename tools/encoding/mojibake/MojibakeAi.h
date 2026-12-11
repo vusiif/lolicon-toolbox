@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QTimer>
 #include <memory>
+#include <optional>
 #include <vector>
 class AppSettings;
 namespace ai { class AiService; }
@@ -43,6 +44,20 @@ public:
     // number of characters each one takes. The model answers each id on its own.
     static QJsonObject unitsRequest(const mojibake::LossyRecovery& local, qsizetype textBegin, qsizetype textEnd,
                                     const QList<mojibake::RepairUnit>& units, int chunk, int chunks, const QStringList& glossary);
+    struct Suggestion {
+        QString text, reason, confidence, status;
+        QStringList guesses;
+        int selectedCandidate = -1;
+    };
+    static QString promptForContext(const QJsonObject& context, const QString& localeOrLanguage);
+    static QJsonArray requestMessages(const QJsonObject& context, const QString& localeOrLanguage);
+    static ai::Request buildSuggestRequest(const QJsonObject& context, const QString& localeOrLanguage, int candidateCount);
+    static ai::Request buildRefineRequest(const QJsonObject& context, const QString& localeOrLanguage);
+    static ai::Request buildUnitsRequest(const QJsonObject& context, const QString& localeOrLanguage);
+    static ai::Request buildReviewRequest(const QJsonObject& context, const QString& localeOrLanguage);
+    static std::optional<Suggestion> parseSuggestion(const QJsonObject& json, int candidateCount);
+    static std::optional<QJsonObject> parseFills(const QJsonObject& json);
+    static std::optional<QJsonObject> parseReplacements(const QJsonObject& json);
     explicit MojibakeAi(AppSettings* settings, QObject* parent = nullptr);
     ~MojibakeAi() override;
     bool configured() const;
@@ -130,7 +145,7 @@ private:
     QHash<int, QList<mojibake::RepairUnit>> m_reviewUnits;
     std::shared_ptr<const mojibake::LossyRecovery> m_local;
     QStringList m_glossary;
-    ai::Reply m_reply;
+    Suggestion m_reply;
     QString m_text, m_status, m_lastError;
     QString m_received;
     QJsonObject m_readableContext;

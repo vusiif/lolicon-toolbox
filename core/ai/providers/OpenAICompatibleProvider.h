@@ -22,18 +22,16 @@ public:
     bool wasReasoningRepeated() const override { return m_reasoningRepeated; }
     bool usedThinkingFallback() const override { return m_usedThinkingFallback; }
     QString receivedText() const override;
-    void request(const Configuration&, const QJsonObject&, const QString& language) override;
+    void request(const Configuration&, const Request&) override;
     void cancel() override;
     void listModels(const Configuration&) override;
     static QString validate(const Configuration&);
     static QUrl endpoint(const QString& baseUrl);
     static QUrl modelsEndpoint(const QString& baseUrl);
     static std::optional<QStringList> parseModels(const QByteArray&);
-    // units: the lossy_gbk_units reply, which carries fills instead of recovered_text.
-    static std::optional<Reply> parse(const QByteArray&, int candidateCount, bool units = false, bool review = false);
-    static QByteArray requestBody(const Configuration&, const QJsonArray& messages, bool gbkRepair = false);
-    // The system prompt for context's task and the context itself as the user message.
-    static QJsonArray messages(const QJsonObject& context, const QString& language);
+    static std::optional<Reply> parse(const QByteArray&, bool allowOutputLimited = false);
+    static QByteArray requestBody(const Configuration&, const QJsonArray& messages, bool boundedThinking = false);
+    static QJsonArray messages(const QString& systemPrompt, const QJsonObject& payload);
 private:
     void read();
     void readEvents(const QByteArray& bytes);
@@ -46,9 +44,9 @@ private:
     QByteArray m_body;
     QString m_abortReason;
     bool m_cancelled = false;
-    int m_candidateCount = 0;
     int m_timeoutMs;
-    bool m_listingModels = false, m_units = false, m_review = false;
+    bool m_listingModels = false, m_allowOutputLimited = false;
+    std::function<bool(const QJsonObject&, bool)> m_acceptsReply;
     QByteArray m_eventBuffer;
     QString m_streamText, m_finishReason;
     int m_reasoningCharacters = 0;

@@ -109,8 +109,9 @@ int main(int argc, char* argv[]) {
             QObject::connect(service, &ai::AiService::completed, &loop, [&, service, k, c, units](const ai::Reply& reply) {
                 --running;
                 recordFallback(service, k);
+                const auto parsedFills = MojibakeAi::parseFills(reply.json).value_or(QJsonObject{});
                 QHash<int, QString> fills;
-                for (auto it = reply.fills.begin(); it != reply.fills.end(); ++it) {
+                for (auto it = parsedFills.begin(); it != parsedFills.end(); ++it) {
                     bool ok = false;
                     if (const int id = it.key().toInt(&ok); ok && id >= 1 && id <= units.size()) fills.insert(id, it.value().toString());
                 }
@@ -145,8 +146,9 @@ int main(int argc, char* argv[]) {
                 ++counts.failed; note("    chunk failed: " + error); next(service);
             });
             service->analyze(configuration,
-                             MojibakeAi::unitsRequest(local, c.textBegin, c.textEnd, units, k + 1, static_cast<int>(chunks.size()), glossary),
-                             active->locale());
+                             MojibakeAi::buildUnitsRequest(
+                                 MojibakeAi::unitsRequest(local, c.textBegin, c.textEnd, units, k + 1, static_cast<int>(chunks.size()), glossary),
+                                 active->locale()));
         };
         for (int i = 0; i < MojibakeAi::Parallel; ++i) services.push_back(std::make_unique<ai::AiService>());
         for (auto& s : services) next(s.get());

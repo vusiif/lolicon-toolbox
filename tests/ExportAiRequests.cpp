@@ -13,7 +13,6 @@
 #include <QJsonObject>
 #include <QTextStream>
 #include "MojibakeAi.h"
-#include "ai/providers/OpenAICompatibleProvider.h"
 using namespace mojibake;
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
@@ -45,7 +44,7 @@ int main(int argc, char* argv[]) {
         const auto context = MojibakeAi::unitsRequest(local, c.textBegin, c.textEnd, units, k + 1, static_cast<int>(chunks.size()), glossary);
         const QJsonObject line{{"chunk", k + 1}, {"chunks", static_cast<int>(chunks.size())}, {"first_id", firstId},
                                {"units", static_cast<int>(units.size())}, {"text_begin", static_cast<int>(c.textBegin)},
-                               {"text_end", static_cast<int>(c.textEnd)}, {"messages", ai::OpenAICompatibleProvider::messages(context, language)}};
+                               {"text_end", static_cast<int>(c.textEnd)}, {"messages", MojibakeAi::requestMessages(context, language)}};
         out << QString::fromUtf8(QJsonDocument(line).toJson(QJsonDocument::Compact)) << '\n';
         firstId += static_cast<int>(units.size());
     }

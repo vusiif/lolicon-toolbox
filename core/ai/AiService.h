@@ -10,7 +10,9 @@ public:
     bool wasReasoningRepeated() const;
     bool usedThinkingFallback() const;
     QString receivedText() const;
-    void analyze(const Configuration&, const QJsonObject&, const QString& locale);
+    static QString languageName(const QString& locale);
+    static QJsonArray messages(const QString& systemPrompt, const QJsonObject& payload);
+    void analyze(const Configuration&, const Request&);
     void cancel();
     static QString validate(const Configuration&);
     static QStringList reasoningEfforts(const Configuration&);

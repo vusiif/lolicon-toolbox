@@ -1,5 +1,7 @@
 #include "AiService.h"
 #include "providers/OpenAICompatibleProvider.h"
+
+#include <QJsonArray>
 namespace ai {
 AiService::AiService(QObject* parent) : QObject(parent), m_provider(new OpenAICompatibleProvider(this)) {
     connect(m_provider, &AiProvider::completed, this, &AiService::completed);
@@ -17,14 +19,17 @@ QString AiService::receivedText() const { return m_provider->receivedText(); }
 void AiService::cancel() { m_provider->cancel(); }
 QString AiService::validate(const Configuration& c) { return OpenAICompatibleProvider::validate(c); }
 QStringList AiService::reasoningEfforts(const Configuration& c) { return OpenAICompatibleProvider::reasoningEfforts(c); }
+QString AiService::languageName(const QString& locale) {
+    if (locale == "zh_CN") return QStringLiteral("Simplified Chinese");
+    if (locale == "zh_TW") return QStringLiteral("Traditional Chinese");
+    return QStringLiteral("English");
+}
+QJsonArray AiService::messages(const QString& systemPrompt, const QJsonObject& payload) {
+    return OpenAICompatibleProvider::messages(systemPrompt, payload);
+}
 void AiService::listModels(const Configuration& c) { if (!isBusy()) m_provider->listModels(c); }
-void AiService::analyze(const Configuration& c, const QJsonObject& context, const QString& locale) {
+void AiService::analyze(const Configuration& c, const Request& request) {
     if (isBusy()) return;
-    // Lossy refinement sends a marked-up draft of one chunk instead of the original text.
-    if (const auto original = context.value(context.contains("draft") ? "draft" : "original_text").toString();
-        original.isEmpty() || original.toUtf8().size() > 16 * 1024) {
-        emit failed(tr("AI analysis requires nonempty input of at most 16 KiB. Analyze a smaller section.")); return;
-    }
-    m_provider->request(c, context, locale == "zh_CN" ? "Simplified Chinese" : locale == "zh_TW" ? "Traditional Chinese" : "English");
+    m_provider->request(c, request);
 }
 }

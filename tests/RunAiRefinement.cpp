@@ -78,14 +78,18 @@ int main(int argc, char* argv[]) {
                 ai::AiService service;
                 QEventLoop wait;
                 QObject::connect(&service, &ai::AiService::completed, &wait, [&](const ai::Reply& reply) {
-                    note("DRAFT:\n" + request.value("draft").toString() + "\nREPLY:\n" + reply.text +
-                         QString::fromUtf8(QJsonDocument(reply.fills).toJson(QJsonDocument::Compact)) + "\nREASON: " + reply.reason); wait.quit(); });
+                    const auto fills = MojibakeAi::parseFills(reply.json).value_or(QJsonObject{});
+                    const auto text = MojibakeAi::parseSuggestion(reply.json, std::numeric_limits<int>::max()).value_or(MojibakeAi::Suggestion{}).text;
+                    const auto reason = reply.json.value("reason").toString();
+                    note("DRAFT:\n" + request.value("draft").toString() + "\nREPLY:\n" + text +
+                         QString::fromUtf8(QJsonDocument(fills).toJson(QJsonDocument::Compact)) + "\nREASON: " + reason); wait.quit(); });
                 QObject::connect(&service, &ai::AiService::failed, &wait, [&](const QString& error) { note("FAILED: " + error); wait.quit(); });
                 note(QStringLiteral("Request: %1 bytes, %2 spans").arg(QJsonDocument(request).toJson(QJsonDocument::Compact).size())
                          .arg(request.value("units").toArray().size()));
                 QElapsedTimer timer; timer.start();
                 QObject::connect(&service, &ai::AiService::completed, &wait, [&] { note(QStringLiteral("Reply after %1 ms").arg(timer.elapsed())); });
-                service.analyze(active->aiConfiguration(), request, active->locale());
+                service.analyze(active->aiConfiguration(), units ? MojibakeAi::buildUnitsRequest(request, active->locale())
+                                                                 : MojibakeAi::buildRefineRequest(request, active->locale()));
                 wait.exec();
                 return 0;
             }

@@ -7,6 +7,8 @@
 #include <QElapsedTimer>
 #include <QTimer>
 #include <array>
+#include <optional>
+class QJsonObject;
 namespace ai { class AiService; }
 class QCheckBox;
 class AppSettings;
@@ -35,6 +37,11 @@ private:
         uint64_t revision;
         QList<textstyle::Result> results;
     };
+    struct AiSuggestion {
+        QString text, reason, confidence, status;
+        QStringList guesses;
+        int selectedCandidate = -1;
+    };
     QString inputText() const;
     const textstyle::Loaded& currentStyle() const;
     textstyle::Control buildControl(const std::shared_ptr<std::atomic_bool>& token) const;
@@ -49,6 +56,7 @@ private:
     void savePreferences();
     bool restoring() const;
     bool busy() const;
+    static std::optional<AiSuggestion> parseAiReply(const QJsonObject& object, int candidateCount);
     void runAi();
     void showOutput();
     void refreshAi();
@@ -64,7 +72,7 @@ private:
     int m_selectedRestore = 0;
     QList<textstyle::Result> m_variants;
     ai::AiService* m_aiService;
-    ai::Reply m_aiReply;
+    AiSuggestion m_aiReply;
     uint64_t m_aiRevision = UINT64_MAX;
     bool m_showAi = false;
     QString m_aiMessage;
