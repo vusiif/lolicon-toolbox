@@ -1,4 +1,5 @@
 #include "ObfuscationPage.h"
+#include "ImageIoHelpers.h"
 #include "ImageObfuscator.h"
 #include "UiTheme.h"
 
@@ -14,7 +15,6 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
-#include <QImageReader>
 #include <QVBoxLayout>
 #include <QFrame>
 #include <QLabel>
@@ -30,38 +30,7 @@ namespace obfuscation {
 
 namespace {
 constexpr int WideWorkspaceWidth = 760;
-constexpr qint64 MaxObfuscationInputPixels = 25'000'000;
 constexpr qint64 SyncThresholdPixels = 65536;
-
-QImage loadImageWithCap(const QString& path, QString* errorOut) {
-    QImageReader reader(path);
-    reader.setAutoTransform(true);
-    const QSize declaredSize = reader.size();
-    if (declaredSize.isValid() && declaredSize.width() > 0 && declaredSize.height() > 0) {
-        if (static_cast<qint64>(declaredSize.width()) * declaredSize.height() > MaxObfuscationInputPixels) {
-            if (errorOut) {
-                *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
-                                .arg(declaredSize.width()).arg(declaredSize.height());
-            }
-            return {};
-        }
-    }
-    QImage img = reader.read();
-    if (img.isNull()) {
-        if (errorOut) {
-            *errorOut = reader.errorString();
-        }
-        return {};
-    }
-    if (static_cast<qint64>(img.width()) * img.height() > MaxObfuscationInputPixels) {
-        if (errorOut) {
-            *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
-                            .arg(img.width()).arg(img.height());
-        }
-        return {};
-    }
-    return img;
-}
 } // namespace
 
 class ObfuscationPreviewCanvas : public QWidget {
@@ -465,7 +434,7 @@ void ObfuscationPage::pasteFromClipboard() {
 
 void ObfuscationPage::loadImage(const QString& path) {
     QString err;
-    QImage img = loadImageWithCap(path, &err);
+    QImage img = image_common::loadImageWithCap(path, &err);
     if (!img.isNull()) {
         setImage(img, QFileInfo(path).fileName());
     } else if (!err.isEmpty() && m_statusLabel) {
@@ -606,16 +575,16 @@ void ObfuscationPage::saveResultImage() {
 
     if (dest.isEmpty()) return;
 
-    QFileInfo fi(dest);
-    if (fi.exists()) {
+    switch (image_common::saveImageNewOnly(m_resultImg, dest, "PNG")) {
+    case image_common::SaveStatus::AlreadyExists:
         m_statusLabel->setText(tr("File already exists. Aborted to avoid accidental overwrite: %1").arg(dest));
-        return;
-    }
-
-    if (m_resultImg.save(dest, "PNG")) {
+        break;
+    case image_common::SaveStatus::Saved:
         m_statusLabel->setText(tr("Saved successfully to: %1").arg(dest));
-    } else {
+        break;
+    case image_common::SaveStatus::Failed:
         m_statusLabel->setText(tr("Failed to save image."));
+        break;
     }
 }
 

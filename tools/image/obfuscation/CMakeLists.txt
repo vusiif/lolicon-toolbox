@@ -15,6 +15,7 @@ add_library(ToolObfuscation STATIC
 target_include_directories(ToolObfuscation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ToolObfuscation PUBLIC
     ObfuscationLogic
+    ImageCommon
     ToolboxUI
     Qt6::Widgets
     Qt6::Concurrent

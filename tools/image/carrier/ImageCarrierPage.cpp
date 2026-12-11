@@ -1,5 +1,6 @@
 #include "ImageCarrierPage.h"
 #include "ImageCarrier.h"
+#include "ImageIoHelpers.h"
 #include "UiTheme.h"
 
 #include <ElaPushButton.h>
@@ -18,7 +19,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QTabWidget>
-#include <QImageReader>
 
 namespace carrier {
 
@@ -32,17 +32,13 @@ QString formatBytes(qint64 bytes) {
 }
 
 void showPreview(QLabel* preview, const QString& path) {
-    QImageReader reader(path);
-    reader.setAutoTransform(true);
-    const auto size = reader.size();
-    if (size.isValid()) reader.setScaledSize(size.scaled(preview->size(), Qt::KeepAspectRatio));
-    const auto image = reader.read();
-    if (!image.isNull()) {
-        preview->setPixmap(QPixmap::fromImage(image.scaled(preview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    const QPixmap pix = image_common::loadScaledPreview(path, preview->size());
+    if (!pix.isNull()) {
+        preview->setPixmap(pix);
     } else {
         preview->clear();
     }
-    preview->setVisible(!image.isNull());
+    preview->setVisible(!pix.isNull());
 }
 
 } // namespace

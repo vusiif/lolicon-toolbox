@@ -1,5 +1,6 @@
 #include "ExifPage.h"
 #include "ExifEngine.h"
+#include "ImageIoHelpers.h"
 #include "UiTheme.h"
 
 #include <QTabWidget>
@@ -18,7 +19,6 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
-#include <QImageReader>
 #include <QLabel>
 #include <QMimeData>
 #include <QPixmap>
@@ -384,23 +384,8 @@ void ExifPage::displayMetadata(const ExifMetadata& meta)
     m_singleStatusLabel->clear();
 
     // Preview image (scaled on decode to avoid loading huge full-resolution bitmaps)
-    QImageReader reader(meta.filePath);
-    reader.setAutoTransform(true);
-    constexpr QSize maxPreviewSize(220, 176);
-    const QSize imgSize = reader.size();
-    if (imgSize.isValid()) {
-        QSize targetSize = imgSize;
-        if (targetSize.width() > maxPreviewSize.width() || targetSize.height() > maxPreviewSize.height()) {
-            targetSize.scale(maxPreviewSize, Qt::KeepAspectRatio);
-        }
-        reader.setScaledSize(targetSize);
-    }
-    const QImage previewImg = reader.read();
-    if (!previewImg.isNull()) {
-        QPixmap pix = QPixmap::fromImage(previewImg);
-        if (pix.width() > maxPreviewSize.width() || pix.height() > maxPreviewSize.height()) {
-            pix = pix.scaled(maxPreviewSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        }
+    const QPixmap pix = image_common::loadScaledPreview(meta.filePath, QSize(220, 176));
+    if (!pix.isNull()) {
         m_previewImage->setPixmap(pix);
     } else {
         m_previewImage->setPixmap(QPixmap());

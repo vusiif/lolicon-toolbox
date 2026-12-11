@@ -15,6 +15,7 @@ add_library(ToolExif STATIC
 target_include_directories(ToolExif PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ToolExif PUBLIC
     ExifLogic
+    ImageCommon
     ToolboxUI
     Qt6::Widgets
 )

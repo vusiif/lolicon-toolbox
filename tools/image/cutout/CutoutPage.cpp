@@ -1,4 +1,5 @@
 #include "CutoutPage.h"
+#include "ImageIoHelpers.h"
 #include "UiTheme.h"
 
 #include <ElaComboBox.h>
@@ -19,7 +20,6 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QImageReader>
 #include <QLabel>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -32,40 +32,6 @@
 #include <QtConcurrentRun>
 
 namespace cutout {
-
-namespace {
-constexpr qint64 MaxCutoutInputPixels = 25'000'000;
-
-QImage loadImageWithCap(const QString& path, QString* errorOut) {
-    QImageReader reader(path);
-    reader.setAutoTransform(true);
-    const QSize declaredSize = reader.size();
-    if (declaredSize.isValid() && declaredSize.width() > 0 && declaredSize.height() > 0) {
-        if (static_cast<qint64>(declaredSize.width()) * declaredSize.height() > MaxCutoutInputPixels) {
-            if (errorOut) {
-                *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
-                                .arg(declaredSize.width()).arg(declaredSize.height());
-            }
-            return {};
-        }
-    }
-    QImage img = reader.read();
-    if (img.isNull()) {
-        if (errorOut) {
-            *errorOut = reader.errorString();
-        }
-        return {};
-    }
-    if (static_cast<qint64>(img.width()) * img.height() > MaxCutoutInputPixels) {
-        if (errorOut) {
-            *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
-                            .arg(img.width()).arg(img.height());
-        }
-        return {};
-    }
-    return img;
-}
-} // namespace
 
 class CutoutCanvas : public QWidget {
     Q_OBJECT
@@ -484,7 +450,7 @@ void CutoutPage::dragEnterEvent(QDragEnterEvent* event) {
 void CutoutPage::loadImageFromPath(const QString& path) {
     if (path.isEmpty()) return;
     QString err;
-    QImage img = loadImageWithCap(path, &err);
+    QImage img = image_common::loadImageWithCap(path, &err);
     if (!img.isNull()) {
         m_sourceImage = img;
         m_seedPoint = QPoint(0, 0);
@@ -518,19 +484,22 @@ void CutoutPage::saveImage() {
         tr("PNG Image (*.png);;JPEG Image (*.jpg)"), nullptr, QFileDialog::DontConfirmOverwrite);
     if (path.isEmpty()) return;
 
-    if (QFileInfo::exists(path)) {
+    switch (image_common::saveImageNewOnly(m_resultImage, path)) {
+    case image_common::SaveStatus::AlreadyExists:
         if (m_statLabel) {
             m_statLabel->setText(tr("File already exists. Aborted to avoid accidental overwrite: %1").arg(path));
         }
-        return;
-    }
-
-    if (m_resultImage.save(path)) {
+        break;
+    case image_common::SaveStatus::Saved:
         if (m_statLabel) {
             m_statLabel->setText(tr("Saved successfully to: %1").arg(path));
         }
-    } else if (m_statLabel) {
-        m_statLabel->setText(tr("Failed to save image: %1").arg(path));
+        break;
+    case image_common::SaveStatus::Failed:
+        if (m_statLabel) {
+            m_statLabel->setText(tr("Failed to save image: %1").arg(path));
+        }
+        break;
     }
 }
 

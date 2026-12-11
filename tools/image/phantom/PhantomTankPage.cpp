@@ -1,4 +1,5 @@
 #include "PhantomTankPage.h"
+#include "ImageIoHelpers.h"
 #include "PhantomTank.h"
 #include "UiTheme.h"
 
@@ -13,7 +14,6 @@
 #include <QClipboard>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QImageReader>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QGridLayout>
@@ -28,40 +28,6 @@
 #include <QTimer>
 
 namespace phantom {
-
-namespace {
-constexpr qint64 MaxPhantomInputPixels = 25'000'000;
-
-QImage loadImageWithCap(const QString& path, QString* errorOut) {
-    QImageReader reader(path);
-    reader.setAutoTransform(true);
-    const QSize declaredSize = reader.size();
-    if (declaredSize.isValid() && declaredSize.width() > 0 && declaredSize.height() > 0) {
-        if (static_cast<qint64>(declaredSize.width()) * declaredSize.height() > MaxPhantomInputPixels) {
-            if (errorOut) {
-                *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
-                                .arg(declaredSize.width()).arg(declaredSize.height());
-            }
-            return {};
-        }
-    }
-    QImage img = reader.read();
-    if (img.isNull()) {
-        if (errorOut) {
-            *errorOut = reader.errorString();
-        }
-        return {};
-    }
-    if (static_cast<qint64>(img.width()) * img.height() > MaxPhantomInputPixels) {
-        if (errorOut) {
-            *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
-                            .arg(img.width()).arg(img.height());
-        }
-        return {};
-    }
-    return img;
-}
-} // namespace
 
 class PhantomPreviewCanvas : public QWidget {
     Q_DECLARE_TR_FUNCTIONS(phantom::PhantomPreviewCanvas)
@@ -572,7 +538,7 @@ void PhantomTankPage::chooseHiddenImage() {
 
 void PhantomTankPage::loadSurfaceImage(const QString& path) {
     QString err;
-    QImage img = loadImageWithCap(path, &err);
+    QImage img = image_common::loadImageWithCap(path, &err);
     if (!img.isNull()) {
         m_surfaceImg = img;
         m_surfacePreview->setPixmap(QPixmap::fromImage(
@@ -586,7 +552,7 @@ void PhantomTankPage::loadSurfaceImage(const QString& path) {
 
 void PhantomTankPage::loadHiddenImage(const QString& path) {
     QString err;
-    QImage img = loadImageWithCap(path, &err);
+    QImage img = image_common::loadImageWithCap(path, &err);
     if (!img.isNull()) {
         m_hiddenImg = img;
         m_hiddenPreview->setPixmap(QPixmap::fromImage(
@@ -688,16 +654,16 @@ void PhantomTankPage::savePhantomImage() {
 
     if (dest.isEmpty()) return;
 
-    QFileInfo fi(dest);
-    if (fi.exists()) {
+    switch (image_common::saveImageNewOnly(m_phantomImg, dest, "PNG")) {
+    case image_common::SaveStatus::AlreadyExists:
         m_statusLabel->setText(tr("File already exists. Aborted to avoid accidental overwrite: %1").arg(dest));
-        return;
-    }
-
-    if (m_phantomImg.save(dest, "PNG")) {
+        break;
+    case image_common::SaveStatus::Saved:
         m_statusLabel->setText(tr("Saved successfully to: %1").arg(dest));
-    } else {
+        break;
+    case image_common::SaveStatus::Failed:
         m_statusLabel->setText(tr("Failed to save image."));
+        break;
     }
 }
 

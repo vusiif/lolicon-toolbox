@@ -15,6 +15,7 @@ add_library(ToolCutout STATIC
 target_include_directories(ToolCutout PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ToolCutout PUBLIC
     CutoutLogic
+    ImageCommon
     ToolboxUI
     Qt6::Widgets
     Qt6::Concurrent

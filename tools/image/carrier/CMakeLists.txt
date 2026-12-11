@@ -15,6 +15,7 @@ add_library(ToolCarrier STATIC
 target_include_directories(ToolCarrier PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ToolCarrier PUBLIC
     CarrierLogic
+    ImageCommon
     ToolboxUI
     Qt6::Widgets
 )

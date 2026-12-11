@@ -2,7 +2,7 @@ find_package(Qt6 REQUIRED COMPONENTS Test)
 add_executable(TestBase64Codec TestBase64Codec.cpp)
 target_link_libraries(TestBase64Codec PRIVATE Qt6::Test ToolBase64)
 add_test(NAME TestBase64Codec COMMAND TestBase64Codec)
-add_executable(TestUi TestUi.cpp)
+add_executable(TestUi TestUi.h TestUi.cpp TestUiCompact.cpp TestUiMojibake.cpp TestUiMediaAndText.cpp)
 target_link_libraries(TestUi PRIVATE Qt6::Test ToolboxShell ToolBase64 ToolMojibake ToolTextStyle ToolVoiceDesigner ToolCharacterArt)
 target_link_libraries(TestUi PRIVATE ToolRegex ToolRename ToolMatrix ToolTime ToolCutout ToolPhantom ToolPrism)
 target_link_libraries(TestUi PRIVATE ToolTree ToolUrlCodec ToolHash)
@@ -151,6 +151,9 @@ endif()
 add_executable(TestExif TestExif.cpp)
 target_link_libraries(TestExif PRIVATE Qt6::Test ExifLogic)
 add_test(NAME TestExif COMMAND TestExif -o exif-results.txt,txt)
+add_executable(TestImageCommon TestImageCommon.cpp)
+target_link_libraries(TestImageCommon PRIVATE Qt6::Test ImageCommon)
+add_test(NAME TestImageCommon COMMAND TestImageCommon -o image-common-results.txt,txt)
 add_executable(TestRename TestRename.cpp)
 target_link_libraries(TestRename PRIVATE Qt6::Test RenameLogic)
 add_test(NAME TestRename COMMAND TestRename -o rename-results.txt,txt)
@@ -158,7 +161,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME TestStyleJsonValidation COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Check-Style-Json.py" --self-test)
 add_test(NAME TestMartianDictionaryMerge COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Merge-Martian-Dictionaries.py" --self-test)
 add_test(NAME TestAiHarness COMMAND "${Python3_EXECUTABLE}" -m unittest discover -s "${PROJECT_SOURCE_DIR}/tests/harness" -p "test_*.py")
-set_tests_properties(TestBase64Codec TestUi TestApplication TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestAiRefinement TestFileRecovery TestFilenameRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt TestPdfExtract TestImageCarrier TestPhantomTank TestPrismTank TestObfuscation TestKMap TestDice TestPrime TestUrlCodec TestHash ${vault_test} TestTime TestCircuit TestPolynomial TestMatrix TestCutout TestCaseConverter TestTree TestRegex TestDelimiter TestExif TestRename PROPERTIES
+set_tests_properties(TestBase64Codec TestUi TestApplication TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestAiRefinement TestFileRecovery TestFilenameRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt TestPdfExtract TestImageCarrier TestPhantomTank TestPrismTank TestObfuscation TestKMap TestDice TestPrime TestUrlCodec TestHash ${vault_test} TestTime TestCircuit TestPolynomial TestMatrix TestCutout TestCaseConverter TestTree TestRegex TestDelimiter TestExif TestImageCommon TestRename PROPERTIES
     TIMEOUT 30
     ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins/platforms"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>;PATH=path_list_prepend:${CMAKE_BINARY_DIR}/app"

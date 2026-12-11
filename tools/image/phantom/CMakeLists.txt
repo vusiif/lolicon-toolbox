@@ -15,6 +15,7 @@ add_library(ToolPhantom STATIC
 target_include_directories(ToolPhantom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ToolPhantom PUBLIC
     PhantomLogic
+    ImageCommon
     ToolboxUI
     Qt6::Widgets
 )

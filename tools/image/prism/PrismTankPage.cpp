@@ -1,4 +1,5 @@
 #include "PrismTankPage.h"
+#include "ImageIoHelpers.h"
 #include "PrismTank.h"
 #include "UiTheme.h"
 
@@ -13,7 +14,6 @@
 #include <QClipboard>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QImageReader>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QGridLayout>
@@ -27,40 +27,6 @@
 #include <QResizeEvent>
 
 namespace prism {
-
-namespace {
-constexpr qint64 MaxPrismInputPixels = 25'000'000;
-
-QImage loadImageWithCap(const QString& path, QString* errorOut) {
-    QImageReader reader(path);
-    reader.setAutoTransform(true);
-    const QSize declaredSize = reader.size();
-    if (declaredSize.isValid() && declaredSize.width() > 0 && declaredSize.height() > 0) {
-        if (static_cast<qint64>(declaredSize.width()) * declaredSize.height() > MaxPrismInputPixels) {
-            if (errorOut) {
-                *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
-                                .arg(declaredSize.width()).arg(declaredSize.height());
-            }
-            return {};
-        }
-    }
-    QImage img = reader.read();
-    if (img.isNull()) {
-        if (errorOut) {
-            *errorOut = reader.errorString();
-        }
-        return {};
-    }
-    if (static_cast<qint64>(img.width()) * img.height() > MaxPrismInputPixels) {
-        if (errorOut) {
-            *errorOut = QObject::tr("Image exceeds 25M pixel limit (%1x%2).")
-                            .arg(img.width()).arg(img.height());
-        }
-        return {};
-    }
-    return img;
-}
-} // namespace
 
 class PrismPreviewCanvas : public QWidget {
     Q_DECLARE_TR_FUNCTIONS(prism::PrismPreviewCanvas)
@@ -637,7 +603,7 @@ void PrismTankPage::chooseImageB() {
 
 void PrismTankPage::loadImageA(const QString& path) {
     QString err;
-    QImage img = loadImageWithCap(path, &err);
+    QImage img = image_common::loadImageWithCap(path, &err);
     if (!img.isNull()) {
         m_imageA = img;
         m_previewA->setPixmap(QPixmap::fromImage(
@@ -651,7 +617,7 @@ void PrismTankPage::loadImageA(const QString& path) {
 
 void PrismTankPage::loadImageB(const QString& path) {
     QString err;
-    QImage img = loadImageWithCap(path, &err);
+    QImage img = image_common::loadImageWithCap(path, &err);
     if (!img.isNull()) {
         m_imageB = img;
         m_previewB->setPixmap(QPixmap::fromImage(
@@ -730,16 +696,16 @@ void PrismTankPage::savePrismImage() {
 
     if (dest.isEmpty()) return;
 
-    QFileInfo fi(dest);
-    if (fi.exists()) {
+    switch (image_common::saveImageNewOnly(m_prismImg, dest)) {
+    case image_common::SaveStatus::AlreadyExists:
         m_statusLabel->setText(tr("File already exists. Aborted to avoid accidental overwrite: %1").arg(dest));
-        return;
-    }
-
-    if (m_prismImg.save(dest)) {
+        break;
+    case image_common::SaveStatus::Saved:
         m_statusLabel->setText(tr("Saved successfully to: %1").arg(dest));
-    } else {
+        break;
+    case image_common::SaveStatus::Failed:
         m_statusLabel->setText(tr("Failed to save image."));
+        break;
     }
 }
 
@@ -763,7 +729,7 @@ void PrismTankPage::dropEvent(QDropEvent* event) {
         const QString localPath = urls.first().toLocalFile();
         if (!localPath.isEmpty()) {
             QString err;
-            QImage img = loadImageWithCap(localPath, &err);
+            QImage img = image_common::loadImageWithCap(localPath, &err);
             if (!img.isNull()) {
                 if (m_imageA.isNull()) {
                     loadImageA(localPath);
