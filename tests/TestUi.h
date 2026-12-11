@@ -10,6 +10,7 @@ private slots:
     void settingsPersistence();
     void groupedNavigation();
     void loadsOnlyVisiblePages();
+    void homePageWorkflow();
     void compactToolPages_data();
     void compactToolPages();
     void timeCalendarDisplay_data();

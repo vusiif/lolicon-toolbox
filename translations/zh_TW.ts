@@ -1175,7 +1175,169 @@ Unavailable</source>
     </message>
 </context>
 <context>
+    <name>HomePage</name>
+    <message>
+        <source>Unpin</source>
+        <translation>取消釘選</translation>
+    </message>
+    <message>
+        <source>Pin to top</source>
+        <translation>釘選至頂部</translation>
+    </message>
+    <message>
+        <source>All (%1)</source>
+        <translation>全部 (%1)</translation>
+    </message>
+    <message>
+        <source>Showing %1 of %2 tools</source>
+        <translation>顯示 %1 / %2 個工具</translation>
+    </message>
+    <message>
+        <source>Search, filter, and launch all %1 local tools.</source>
+        <translation>搜尋、篩選並快速開啟全部 %1 個本機工具。</translation>
+    </message>
+    <message>
+        <source>Toolbox</source>
+        <translation>Toolbox 工具箱</translation>
+    </message>
+    <message>
+        <source>Search tools by name, category, or function…</source>
+        <translation>依名稱、分類或功能搜尋工具…</translation>
+    </message>
+    <message>
+        <source>Pinned</source>
+        <translation>已釘選</translation>
+    </message>
+    <message>
+        <source>Recently Used</source>
+        <translation>最近使用</translation>
+    </message>
+    <message>
+        <source>No matching tools found.</source>
+        <translation>找不到符合的工具。</translation>
+    </message>
+    <message>
+        <source>Clear filters</source>
+        <translation>清除篩選</translation>
+    </message>
+</context>
+<context>
+    <name>ToolDescriptions</name>
+    <message>
+        <source>Encode and decode Base64 text locally.</source>
+        <translation>在本機進行 Base64 文字編碼與解碼。</translation>
+    </message>
+    <message>
+        <source>Recover garbled text, files, filenames, and damaged GBK.</source>
+        <translation>修復文字、檔案、檔名亂碼與受損 GBK 內容。</translation>
+    </message>
+    <message>
+        <source>Transform or restore stylized and Martian Chinese text.</source>
+        <translation>轉換或還原火星文及多種字元風格文字。</translation>
+    </message>
+    <message>
+        <source>Convert identifiers between camelCase, snake_case, and title styles.</source>
+        <translation>在駝峰、底線、短橫線與標題格式間互轉命名。</translation>
+    </message>
+    <message>
+        <source>Design custom speech timbres and audition synthesized previews.</source>
+        <translation>自訂個人化語音音色並試聽合成預覽。</translation>
+    </message>
+    <message>
+        <source>Turn images into ASCII or Unicode character art for export.</source>
+        <translation>將圖片轉換為 ASCII 或 Unicode 字元畫並匯出。</translation>
+    </message>
+    <message>
+        <source>Inspect and extract embedded images from PDF files.</source>
+        <translation>檢視並無損擷取 PDF 中內嵌的影像。</translation>
+    </message>
+    <message>
+        <source>Hide or inspect ZIP archives appended inside cover images.</source>
+        <translation>將 ZIP 壓縮檔封裝進封面圖或檢視圖種載荷。</translation>
+    </message>
+    <message>
+        <source>Blend two images so light and dark backgrounds reveal different views.</source>
+        <translation>合成雙圖幻影效果，在黑白背景下分別顯現不同畫面。</translation>
+    </message>
+    <message>
+        <source>Hide secret images in high-frequency bands or decode existing ones.</source>
+        <translation>將隱藏影像寫入高頻分量或還原既有光稜坦克圖。</translation>
+    </message>
+    <message>
+        <source>Scramble and restore images with deterministic pixel permutations.</source>
+        <translation>依金鑰或規則對影像像素進行可逆置換與還原。</translation>
+    </message>
+    <message>
+        <source>Remove solid or chroma backgrounds with live tolerance preview.</source>
+        <translation>依容差即時去背純色或指定色度背景。</translation>
+    </message>
+    <message>
+        <source>Inspect camera metadata and strip privacy tags cleanly.</source>
+        <translation>檢視相機 EXIF/ICC 中繼資料並徹底清除隱私標籤。</translation>
+    </message>
+    <message>
+        <source>Minimize Boolean logic expressions with K-map truth tables.</source>
+        <translation>透過真值表與卡諾圖化簡布林邏輯運算式。</translation>
+    </message>
+    <message>
+        <source>Generate clean ASCII or Markdown directory trees.</source>
+        <translation>掃描目錄並產生整潔的 ASCII 或 Markdown 檔案樹。</translation>
+    </message>
+    <message>
+        <source>Test regular expressions, inspect captures, and explain patterns.</source>
+        <translation>測試正規表示式、檢視擷取群組並解釋比對結構。</translation>
+    </message>
+    <message>
+        <source>Check mismatched brackets, quotes, and delimiters across text.</source>
+        <translation>檢查文字中的括號、引號與成對分隔符號不匹配問題。</translation>
+    </message>
+    <message>
+        <source>Roll polyhedral dice formulas and view roll history.</source>
+        <translation>投擲多面骰子運算式並檢視歷史擲骰紀錄。</translation>
+    </message>
+    <message>
+        <source>Test primality and factor large integers cleanly.</source>
+        <translation>進行大整數質數判定與質因數分解。</translation>
+    </message>
+    <message>
+        <source>Decode, fix, and inspect URL query strings and JSON params.</source>
+        <translation>編解碼、修復並拆解檢視 URL 查詢參數。</translation>
+    </message>
+    <message>
+        <source>Compute and verify MD5, SHA, and file checksum digests.</source>
+        <translation>計算並驗證文字或檔案的 MD5、SHA 雜湊摘要。</translation>
+    </message>
+    <message>
+        <source>Encrypt and decrypt sensitive files and notes locally.</source>
+        <translation>在本機高強度加密與解密敏感文字與檔案。</translation>
+    </message>
+    <message>
+        <source>Calculate timestamps, time zones, intervals, and workdays.</source>
+        <translation>換算時間戳與時區，計算日期差與工作日天數。</translation>
+    </message>
+    <message>
+        <source>Preview rules, detect collisions, and batch-rename files safely.</source>
+        <translation>預覽批次改名規則、檢查同名衝突並安全重新命名檔案。</translation>
+    </message>
+    <message>
+        <source>Compute Ohm, RC/RL/RLC impedance, resonance, and dividers.</source>
+        <translation>計算歐姆定律、RC/RL/RLC 阻抗、諧振頻率與分壓網路。</translation>
+    </message>
+    <message>
+        <source>Solve quadratic, cubic, and quartic equations with real and complex roots.</source>
+        <translation>求解一元二次至四次方程式的實根與複數根。</translation>
+    </message>
+    <message>
+        <source>Compute determinants, inverses, RREF, rank, and eigenvalues.</source>
+        <translation>計算行列式、反矩陣、行最簡形、秩與特徵值。</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
+    <message>
+        <source>Home</source>
+        <translation>主頁</translation>
+    </message>
     <message>
         <source>Select a tool from the sidebar</source>
         <translation type="vanished">從側邊欄選擇一個工具</translation>

@@ -87,6 +87,7 @@ void TestUi::textStyleVariantAndLiveConvert()
 void TestUi::textStyleWorkflow()
 {
     QTemporaryDir dir; AppSettings settings(dir.filePath("style-ui.ini")); QVERIFY(settings.setLocale("en"));
+    settings.setLastPage("text.style_converter");
     ToolRegistry tools; ToolDescriptor descriptor; descriptor.id = "text.style_converter"; descriptor.name = "Text Style Converter";
     int loads = 0; descriptor.factory = [&](QWidget* parent) { ++loads; return new TextStylePage(parent, &settings); }; QVERIFY(tools.registerTool(descriptor));
     NavigationManager navigation; QVERIFY(navigation.addGroup({.id = "encoding", .name = "Text and Encoding", .order = 10})); QVERIFY(navigation.addItem({.toolId = descriptor.id, .groupId = "encoding", .order = 30}));

@@ -41,6 +41,7 @@ void TestUi::mojibakeWorkflow()
     QTemporaryDir dir;
     AppSettings settings(dir.filePath("mojibake.ini"));
     QVERIFY(settings.setLocale("en"));
+    settings.setLastPage("encoding.mojibake");
     ToolRegistry tools;
     ToolDescriptor descriptor;
     descriptor.id = "encoding.mojibake"; descriptor.name = "Mojibake Repair";

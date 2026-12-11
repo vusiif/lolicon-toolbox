@@ -119,6 +119,7 @@ void TestUi::compactToolPages()
     QTemporaryDir dir;
     AppSettings settings(dir.filePath("compact-layout.ini"));
     QVERIFY(settings.setLocale(locale));
+    settings.setLastPage(spec.id);
     ToolRegistry tools;
     QVERIFY(tools.registerTool({.id = spec.id, .name = spec.id, .factory = spec.factory}));
     NavigationManager config;

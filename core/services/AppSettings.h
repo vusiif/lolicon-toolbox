@@ -26,6 +26,12 @@ public:
     void setWindowGeometry(const QByteArray& geometry);
     QString lastPage() const;
     void setLastPage(const QString& id);
+    QStringList recentTools() const;
+    void recordRecentTool(const QString& id);
+    QStringList pinnedTools() const;
+    bool isToolPinned(const QString& id) const;
+    void setToolPinned(const QString& id, bool pinned);
+    void toggleToolPinned(const QString& id);
     bool navigationExpanded() const;
     void setNavigationExpanded(bool expanded);
     void sync();
@@ -46,6 +52,8 @@ signals:
     void themeChanged(ElaThemeType::ThemeMode mode);
     void themePreferenceChanged();
     void localeChanged();
+    void recentToolsChanged();
+    void pinnedToolsChanged();
     void aiConfigurationChanged();
     void voiceConfigurationChanged();
 private:

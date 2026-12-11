@@ -155,8 +155,63 @@ bool AppSettings::eventFilter(QObject* watched, QEvent* event)
 }
 QByteArray AppSettings::windowGeometry() const { return m_store->value("Window/geometry").toByteArray(); }
 void AppSettings::setWindowGeometry(const QByteArray& geometry) { m_store->setValue("Window/geometry", geometry); }
-QString AppSettings::lastPage() const { return m_store->value("Window/page", "encoding.base64").toString(); }
+QString AppSettings::lastPage() const { return m_store->value("Window/page", "home").toString(); }
 void AppSettings::setLastPage(const QString& id) { m_store->setValue("Window/page", id); }
+namespace {
+constexpr int MaxRecentTools = 6;
+QStringList sanitizeToolIds(const QStringList& raw, const int limit = -1)
+{
+    QStringList out;
+    for (const auto& entry : raw) {
+        const auto id = entry.trimmed();
+        if (id.isEmpty() || id == "home" || id == "settings" || out.contains(id)) continue;
+        out.append(id);
+        if (limit > 0 && out.size() >= limit) break;
+    }
+    return out;
+}
+}
+QStringList AppSettings::recentTools() const
+{
+    return sanitizeToolIds(m_store->value("Window/recentTools").toStringList(), MaxRecentTools);
+}
+void AppSettings::recordRecentTool(const QString& id)
+{
+    const auto clean = id.trimmed();
+    if (clean.isEmpty() || clean == "home" || clean == "settings") return;
+    auto list = recentTools();
+    if (!list.isEmpty() && list.first() == clean) return;
+    list.removeAll(clean);
+    list.prepend(clean);
+    if (list.size() > MaxRecentTools) list.resize(MaxRecentTools);
+    m_store->setValue("Window/recentTools", list);
+    emit recentToolsChanged();
+}
+QStringList AppSettings::pinnedTools() const
+{
+    return sanitizeToolIds(m_store->value("Window/pinnedTools").toStringList());
+}
+bool AppSettings::isToolPinned(const QString& id) const
+{
+    const auto clean = id.trimmed();
+    return !clean.isEmpty() && pinnedTools().contains(clean);
+}
+void AppSettings::setToolPinned(const QString& id, const bool pinned)
+{
+    const auto clean = id.trimmed();
+    if (clean.isEmpty() || clean == "home" || clean == "settings") return;
+    auto list = pinnedTools();
+    const bool already = list.contains(clean);
+    if (pinned == already) return;
+    if (pinned) list.append(clean);
+    else list.removeAll(clean);
+    m_store->setValue("Window/pinnedTools", list);
+    emit pinnedToolsChanged();
+}
+void AppSettings::toggleToolPinned(const QString& id)
+{
+    setToolPinned(id, !isToolPinned(id));
+}
 bool AppSettings::navigationExpanded() const { return m_store->value("Window/navigationExpanded", true).toBool(); }
 void AppSettings::setNavigationExpanded(const bool expanded) { m_store->setValue("Window/navigationExpanded", expanded); }
 void AppSettings::sync() { m_store->sync(); }

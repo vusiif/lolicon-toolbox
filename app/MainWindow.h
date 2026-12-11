@@ -4,6 +4,7 @@
 class AppSettings;
 class ToolRegistry;
 class NavigationManager;
+class HomePage;
 class SettingsPage;
 class MainWindow : public ElaWindow
 {
@@ -23,5 +24,6 @@ private:
     QMap<QString, QString> m_groupKeys;
     QMap<QString, QString> m_groupNames;
     QMap<QString, QString> m_toolNames;
+    HomePage* m_homePage = nullptr;
     SettingsPage* m_settingsPage;
 };

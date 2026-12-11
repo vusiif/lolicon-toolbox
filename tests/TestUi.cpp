@@ -5,24 +5,29 @@
 #include <ElaTheme.h>
 #include <ElaAppBar.h>
 #include <ElaComboBox.h>
+#include <ElaLineEdit.h>
 #include <ElaNavigationBar.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
 #include <ElaToolButton.h>
 #include <QApplication>
 #include <QCoreApplication>
+#include <QFrame>
 #include <QLabel>
 #include <QLocale>
 #include <QMap>
 #include <QScopeGuard>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QStyleHints>
 #include <QTemporaryDir>
+#include <QToolButton>
 #include <QTreeView>
 
 #include "MainWindow.h"
 #include "LazyToolPage.h"
+#include "HomePage.h"
 #include "SettingsPage.h"
 #include "UiTheme.h"
 #include "Base64Page.h"
@@ -170,8 +175,11 @@ void TestUi::groupedNavigation()
     QCOMPARE(loads, 0);
     window.show();
     QTest::qWait(100);
-    QCOMPARE(window.getCurrentNavigationPageKey(), window.pageKey("c"));
-    QCOMPARE(settings.lastPage(), QString("c"));
+    QCOMPARE(window.getCurrentNavigationPageKey(), window.pageKey("home"));
+    QCOMPARE(settings.lastPage(), QString("home"));
+    QCOMPARE(loads, 0);
+    window.navigation(window.pageKey("c"));
+    QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("c"));
     QCOMPARE(loads, 1);
     window.close();
     // Close during group animations and process events in the next window.
@@ -228,12 +236,118 @@ void TestUi::loadsOnlyVisiblePages()
     QCOMPARE(loads.value("second"), 1);
     QCOMPARE(loads.value("third"), 0);
 }
+void TestUi::homePageWorkflow()
+{
+    QTemporaryDir dir;
+    AppSettings settings(dir.filePath("home.ini"));
+    QVERIFY(settings.setLocale("en"));
+    ToolRegistry tools;
+    int base64Loads = 0, regexLoads = 0;
+    QVERIFY(tools.registerTool({
+        .id = "encoding.base64",
+        .name = "Base64",
+        .icon = ElaIconType::Code,
+        .description = "Encode and decode Base64 text locally.",
+        .factory = [&base64Loads](QWidget* parent) { ++base64Loads; return new Base64Page(parent); }
+    }));
+    QVERIFY(tools.registerTool({
+        .id = "dev.regex",
+        .name = "Regex Assistant",
+        .icon = ElaIconType::PuzzlePiece,
+        .description = "Test regular expressions, inspect captures, and explain patterns.",
+        .factory = [&regexLoads](QWidget* parent) { ++regexLoads; return new Base64Page(parent); }
+    }));
+    NavigationManager navigation;
+    QVERIFY(navigation.addGroup({.id = "encoding", .name = "Text and Encoding", .order = 10}));
+    QVERIFY(navigation.addGroup({.id = "dev", .name = "Developer & Logic", .order = 20}));
+    QVERIFY(navigation.addItem({.toolId = "encoding.base64", .groupId = "encoding", .order = 10}));
+    QVERIFY(navigation.addItem({.toolId = "dev.regex", .groupId = "dev", .order = 10}));
+
+    MainWindow window(settings, tools, navigation);
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1100, 750);
+    window.show();
+    QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("home"));
+    QCOMPARE(base64Loads, 0);
+    QCOMPARE(regexLoads, 0);
+
+    auto* home = window.findChild<HomePage*>();
+    auto* search = home->findChild<ElaLineEdit*>("homeSearchEdit");
+    auto* allPill = home->findChild<ElaPushButton*>("homeCategory_all");
+    auto* devPill = home->findChild<ElaPushButton*>("homeCategory_dev");
+    auto* clearBtn = home->findChild<ElaPushButton*>("homeClearFilters");
+    QVERIFY(home && search && allPill && devPill && clearBtn);
+
+    auto* base64Card = home->findChild<QFrame*>("homeCard_encoding.base64");
+    auto* regexCard = home->findChild<QFrame*>("homeCard_dev.regex");
+    QVERIFY(base64Card && regexCard);
+
+    // Pinning updates settings and stays on the Home page without loading the tool.
+    auto* regexPin = home->findChild<QToolButton*>("homePin_dev.regex");
+    QVERIFY(regexPin);
+    regexPin->click();
+    QCOMPARE(settings.pinnedTools(), QStringList{"dev.regex"});
+    QVERIFY(home->findChild<QFrame*>("homePinnedCard_dev.regex"));
+    QCOMPARE(window.getCurrentNavigationPageKey(), window.pageKey("home"));
+    QCOMPARE(regexLoads, 0);
+
+    // Search filters by description/name and clears cleanly on empty-state reset.
+    search->setText("captures");
+    QCoreApplication::processEvents();
+    QVERIFY(!home->findChild<QFrame*>("homeCard_encoding.base64"));
+    QVERIFY(home->findChild<QFrame*>("homeCard_dev.regex"));
+    search->setText("no-such-tool-xyz");
+    QCoreApplication::processEvents();
+    QVERIFY(clearBtn->isVisibleTo(&window));
+    clearBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(search->text().isEmpty());
+    QVERIFY(home->findChild<QFrame*>("homeCard_encoding.base64"));
+
+    // Category pill filtering isolates matching group; clicking card launches tool and records recent history.
+    devPill->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!home->findChild<QFrame*>("homeCard_encoding.base64"));
+    QVERIFY(home->findChild<QFrame*>("homeCard_dev.regex"));
+    allPill->click();
+    QCoreApplication::processEvents();
+
+    base64Card = home->findChild<QFrame*>("homeCard_encoding.base64");
+    QVERIFY(base64Card);
+    QTest::mouseClick(base64Card, Qt::LeftButton);
+    QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("encoding.base64"));
+    QTRY_COMPARE(base64Loads, 1);
+    QCOMPARE(settings.recentTools(), QStringList{"encoding.base64"});
+
+    // Returning to Home shows Recently Used and supports Enter-to-launch from search.
+    window.navigation(window.pageKey("home"));
+    QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("home"));
+    QVERIFY(home->findChild<QFrame*>("homeRecentCard_encoding.base64"));
+    search->setText("Regex");
+    QTest::keyClick(search, Qt::Key_Return);
+    QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("dev.regex"));
+    QTRY_COMPARE(regexLoads, 1);
+    QCOMPARE(settings.recentTools(), (QStringList{"dev.regex", "encoding.base64"}));
+
+    // Layout & dynamic i18n check at compact width.
+    window.navigation(window.pageKey("home"));
+    QVERIFY(settings.setLocale("zh_CN"));
+    QCoreApplication::processEvents();
+    QCOMPARE(window.getNavigationNodeTitle(window.pageKey("home")), QString::fromUtf8("主页"));
+    window.resize(640, 480);
+    QCoreApplication::processEvents();
+    auto* scroll = home->findChild<QScrollArea*>();
+    QVERIFY(scroll);
+    QVERIFY(!scroll->horizontalScrollBar()->isVisible());
+    window.close();
+}
 
 void TestUi::windowWorkflow()
 {
     QTemporaryDir dir;
     AppSettings settings(dir.filePath("settings.ini"));
     settings.setThemeMode(ElaThemeType::Dark);
+    settings.setLastPage("encoding.base64");
     QVERIFY(settings.setLocale("en"));
     eTheme->setThemeMode(settings.themeMode());
     ToolRegistry tools;
@@ -300,7 +414,7 @@ void TestUi::windowWorkflow()
     const auto result = output->toPlainText();
     auto* tree = window.findChild<QTreeView*>("ElaNavigationView");
     QVERIFY(tree);
-    const auto groupIndex = tree->model()->index(0, 0);
+    const auto groupIndex = tree->model()->index(1, 0);
     const auto childIndex = tree->model()->index(0, 0, groupIndex);
     QVERIFY(groupIndex.isValid() && childIndex.isValid());
     // Mouse clicks must commit visibility immediately, even during an earlier

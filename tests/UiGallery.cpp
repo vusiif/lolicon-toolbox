@@ -98,7 +98,7 @@ int main(int argc, char* argv[])
     window->hide();
     window->setAttribute(Qt::WA_DontShowOnScreen);
     window->show();
-    QStringList ids;
+    QStringList ids{"home"};
     for (const auto* page : window->findChildren<LazyToolPage*>()) ids << page->objectName();
     ids << "settings";
     const QList<QSize> sizes{{1000, 700}, {640, 480}, {1400, 900}};

@@ -27,6 +27,9 @@ void TestApplication::registersAllToolsAndOpensPages() {
     QVERIFY(settings->followsSystemTheme());
     QCOMPARE(settings->themePreference(), QStringLiteral("system"));
     QCOMPARE(eTheme->getThemeMode(), settings->themeMode());
+    const auto homeKey = window->pageKey(QStringLiteral("home"));
+    QVERIFY(!homeKey.isEmpty());
+    QCOMPARE(window->getCurrentNavigationPageKey(), homeKey);
 
     const auto all = tools->allTools();
 #ifdef Q_OS_WIN
@@ -38,6 +41,7 @@ void TestApplication::registersAllToolsAndOpensPages() {
     QSet<QString> ids;
     for (const auto& descriptor : all) {
         QVERIFY(!descriptor.id.isEmpty());
+        QVERIFY(!descriptor.description.isEmpty());
         QVERIFY(!ids.contains(descriptor.id));
         ids.insert(descriptor.id);
         QVERIFY(static_cast<bool>(descriptor.factory));

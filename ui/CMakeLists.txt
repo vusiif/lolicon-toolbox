@@ -1,6 +1,7 @@
 add_library(ToolboxUI STATIC
     UiTheme.h UiTheme.cpp
     LazyToolPage.h LazyToolPage.cpp
+    HomePage.h HomePage.cpp
     SettingsPage.h SettingsPage.cpp
 )
 target_include_directories(ToolboxUI PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

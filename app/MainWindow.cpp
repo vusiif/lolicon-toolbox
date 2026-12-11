@@ -3,6 +3,7 @@
 #include "tool/ToolRegistry.h"
 #include "navigation/NavigationManager.h"
 #include "LazyToolPage.h"
+#include "HomePage.h"
 #include "SettingsPage.h"
 #include <ElaTheme.h>
 #include <ElaNavigationBar.h>
@@ -53,6 +54,16 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
         if (const auto hwnd = effectiveWinId()) ElaWinShadowHelper::getInstance()->setWindowThemeMode(hwnd, mode == ElaThemeType::Light);
     });
 #endif
+    m_homePage = new HomePage(settings, tools, navigationConfig, this);
+    if (addPageNode(tr("Home"), m_homePage, ElaIconType::House) == ElaNavigationType::Success)
+        m_pageKeys.insert("home", m_homePage->property("ElaPageKey").toString());
+    connect(m_homePage, &HomePage::toolSelected, this, [this](const QString& toolId) {
+        const auto key = pageKey(toolId);
+        if (key.isEmpty()) return;
+        navigation(key);
+        m_settings.setLastPage(toolId);
+        m_settings.recordRecentTool(toolId);
+    });
     QString firstPageKey;
     for (const auto& [group, items] : navigationConfig.sections(tools)) {
         QString groupKey;
@@ -80,10 +91,14 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     addFooterNode(tr("Settings"), m_settingsPage, key, 0, ElaIconType::Gear);
     m_pageKeys.insert("settings", key);
     connect(this, &ElaWindow::navigationNodeClicked, this, [this](ElaNavigationType::NavigationNodeType, const QString& nodeKey) {
-        if (const auto id = m_pageKeys.key(nodeKey); !id.isEmpty()) m_settings.setLastPage(id);
+        if (const auto id = m_pageKeys.key(nodeKey); !id.isEmpty()) {
+            m_settings.setLastPage(id);
+            if (id != "home" && id != "settings") m_settings.recordRecentTool(id);
+        }
     });
     if (const auto savedGeometry = settings.windowGeometry(); !savedGeometry.isEmpty()) restoreGeometry(savedGeometry);
     auto savedKey = pageKey(settings.lastPage());
+    if (savedKey.isEmpty()) savedKey = pageKey("home");
     if (savedKey.isEmpty()) savedKey = firstPageKey.isEmpty() ? pageKey("settings") : firstPageKey;
     if (!savedKey.isEmpty()) {
         navigation(savedKey);
@@ -96,6 +111,7 @@ QString MainWindow::pageKey(const QString& id) const { return m_pageKeys.value(i
 QString MainWindow::groupKey(const QString& id) const { return m_groupKeys.value(id); }
 void MainWindow::retranslate()
 {
+    if (const auto homeKey = pageKey("home"); !homeKey.isEmpty()) setNavigationNodeTitle(homeKey, tr("Home"));
     setNavigationNodeTitle(pageKey("settings"), tr("Settings"));
     for (auto it = m_groupNames.cbegin(); it != m_groupNames.cend(); ++it)
         setNavigationNodeTitle(groupKey(it.key()), QCoreApplication::translate("Navigation", it.value().toUtf8().constData()));
