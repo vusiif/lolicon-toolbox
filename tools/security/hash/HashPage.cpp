@@ -22,9 +22,16 @@
 #include <QLabel>
 #include <QMimeData>
 #include <QTabWidget>
+#include <QTimer>
 #include <QVBoxLayout>
+#include <QtConcurrentRun>
+#include <algorithm>
 
 namespace security {
+
+namespace {
+struct HashCancelled {};
+} // namespace
 
 HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     setObjectName("hashPage");
@@ -196,6 +203,11 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     contentLayout->addWidget(resultCard);
 
     // Connections
+    m_progressTimer = new QTimer(this);
+    m_progressTimer->setInterval(50);
+    connect(m_progressTimer, &QTimer::timeout, this, &HashPage::onFileProgressTimeout);
+    connect(&m_fileWatcher, &QFutureWatcher<HashResult>::finished, this, &HashPage::onFileHashFinished);
+
     connect(m_textEdit, &ElaPlainTextEdit::textChanged, this, &HashPage::onTextChanged);
     connect(m_browseBtn, &ElaPushButton::clicked, this, &HashPage::onBrowseFileClicked);
     connect(m_verifyEdit, &ElaLineEdit::textChanged, this, &HashPage::onVerifyHashChanged);
@@ -206,8 +218,15 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     m_textEdit->setPlainText("Hello World!");
 }
 
+HashPage::~HashPage() {
+    cancelFileHashing();
+    m_fileWatcher.waitForFinished();
+}
+
 void HashPage::onTextChanged() {
     if (m_modeTabs->currentIndex() == 0) {
+        cancelFileHashing();
+        m_fileProgressBar->setVisible(false);
         const QString text = m_textEdit->toPlainText();
         m_lastResult = HashCalculator::calculateText(text);
         updateResultsView(m_lastResult);
@@ -222,24 +241,77 @@ void HashPage::onBrowseFileClicked() {
     }
 }
 
+void HashPage::cancelFileHashing() {
+    ++m_fileRevision;
+    m_activeRevision = 0;
+    if (m_progressTimer) {
+        m_progressTimer->stop();
+    }
+    if (m_cancelToken) {
+        m_cancelToken->store(true, std::memory_order_relaxed);
+    }
+}
+
 void HashPage::processFile(const QString& filePath) {
     QFileInfo fi(filePath);
     if (!fi.exists() || !fi.isFile()) return;
+
+    cancelFileHashing();
+    const quint64 rev = ++m_fileRevision;
+    m_activeRevision = rev;
+    m_cancelToken = std::make_shared<std::atomic_bool>(false);
+    m_progressPct = std::make_shared<std::atomic<int>>(0);
 
     m_fileInfoLabel->setText(QString("%1 (%2 bytes)").arg(fi.fileName()).arg(fi.size()));
     m_fileProgressBar->setVisible(true);
     m_fileProgressBar->setRange(0, 100);
     m_fileProgressBar->setValue(0);
+    m_statsLabel->setText(tr("Hashing %1...").arg(fi.fileName()));
 
-    m_lastResult = HashCalculator::calculateFile(filePath, [this](qint64 processed, qint64 total) {
-        if (total > 0) {
-            const int pct = static_cast<int>((processed * 100) / total);
-            m_fileProgressBar->setValue(pct);
-            QCoreApplication::processEvents();
+    const auto cancelToken = m_cancelToken;
+    const auto progressPct = m_progressPct;
+    auto future = QtConcurrent::run([filePath, cancelToken, progressPct] {
+        try {
+            return HashCalculator::calculateFile(filePath, [cancelToken, progressPct](qint64 processed, qint64 total) {
+                if (cancelToken && cancelToken->load(std::memory_order_relaxed)) {
+                    throw HashCancelled{};
+                }
+                if (total > 0 && progressPct) {
+                    const int pct = static_cast<int>((processed * 100) / total);
+                    progressPct->store(std::clamp(pct, 0, 100), std::memory_order_relaxed);
+                }
+            });
+        } catch (const HashCancelled&) {
+            HashResult cancelled;
+            cancelled.sourceName = filePath;
+            cancelled.success = false;
+            return cancelled;
         }
     });
 
+    m_fileWatcher.setFuture(future);
+    m_progressTimer->start();
+}
+
+void HashPage::onFileProgressTimeout() {
+    if (m_activeRevision == 0 || m_activeRevision != m_fileRevision || !m_progressPct) {
+        m_progressTimer->stop();
+        return;
+    }
+    m_fileProgressBar->setValue(m_progressPct->load(std::memory_order_relaxed));
+}
+
+void HashPage::onFileHashFinished() {
+    if (m_activeRevision == 0 || m_activeRevision != m_fileRevision) return;
+    if (!m_fileWatcher.isFinished()) return;
+    if (m_cancelToken && m_cancelToken->load(std::memory_order_relaxed)) return;
+
+    m_activeRevision = 0;
+    m_progressTimer->stop();
+    m_fileProgressBar->setValue(100);
     m_fileProgressBar->setVisible(false);
+
+    m_lastResult = m_fileWatcher.result();
     updateResultsView(m_lastResult);
     checkVerification();
 }

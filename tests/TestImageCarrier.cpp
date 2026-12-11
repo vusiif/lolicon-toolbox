@@ -155,6 +155,39 @@ private slots:
         QVERIFY(!ImageCarrier::extractPayload(carrierPath, extractedZipPath, err));
         QVERIFY(!err.isEmpty());
     }
+
+    void rejectsInvalidWebpSizes() {
+        // Truncated WebP: RIFF claims 100 bytes total=108, but buffer only has 16 bytes
+        QByteArray truncated("RIFF\x64\x00\x00\x00WEBP\x00\x00\x00\x00", 16);
+        QBuffer buf1(&truncated);
+        QVERIFY(buf1.open(QIODevice::ReadOnly));
+        QVERIFY(!ImageCarrier::detectImageBoundary(buf1).valid);
+
+        // Too-small RIFF size: riffSize = 2 -> total = 10 < 12
+        QByteArray tiny("RIFF\x02\x00\x00\x00WEBP\x00\x00\x00\x00", 16);
+        QBuffer buf2(&tiny);
+        QVERIFY(buf2.open(QIODevice::ReadOnly));
+        QVERIFY(!ImageCarrier::detectImageBoundary(buf2).valid);
+
+        // Valid WebP boundary + appended payload
+        QByteArray validWebp("RIFF\x10\x00\x00\x00WEBPVP8 \x04\x00\x00\x00\x00\x00\x00\x00", 24);
+        QByteArray withPayload = validWebp + "PK\x03\x04extra";
+        QBuffer buf3(&withPayload);
+        QVERIFY(buf3.open(QIODevice::ReadOnly));
+        const auto b = ImageCarrier::detectImageBoundary(buf3);
+        QVERIFY2(b.valid, qPrintable(b.error));
+        QCOMPARE(b.imageBytes, validWebp.size());
+    }
+
+    void rejectsCorruptedJpegSosHeaderLength() {
+        // SOI + SOS (FF DA) with invalid headerLen=0 (0x0000) + EOI
+        QByteArray badJpeg("\xFF\xD8\xFF\xDA\x00\x00\xFF\xD9", 8);
+        QBuffer buf(&badJpeg);
+        QVERIFY(buf.open(QIODevice::ReadOnly));
+        const auto b = ImageCarrier::detectImageBoundary(buf);
+        QVERIFY(!b.valid);
+        QVERIFY(!b.error.isEmpty());
+    }
 };
 
 } // namespace

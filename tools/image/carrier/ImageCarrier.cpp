@@ -97,6 +97,10 @@ ImageBoundary parseJpeg(QIODevice& device) {
             const QByteArray lenBytes = device.read(2);
             if (lenBytes.size() < 2) break;
             const quint16 headerLen = (static_cast<quint8>(lenBytes[0]) << 8) | static_cast<quint8>(lenBytes[1]);
+            if (headerLen < 2) {
+                b.error = QStringLiteral("Corrupted JPEG SOS segment length.");
+                return b;
+            }
             pos += headerLen;
 
             // Scan through entropy data until next marker that is not 0x00 or RST (0xD0..0xD7)
@@ -214,8 +218,13 @@ ImageBoundary parseWebp(QIODevice& device) {
                              (static_cast<quint8>(header[6]) << 16) |
                              (static_cast<quint8>(header[7]) << 24);
 
-    qint64 total = 8 + riffSize;
+    qint64 total = 8 + static_cast<qint64>(riffSize);
     if (total % 2 != 0) total++; // RIFF chunks are padded to word boundaries
+
+    if (riffSize < 4 || total < 12 || total > device.size()) {
+        b.error = QStringLiteral("Incomplete or invalid WebP RIFF container size.");
+        return b;
+    }
 
     b.valid = true;
     b.imageBytes = total;

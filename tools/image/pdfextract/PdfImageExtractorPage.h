@@ -2,6 +2,7 @@
 #include "tool/ToolPage.h"
 #include "PdfExtractorTypes.h"
 #include <QFutureWatcher>
+#include <QImage>
 #include <memory>
 #include <atomic>
 
@@ -39,14 +40,23 @@ private slots:
     void exportSelected();
     void onScanFinished();
     void onExportFinished();
+    void onCopyFinished();
 
 private:
+    struct CopyResult {
+        QImage image;
+        int pageNumber = 0;
+        quint64 generation = 0;
+        bool cancelled = false;
+    };
+
     void retranslate();
     void refreshControls();
     void rebuildGrid();
     void clearGrid();
     void layoutGallery(int viewportWidth);
     void updateSelectedCount();
+    void copyFullImageAsync(int pageNumber, int objectIndex);
 
     // Header & input controls
     QLabel* m_title = nullptr;
@@ -83,11 +93,15 @@ private:
     ScanResult m_scanResult;
     ExtractionResult m_exportResult;
     Cancellation m_cancelToken;
+    Cancellation m_copyCancelToken;
+    quint64 m_operationGeneration = 0;
+    quint64 m_copyGeneration = 0;
     bool m_isScanning = false;
     bool m_isExporting = false;
 
     QFutureWatcher<ScanResult> m_scanWatcher;
     QFutureWatcher<ExtractionResult> m_exportWatcher;
+    QFutureWatcher<CopyResult> m_copyWatcher;
 };
 
 } // namespace pdfextract

@@ -2,8 +2,11 @@
 #include <QString>
 #include <QStringList>
 #include <QMap>
+#include <cmath>
 
 namespace exif_tool {
+
+constexpr qint64 MAX_EXIF_FILE_BYTES = 128LL * 1024 * 1024;
 
 struct ExifGpsInfo {
     bool hasGps = false;
@@ -88,8 +91,10 @@ struct ExifMetadata {
                camera.make.isEmpty() &&
                camera.model.isEmpty() &&
                camera.lensModel.isEmpty() &&
+               camera.software.isEmpty() &&
                timestamps.dateTimeOriginal.isEmpty() &&
-               timestamps.dateTimeDigitized.isEmpty();
+               timestamps.dateTimeDigitized.isEmpty() &&
+               timestamps.dateTime.isEmpty();
     }
 };
 

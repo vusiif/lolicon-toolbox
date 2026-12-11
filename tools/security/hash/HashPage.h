@@ -2,6 +2,9 @@
 
 #include "tool/ToolPage.h"
 #include "HashTypes.h"
+#include <QFutureWatcher>
+#include <atomic>
+#include <memory>
 #include <vector>
 
 class ElaPushButton;
@@ -11,6 +14,7 @@ class ElaPlainTextEdit;
 class ElaCheckBox;
 class QLabel;
 class QTabWidget;
+class QTimer;
 
 namespace security {
 
@@ -19,7 +23,7 @@ class HashPage : public ToolPage {
 
 public:
     explicit HashPage(QWidget* parent = nullptr);
-    ~HashPage() override = default;
+    ~HashPage() override;
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -32,10 +36,13 @@ private slots:
     void onVerifyHashChanged();
     void onCaseToggled();
     void onCopyAllClicked();
+    void onFileHashFinished();
+    void onFileProgressTimeout();
 
 private:
     void retranslate();
     void processFile(const QString& filePath);
+    void cancelFileHashing();
     void updateResultsView(const HashResult& res);
     void checkVerification();
 
@@ -72,6 +79,12 @@ private:
     ElaPushButton* m_copyAllBtn{nullptr};
 
     HashResult m_lastResult;
+    QFutureWatcher<HashResult> m_fileWatcher;
+    QTimer* m_progressTimer{nullptr};
+    std::shared_ptr<std::atomic_bool> m_cancelToken;
+    std::shared_ptr<std::atomic<int>> m_progressPct;
+    quint64 m_fileRevision{0};
+    quint64 m_activeRevision{0};
 };
 
 } // namespace security

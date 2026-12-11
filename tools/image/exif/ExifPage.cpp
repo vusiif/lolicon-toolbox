@@ -18,6 +18,7 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QImageReader>
 #include <QLabel>
 #include <QMimeData>
 #include <QPixmap>
@@ -382,14 +383,39 @@ void ExifPage::displayMetadata(const ExifMetadata& meta)
     m_stripSingleBtn->setEnabled(meta.isValid);
     m_singleStatusLabel->clear();
 
-    // Preview image
-    QPixmap pix(meta.filePath);
-    if (!pix.isNull()) {
-        m_previewImage->setPixmap(pix.scaled(220, 176, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    // Preview image (scaled on decode to avoid loading huge full-resolution bitmaps)
+    QImageReader reader(meta.filePath);
+    reader.setAutoTransform(true);
+    constexpr QSize maxPreviewSize(220, 176);
+    const QSize imgSize = reader.size();
+    if (imgSize.isValid()) {
+        QSize targetSize = imgSize;
+        if (targetSize.width() > maxPreviewSize.width() || targetSize.height() > maxPreviewSize.height()) {
+            targetSize.scale(maxPreviewSize, Qt::KeepAspectRatio);
+        }
+        reader.setScaledSize(targetSize);
+    }
+    const QImage previewImg = reader.read();
+    if (!previewImg.isNull()) {
+        QPixmap pix = QPixmap::fromImage(previewImg);
+        if (pix.width() > maxPreviewSize.width() || pix.height() > maxPreviewSize.height()) {
+            pix = pix.scaled(maxPreviewSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        }
+        m_previewImage->setPixmap(pix);
     } else {
+        m_previewImage->setPixmap(QPixmap());
         m_previewImage->setText(tr("No Preview Available"));
     }
 
+    updateMetadataCards(meta);
+
+    // Populate Raw Table
+    m_rawFilterEdit->clear();
+    onFilterRawTags(QString());
+}
+
+void ExifPage::updateMetadataCards(const ExifMetadata& meta)
+{
     m_fileInfoLabel->setText(QString("%1 | %2 x %3 | %4")
         .arg(meta.fileFormat)
         .arg(meta.width)
@@ -432,10 +458,6 @@ void ExifPage::displayMetadata(const ExifMetadata& meta)
     m_timeOriginalLabel->setText(meta.timestamps.dateTimeOriginal.isEmpty() ? tr("Original Captured: N/A") : tr("Original Captured: %1").arg(meta.timestamps.dateTimeOriginal));
     m_timeDigitizedLabel->setText(meta.timestamps.dateTimeDigitized.isEmpty() ? tr("Digitized Time: N/A") : tr("Digitized Time: %1").arg(meta.timestamps.dateTimeDigitized));
     m_timeFileLabel->setText(meta.timestamps.dateTime.isEmpty() ? tr("Modified Time: N/A") : tr("Modified Time: %1").arg(meta.timestamps.dateTime));
-
-    // Populate Raw Table
-    m_rawFilterEdit->clear();
-    onFilterRawTags(QString());
 }
 
 void ExifPage::onFilterRawTags(const QString& keyword)
@@ -519,6 +541,8 @@ void ExifPage::addBatchFiles(const QStringList& paths)
             m_batchTable->setItem(r, 4, new QTableWidgetItem(m.gps.hasGps ? tr("⚠️ GPS Found") : tr("Clean")));
             m_batchTable->setItem(r, 5, new QTableWidgetItem(m.camera.deviceDescription().isEmpty() ? "-" : m.camera.deviceDescription()));
             m_batchTable->setItem(r, 6, new QTableWidgetItem(tr("Ready")));
+            m_batchRows.append({m.gps.hasGps, BatchRowState::Status::Ready, 0});
+            m_batchLastSuccessCount = -1;
         }
     }
     m_clearBatchBtn->setEnabled(!m_batchFilePaths.isEmpty());
@@ -529,6 +553,8 @@ void ExifPage::addBatchFiles(const QStringList& paths)
 void ExifPage::onClearBatch()
 {
     m_batchFilePaths.clear();
+    m_batchRows.clear();
+    m_batchLastSuccessCount = -1;
     m_batchTable->setRowCount(0);
     m_clearBatchBtn->setEnabled(false);
     m_runBatchBtn->setEnabled(false);
@@ -553,15 +579,25 @@ void ExifPage::onRunBatchStrip()
         const auto& res = results.at(r);
         if (res.success) {
             count++;
-            auto* status = new QTableWidgetItem(tr("Stripped (%1)").arg(formatBytes(res.originalBytes - res.strippedBytes)));
+            const qint64 saved = res.originalBytes - res.strippedBytes;
+            if (r < m_batchRows.size()) {
+                m_batchRows[r].status = BatchRowState::Status::Stripped;
+                m_batchRows[r].savedBytes = saved;
+            }
+            auto* status = new QTableWidgetItem(tr("Stripped (%1)").arg(formatBytes(saved)));
             status->setToolTip(res.outputPath);
             m_batchTable->setItem(r, 6, status);
         } else {
+            if (r < m_batchRows.size()) {
+                m_batchRows[r].status = BatchRowState::Status::Failed;
+                m_batchRows[r].savedBytes = 0;
+            }
             auto* status = new QTableWidgetItem(tr("Failed"));
             status->setToolTip(res.errorMessage);
             m_batchTable->setItem(r, 6, status);
         }
     }
+    m_batchLastSuccessCount = count;
     m_batchStatusLabel->setText(tr("Batch complete! Successfully stripped %1 / %2 images.").arg(count).arg(m_batchFilePaths.size()));
     ui::setTone(m_batchStatusLabel, count == results.size() ? ui::Tone::Success : ui::Tone::Danger);
 }
@@ -596,7 +632,10 @@ void ExifPage::retranslateUi()
     m_batchTable->setHorizontalHeaderLabels({tr("#"), tr("File Name"), tr("Format"), tr("Size"), tr("GPS Privacy"), tr("Device Model"), tr("Status")});
 
     if (m_currentMeta.isValid) {
-        displayMetadata(m_currentMeta);
+        updateMetadataCards(m_currentMeta);
+        if (m_previewImage->pixmap().isNull()) {
+            m_previewImage->setText(tr("No Preview Available"));
+        }
     } else {
         m_previewImage->setText(tr("Drag & Drop Image Here"));
         m_fileInfoLabel->setText(tr("No image loaded"));
@@ -609,6 +648,35 @@ void ExifPage::retranslateUi()
         m_timeOriginalLabel->setText(tr("Original Captured: -"));
         m_timeDigitizedLabel->setText(tr("Digitized Time: -"));
         m_timeFileLabel->setText(tr("Modified Time: -"));
+    }
+
+    for (int r = 0; r < m_batchRows.size() && r < m_batchTable->rowCount(); ++r) {
+        const auto& row = m_batchRows.at(r);
+        if (auto* gpsItem = m_batchTable->item(r, 4)) {
+            gpsItem->setText(row.hasGps ? tr("⚠️ GPS Found") : tr("Clean"));
+        }
+        if (auto* statusItem = m_batchTable->item(r, 6)) {
+            switch (row.status) {
+            case BatchRowState::Status::Ready:
+                statusItem->setText(tr("Ready"));
+                break;
+            case BatchRowState::Status::Stripped:
+                statusItem->setText(tr("Stripped (%1)").arg(formatBytes(row.savedBytes)));
+                break;
+            case BatchRowState::Status::Failed:
+                statusItem->setText(tr("Failed"));
+                break;
+            }
+        }
+    }
+    if (!m_batchFilePaths.isEmpty()) {
+        if (m_batchLastSuccessCount >= 0) {
+            m_batchStatusLabel->setText(tr("Batch complete! Successfully stripped %1 / %2 images.")
+                                            .arg(m_batchLastSuccessCount)
+                                            .arg(m_batchFilePaths.size()));
+        } else {
+            m_batchStatusLabel->setText(tr("%1 images loaded in queue.").arg(m_batchFilePaths.size()));
+        }
     }
 }
 

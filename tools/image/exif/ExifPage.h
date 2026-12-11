@@ -45,6 +45,7 @@ private:
     void setupBatchTab();
     void retranslateUi();
     void displayMetadata(const ExifMetadata& meta);
+    void updateMetadataCards(const ExifMetadata& meta);
     void addBatchFiles(const QStringList& paths);
 
     QTabWidget* m_tabWidget = nullptr;
@@ -107,7 +108,15 @@ private:
     QLabel* m_batchStatusLabel = nullptr;
     QTableWidget* m_batchTable = nullptr;
 
+    struct BatchRowState {
+        bool hasGps = false;
+        enum class Status { Ready, Stripped, Failed } status = Status::Ready;
+        qint64 savedBytes = 0;
+    };
+
     QStringList m_batchFilePaths;
+    QList<BatchRowState> m_batchRows;
+    int m_batchLastSuccessCount = -1;
 };
 
 } // namespace exif_tool

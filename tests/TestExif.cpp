@@ -23,6 +23,10 @@ private slots:
     void testWebpMetadataStripping();
     void testTruncatedChunkFails();
     void testFileRoundtripAndBatch();
+    void testGpsAltitudeRefBelowSeaLevel();
+    void testIsCleanChecksSoftwareAndDateTime();
+    void testPngStripsIccpAndPreservesSafeChunks();
+    void testWebpStripsIccpAndClearsFlags();
 };
 
 void TestExif::testEmptyAndInvalid()
@@ -347,6 +351,155 @@ void TestExif::testFileRoundtripAndBatch()
     QCOMPARE(QFileInfo(batchResults.at(1).outputPath).fileName(), QString("photo_clean_3.jpg"));
     QVERIFY(exported.open(QIODevice::ReadOnly));
     QCOMPARE(exported.readAll(), exportedBytes);
+}
+
+void TestExif::testGpsAltitudeRefBelowSeaLevel()
+{
+    QByteArray tiff;
+    tiff.append("II\x2A\x00\x08\x00\x00\x00", 8);
+
+    // IFD0: 1 entry -> GPSInfoIFD (0x8825)
+    quint16 numEntries0 = 1;
+    tiff.append(reinterpret_cast<const char*>(&numEntries0), 2);
+    // IFD0 size = 2 + 12 + 4 = 18; GPS IFD starts at 8 + 18 = 26
+    quint32 gpsIfdOffset = 26;
+    quint16 tagGps = 0x8825, typeLong = 4;
+    quint32 countOne = 1;
+    tiff.append(reinterpret_cast<const char*>(&tagGps), 2);
+    tiff.append(reinterpret_cast<const char*>(&typeLong), 2);
+    tiff.append(reinterpret_cast<const char*>(&countOne), 4);
+    tiff.append(reinterpret_cast<const char*>(&gpsIfdOffset), 4);
+    quint32 nextIfd = 0;
+    tiff.append(reinterpret_cast<const char*>(&nextIfd), 4);
+
+    // GPS IFD: ascending tags 0x0005 (GPSAltitudeRef = 1) then 0x0006 (GPSAltitude = 42.5m)
+    quint16 numGps = 2;
+    tiff.append(reinterpret_cast<const char*>(&numGps), 2);
+    // GPS IFD size = 2 + 2*12 + 4 = 30; rational value starts at 26 + 30 = 56
+    quint16 tagAltRef = 0x0005, typeByte = 1;
+    quint32 altRefVal = 1; // 1 = below sea level
+    tiff.append(reinterpret_cast<const char*>(&tagAltRef), 2);
+    tiff.append(reinterpret_cast<const char*>(&typeByte), 2);
+    tiff.append(reinterpret_cast<const char*>(&countOne), 4);
+    tiff.append(reinterpret_cast<const char*>(&altRefVal), 4);
+
+    quint16 tagAlt = 0x0006, typeRat = 5;
+    quint32 altOffset = 56;
+    tiff.append(reinterpret_cast<const char*>(&tagAlt), 2);
+    tiff.append(reinterpret_cast<const char*>(&typeRat), 2);
+    tiff.append(reinterpret_cast<const char*>(&countOne), 4);
+    tiff.append(reinterpret_cast<const char*>(&altOffset), 4);
+    tiff.append(reinterpret_cast<const char*>(&nextIfd), 4);
+
+    quint32 altNum = 85, altDen = 2; // 42.5 m
+    tiff.append(reinterpret_cast<const char*>(&altNum), 4);
+    tiff.append(reinterpret_cast<const char*>(&altDen), 4);
+
+    ExifMetadata meta = ExifEngine::parseData(tiff);
+    QVERIFY(meta.isValid);
+    QVERIFY(meta.gps.hasAltitude);
+    QVERIFY(std::abs(meta.gps.altitude - (-42.5)) < 0.001);
+    QCOMPARE(meta.rawTags.value("GPSAltitude"), QString("-42.5 m"));
+}
+
+void TestExif::testIsCleanChecksSoftwareAndDateTime()
+{
+    auto makeTiffWithTag = [](quint16 tag, const QByteArray& value) {
+        QByteArray tiff;
+        tiff.append("II\x2A\x00\x08\x00\x00\x00", 8);
+        quint16 numEntries = 1;
+        tiff.append(reinterpret_cast<const char*>(&numEntries), 2);
+        quint16 typeAscii = 2;
+        QByteArray bytes = value + '\0';
+        quint32 count = static_cast<quint32>(bytes.size());
+        quint32 offset = 8 + 2 + 12 + 4;
+        tiff.append(reinterpret_cast<const char*>(&tag), 2);
+        tiff.append(reinterpret_cast<const char*>(&typeAscii), 2);
+        tiff.append(reinterpret_cast<const char*>(&count), 4);
+        tiff.append(reinterpret_cast<const char*>(&offset), 4);
+        quint32 nextIfd = 0;
+        tiff.append(reinterpret_cast<const char*>(&nextIfd), 4);
+        tiff.append(bytes);
+        return tiff;
+    };
+
+    const ExifMetadata swMeta = ExifEngine::parseData(makeTiffWithTag(0x0131, "Adobe Photoshop"));
+    QVERIFY(swMeta.isValid);
+    QCOMPARE(swMeta.camera.software, QString("Adobe Photoshop"));
+    QVERIFY(!swMeta.isClean());
+
+    const ExifMetadata dtMeta = ExifEngine::parseData(makeTiffWithTag(0x0132, "2026:01:02 03:04:05"));
+    QVERIFY(dtMeta.isValid);
+    QCOMPARE(dtMeta.timestamps.dateTime, QString("2026:01:02 03:04:05"));
+    QVERIFY(!dtMeta.isClean());
+}
+
+void TestExif::testPngStripsIccpAndPreservesSafeChunks()
+{
+    QImage img(16, 16, QImage::Format_RGBA8888);
+    img.fill(Qt::red);
+    QByteArray pngData;
+    QBuffer buf(&pngData);
+    QVERIFY(buf.open(QIODevice::WriteOnly));
+    QVERIFY(img.save(&buf, "PNG"));
+
+    auto makeChunk = [](const char* type4, const QByteArray& payload) {
+        QByteArray chunk;
+        quint32 len = qToBigEndian<quint32>(static_cast<quint32>(payload.size()));
+        chunk.append(reinterpret_cast<const char*>(&len), 4);
+        chunk.append(type4, 4);
+        chunk.append(payload);
+        quint32 crc = 0;
+        chunk.append(reinterpret_cast<const char*>(&crc), 4);
+        return chunk;
+    };
+
+    const int iendPos = pngData.indexOf("IEND");
+    QVERIFY(iendPos >= 4);
+    const QByteArray iccp = makeChunk("iCCP", QByteArray("ICC\0\0x", 6));
+    const QByteArray priv = makeChunk("prVt", QByteArray("secret", 6));
+    const QByteArray srgb = makeChunk("sRGB", QByteArray("\x00", 1));
+    const QByteArray pngWithExtras = pngData.left(iendPos - 4) + srgb + iccp + priv + pngData.mid(iendPos - 4);
+
+    const auto [stripped, removed] = ExifEngine::stripData(pngWithExtras, "PNG");
+    QVERIFY(!stripped.isEmpty());
+    QVERIFY(removed.contains("iCCP Chunk"));
+    QVERIFY(removed.contains("prVt Chunk"));
+    QVERIFY(!removed.contains("sRGB Chunk"));
+    QCOMPARE(stripped.indexOf("iCCP"), -1);
+    QCOMPARE(stripped.indexOf("prVt"), -1);
+    QVERIFY(stripped.indexOf("sRGB") != -1);
+
+    QImage dec;
+    QVERIFY(dec.loadFromData(stripped, "PNG"));
+    QCOMPARE(dec.size(), QSize(16, 16));
+}
+
+void TestExif::testWebpStripsIccpAndClearsFlags()
+{
+    QByteArray webp;
+    webp.append("RIFF\x00\x00\x00\x00WEBP", 12);
+    // VP8X flags: 0x20 (ICCP) | 0x08 (EXIF) | 0x04 (XMP) | 0x10 (Alpha) = 0x3C
+    webp.append("VP8X\x0A\x00\x00\x00\x3C\x00\x00\x00\x0F\x00\x00\x0F\x00\x00", 18);
+    webp.append("ICCP\x04\x00\x00\x00\x01\x02\x03\x04", 12);
+    webp.append("EXIF\x08\x00\x00\x00II\x2A\x00\x08\x00\x00\x00", 16);
+    webp.append("XMP \x04\x00\x00\x00<x/>", 12);
+    webp.append("VP8 \x04\x00\x00\x00\x00\x00\x00\x00", 12);
+    qToLittleEndian<quint32>(static_cast<quint32>(webp.size() - 8), webp.data() + 4);
+
+    const auto [stripped, removed] = ExifEngine::stripData(webp, "WEBP");
+    QVERIFY(!stripped.isEmpty());
+    QVERIFY(removed.contains("ICCP Chunk"));
+    QVERIFY(removed.contains("EXIF Chunk"));
+    QVERIFY(removed.contains("XMP Chunk"));
+    QCOMPARE(stripped.indexOf("ICCP"), -1);
+    QCOMPARE(stripped.indexOf("EXIF"), -1);
+    QCOMPARE(stripped.indexOf("XMP "), -1);
+
+    const int vp8xIdx = stripped.indexOf("VP8X");
+    QVERIFY(vp8xIdx >= 12);
+    const quint8 flagsAfter = static_cast<quint8>(stripped.at(vp8xIdx + 8));
+    QCOMPARE(flagsAfter, static_cast<quint8>(0x10)); // Alpha preserved, ICCP/EXIF/XMP cleared
 }
 
 QTEST_MAIN(TestExif)

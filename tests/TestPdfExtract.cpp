@@ -182,6 +182,84 @@ private slots:
         QCOMPARE(extension, QStringLiteral("png"));
         QCOMPARE(QImage::fromData(bytes, "PNG").size(), image.size());
     }
+
+    void rejectsOversizedImageDimensions() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray pdf = testPdf({
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R "
+            "/Resources << /XObject << /Huge 5 0 R >> >> >>",
+            pdfStream({}, "/Huge Do"),
+            pdfStream("/Type /XObject /Subtype /Image /Width 20000 /Height 20000 /ColorSpace /DeviceRGB "
+                      "/BitsPerComponent 8 /Filter /DCTDecode", QByteArray("\xFF\xD8\xFF\xD9", 4))
+        });
+
+        QFile file(dir.filePath("oversized.pdf"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(pdf), pdf.size());
+        file.close();
+
+        const auto scanRes = PdfImageExtractor::scan(file.fileName());
+        QVERIFY2(scanRes.success(), qPrintable(scanRes.error));
+        QVERIFY(scanRes.images.isEmpty());
+
+        QVERIFY(PdfImageExtractor::extractFullImage(file.fileName(), 1, 0).isNull());
+        QString ext;
+        QVERIFY(PdfImageExtractor::extractImageBytes(file.fileName(), 1, 0, ext).isEmpty());
+    }
+
+    void exportMultipleImagesAcrossPagesAndSelection() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString pdfPath = dir.filePath("multi.pdf");
+
+        {
+            QPdfWriter writer(pdfPath);
+            writer.setPageSize(QPageSize(QPageSize::A4));
+            writer.setResolution(72);
+            QPainter painter(&writer);
+
+            QImage img1(64, 64, QImage::Format_ARGB32_Premultiplied);
+            img1.fill(QColor(255, 0, 0, 128));
+            QImage img2(64, 64, QImage::Format_RGB32);
+            img2.fill(Qt::green);
+            painter.drawImage(QPoint(20, 20), img1);
+            painter.drawImage(QPoint(120, 20), img2);
+
+            writer.newPage();
+            QImage img3(64, 64, QImage::Format_RGB32);
+            img3.fill(Qt::blue);
+            painter.drawImage(QPoint(20, 20), img3);
+            painter.end();
+        }
+
+        ScanOptions opts;
+        opts.minWidth = 10;
+        opts.minHeight = 10;
+        auto scanRes = PdfImageExtractor::scan(pdfPath, opts);
+        QVERIFY2(scanRes.success(), qPrintable(scanRes.error));
+        QVERIFY(scanRes.images.size() >= 3);
+
+        // Deselect one entry and verify only selected entries are exported
+        scanRes.images[0].selected = false;
+        const int expectedCount = scanRes.images.size() - 1;
+
+        int progressCalls = 0;
+        const QString exportDir = dir.filePath("out");
+        const auto exportRes = PdfImageExtractor::exportImages(
+            pdfPath, scanRes.images, exportDir, {},
+            [&](int current, int total, const QString&) {
+                ++progressCalls;
+                QVERIFY(current >= 1 && current <= total);
+                QCOMPARE(total, expectedCount);
+            });
+
+        QVERIFY2(exportRes.success(), qPrintable(exportRes.error));
+        QCOMPARE(exportRes.exportedCount, expectedCount);
+        QCOMPARE(progressCalls, expectedCount);
+    }
 };
 
 } // namespace

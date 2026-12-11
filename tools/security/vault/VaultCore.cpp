@@ -8,8 +8,13 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QtEndian>
+#include <algorithm>
+#include <limits>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <bcrypt.h>
 #pragma comment(lib, "bcrypt.lib")
@@ -18,6 +23,33 @@
 namespace vault {
 
 namespace {
+
+void secureWipeMemory(void* ptr, size_t len)
+{
+    if (!ptr || len == 0) return;
+#ifdef _WIN32
+    SecureZeroMemory(ptr, len);
+#else
+    volatile unsigned char* p = static_cast<volatile unsigned char*>(ptr);
+    while (len--) {
+        *p++ = 0;
+    }
+#endif
+}
+
+struct ByteArrayWiper {
+    QByteArray& buffer;
+    explicit ByteArrayWiper(QByteArray& b) : buffer(b) {}
+    ~ByteArrayWiper() { wipe(buffer); }
+    ByteArrayWiper(const ByteArrayWiper&) = delete;
+    ByteArrayWiper& operator=(const ByteArrayWiper&) = delete;
+
+    static void wipe(QByteArray& b) {
+        if (!b.isEmpty()) {
+            secureWipeMemory(b.data(), static_cast<size_t>(b.size()));
+        }
+    }
+};
 
 bool isSafeFilename(const QString& filename)
 {
@@ -107,7 +139,7 @@ RpxHeader VaultCore::inspectHeader(QIODevice& input) {
             return header;
         }
         header.iterations = static_cast<int>(qFromBigEndian(itersBe));
-        if (header.iterations < 1000 || header.iterations > 10000000) {
+        if (header.iterations < MIN_PBKDF2_ITERATIONS || header.iterations > MAX_PBKDF2_ITERATIONS) {
             header.errorMessage = "Invalid PBKDF2 iterations in header.";
             return header;
         }
@@ -183,9 +215,14 @@ bool VaultCore::deriveKeyPbkdf2(const QString& password,
 #ifdef _WIN32
     BCRYPT_ALG_HANDLE hPrf = NULL;
     NTSTATUS status = BCryptOpenAlgorithmProvider(&hPrf, BCRYPT_SHA256_ALGORITHM, NULL, BCRYPT_ALG_HANDLE_HMAC_FLAG);
-    if (!BCRYPT_SUCCESS(status)) return false;
+    if (!BCRYPT_SUCCESS(status)) {
+        ByteArrayWiper::wipe(outKey);
+        outKey.clear();
+        return false;
+    }
 
-    const QByteArray pwdUtf8 = password.toUtf8();
+    QByteArray pwdUtf8 = password.toUtf8();
+    ByteArrayWiper pwdWiper(pwdUtf8);
     status = BCryptDeriveKeyPBKDF2(hPrf,
                                    reinterpret_cast<PUCHAR>(const_cast<char*>(pwdUtf8.constData())),
                                    static_cast<ULONG>(pwdUtf8.size()),
@@ -196,8 +233,15 @@ bool VaultCore::deriveKeyPbkdf2(const QString& password,
                                    32,
                                    0);
     BCryptCloseAlgorithmProvider(hPrf, 0);
-    return BCRYPT_SUCCESS(status);
+    if (!BCRYPT_SUCCESS(status)) {
+        ByteArrayWiper::wipe(outKey);
+        outKey.clear();
+        return false;
+    }
+    return true;
 #else
+    ByteArrayWiper::wipe(outKey);
+    outKey.clear();
     return false;
 #endif
 }
@@ -252,15 +296,25 @@ QByteArray VaultCore::encryptBytes(const QByteArray& plainData,
                                    const QString& originalFilename,
                                    const QString& password,
                                    int iterations) {
+    if (iterations < MIN_PBKDF2_ITERATIONS || iterations > MAX_PBKDF2_ITERATIONS) return {};
     if (!isSafeFilename(originalFilename) || originalFilename.toUtf8().size() > 4096) return {};
+
+    const qint64 plainSize = plainData.size();
+    if (plainSize > MAX_VAULT_FILE_BYTES ||
+        plainSize > (std::numeric_limits<int>::max)() ||
+        static_cast<quint64>(plainSize) > static_cast<quint64>((std::numeric_limits<unsigned long>::max)())) {
+        return {};
+    }
+
     const QByteArray salt = generateRandomBytes(SALT_SIZE);
     const QByteArray iv = generateRandomBytes(IV_SIZE);
     if (salt.size() != SALT_SIZE || iv.size() != IV_SIZE) return {};
-    const int64_t plainLength = plainData.size();
+    const int64_t plainLength = plainSize;
 
     const QByteArray header = serializeHeaderV2(salt, iv, iterations, originalFilename, plainLength);
 
     QByteArray key;
+    ByteArrayWiper keyWiper(key);
     if (!deriveKeyPbkdf2(password, salt, iterations, key)) {
         return {};
     }
@@ -345,10 +399,23 @@ VaultResult VaultCore::decryptBytes(const QByteArray& rpxBytes,
         return res;
     }
 
+    if (header.plainLength < 0 || header.plainLength != expectedCipherSize) {
+        res.errorMessage = "RPX container plain length does not match payload size.";
+        return res;
+    }
+
+    if (expectedCipherSize > MAX_VAULT_FILE_BYTES ||
+        expectedCipherSize > (std::numeric_limits<int>::max)() ||
+        static_cast<quint64>(expectedCipherSize) > static_cast<quint64>((std::numeric_limits<unsigned long>::max)())) {
+        res.errorMessage = "RPX container payload exceeds maximum supported size.";
+        return res;
+    }
+
     const char* cipherPtr = rpxBytes.constData() + headerSize;
     const char* tagPtr = rpxBytes.constData() + headerSize + expectedCipherSize;
 
     QByteArray key;
+    ByteArrayWiper keyWiper(key);
     if (!deriveKeyPbkdf2(password, header.salt, header.iterations, key)) {
         res.errorMessage = "Key derivation failed.";
         return res;
@@ -408,6 +475,7 @@ VaultResult VaultCore::decryptBytes(const QByteArray& rpxBytes,
     BCryptCloseAlgorithmProvider(hAes, 0);
 
     if (!BCRYPT_SUCCESS(status)) {
+        ByteArrayWiper::wipe(outPlainData);
         outPlainData.clear();
         res.errorMessage = "Incorrect password or container data has been tampered with.";
         return res;
@@ -441,10 +509,16 @@ VaultResult VaultCore::encryptFile(const QString& sourceFilePath,
         res.errorMessage = QString("Cannot read source file: %1").arg(sourceFilePath);
         return res;
     }
+    if (srcFile.size() < 0 || srcFile.size() > MAX_VAULT_FILE_BYTES) {
+        res.errorMessage = QString("Source file exceeds maximum supported size (%1 MB).")
+                               .arg(MAX_VAULT_FILE_BYTES / (1024 * 1024));
+        return res;
+    }
 
     QFileInfo srcInfo(sourceFilePath);
     const QString origFilename = srcInfo.fileName();
-    const QByteArray plainData = srcFile.readAll();
+    QByteArray plainData = srcFile.readAll();
+    ByteArrayWiper plainWiper(plainData);
     if (srcFile.error() != QFileDevice::NoError) {
         res.errorMessage = QString("Failed to read source file: %1").arg(sourceFilePath);
         return res;
@@ -496,6 +570,11 @@ VaultResult VaultCore::decryptFile(const QString& rpxFilePath,
         res.errorMessage = QString("Cannot open container file: %1").arg(rpxFilePath);
         return res;
     }
+    if (rpxFile.size() < 0 || rpxFile.size() > MAX_VAULT_CONTAINER_BYTES) {
+        res.errorMessage = QString("Container file exceeds maximum supported size (%1 MB).")
+                               .arg(MAX_VAULT_FILE_BYTES / (1024 * 1024));
+        return res;
+    }
 
     const QByteArray rpxData = rpxFile.readAll();
     if (rpxFile.error() != QFileDevice::NoError) {
@@ -505,6 +584,7 @@ VaultResult VaultCore::decryptFile(const QString& rpxFilePath,
     rpxFile.close();
 
     QByteArray plainData;
+    ByteArrayWiper plainWiper(plainData);
     const VaultResult decRes = decryptBytes(rpxData, password, plainData);
     if (!decRes.success) {
         return decRes;

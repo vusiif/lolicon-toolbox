@@ -229,6 +229,7 @@ void parseTiffBlock(const quint8* tiffData, qint64 tiffSize, ExifMetadata& meta)
         double latDeg = 0.0, latMin = 0.0, latSec = 0.0;
         double lonDeg = 0.0, lonMin = 0.0, lonSec = 0.0;
         bool hasLat = false, hasLon = false;
+        bool altBelowSeaLevel = false;
 
         for (int e = 0; e < numGps; ++e) {
             const qint64 entryOffset = static_cast<qint64>(gpsIfdOffset) + 2 + e * 12;
@@ -270,7 +271,7 @@ void parseTiffBlock(const quint8* tiffData, qint64 tiffSize, ExifMetadata& meta)
             case 0x0005: { // GPSAltitudeRef
                 if (valOffset < tiffSize) {
                     quint8 ref = ctx.data[valOffset];
-                    if (ref == 1) meta.gps.altitude = -std::abs(meta.gps.altitude);
+                    if (ref == 1) altBelowSeaLevel = true;
                 }
                 break;
             }
@@ -278,7 +279,6 @@ void parseTiffBlock(const quint8* tiffData, qint64 tiffSize, ExifMetadata& meta)
                 if (valOffset + 8 <= tiffSize) {
                     meta.gps.altitude = ctx.readRational(valOffset);
                     meta.gps.hasAltitude = true;
-                    meta.rawTags["GPSAltitude"] = QString("%1 m").arg(meta.gps.altitude, 0, 'f', 1);
                 }
                 break;
             }
@@ -298,6 +298,13 @@ void parseTiffBlock(const quint8* tiffData, qint64 tiffSize, ExifMetadata& meta)
             default:
                 break;
             }
+        }
+
+        if (meta.gps.hasAltitude) {
+            if (altBelowSeaLevel) {
+                meta.gps.altitude = -std::abs(meta.gps.altitude);
+            }
+            meta.rawTags["GPSAltitude"] = QString("%1 m").arg(meta.gps.altitude, 0, 'f', 1);
         }
 
         if (hasLat && hasLon) {
@@ -437,7 +444,15 @@ ImageChunk readWebpChunk(QByteArrayView data, qsizetype pos)
     return {data.sliced(pos, 4), static_cast<qsizetype>(length), 8 + static_cast<qsizetype>(paddedLength)};
 }
 
-// Losslessly strips ancillary metadata chunks from PNG bytes
+bool isPreservedPngChunk(QByteArrayView type)
+{
+    return type == "IHDR" || type == "PLTE" || type == "IDAT" || type == "IEND" ||
+           type == "sRGB" || type == "gAMA" || type == "cHRM" || type == "tRNS" ||
+           type == "bKGD" || type == "pHYs" || type == "sBIT" ||
+           type == "acTL" || type == "fcTL" || type == "fdAT";
+}
+
+// Losslessly strips metadata and non-critical private chunks from PNG bytes
 QPair<QByteArray, QStringList> stripPng(const QByteArray& input)
 {
     QStringList removed;
@@ -449,8 +464,7 @@ QPair<QByteArray, QStringList> stripPng(const QByteArray& input)
     for (qsizetype pos = 8; pos < input.size();) {
         const auto chunk = readPngChunk(input, pos);
         if (!chunk.totalSize) return {};
-        if (chunk.type == "eXIf" || chunk.type == "tEXt" || chunk.type == "zTXt" ||
-            chunk.type == "iTXt" || chunk.type == "tIME") {
+        if (!isPreservedPngChunk(chunk.type)) {
             const QString desc = QString::fromLatin1(chunk.type) + " Chunk";
             if (!removed.contains(desc)) removed.append(desc);
         } else {
@@ -479,7 +493,7 @@ QPair<QByteArray, QStringList> stripWebp(const QByteArray& input)
     for (qsizetype pos = 12; pos < end;) {
         const auto chunk = readWebpChunk(QByteArrayView(input).first(end), pos);
         if (!chunk.totalSize) return {};
-        if (chunk.type == "EXIF" || chunk.type == "XMP ") {
+        if (chunk.type == "EXIF" || chunk.type == "XMP " || chunk.type == "ICCP") {
             const QString desc = QString::fromLatin1(chunk.type).trimmed() + " Chunk";
             if (!removed.contains(desc)) removed.append(desc);
         } else {
@@ -487,7 +501,7 @@ QPair<QByteArray, QStringList> stripWebp(const QByteArray& input)
             output.append(input.constData() + pos, chunk.totalSize);
             if (chunk.type == "VP8X" && chunk.payloadSize >= 10) {
                 const auto flags = static_cast<quint8>(output[outputOffset + 8]);
-                output[outputOffset + 8] = static_cast<char>(flags & ~0x0C); // EXIF and XMP flags
+                output[outputOffset + 8] = static_cast<char>(flags & ~(0x0C | 0x20)); // EXIF, XMP, and ICCP flags
             }
         }
         pos += chunk.totalSize;
@@ -508,6 +522,13 @@ ExifMetadata ExifEngine::parse(const QString& filePath)
     if (!file.open(QIODevice::ReadOnly)) {
         ExifMetadata meta;
         meta.filePath = filePath;
+        meta.isValid = false;
+        return meta;
+    }
+    if (file.size() < 0 || file.size() > MAX_EXIF_FILE_BYTES) {
+        ExifMetadata meta;
+        meta.filePath = filePath;
+        meta.fileSizeBytes = file.size();
         meta.isValid = false;
         return meta;
     }
@@ -652,6 +673,11 @@ StripResult stripImage(const QString& inputPath, const QString& outputPath, bool
     QFile file(inputPath);
     if (!file.open(QIODevice::ReadOnly)) {
         res.errorMessage = "Failed to open input image file.";
+        return res;
+    }
+    if (file.size() < 0 || file.size() > MAX_EXIF_FILE_BYTES) {
+        res.errorMessage = QString("Input image exceeds maximum supported size (%1 MB).")
+                               .arg(MAX_EXIF_FILE_BYTES / (1024 * 1024));
         return res;
     }
     const QByteArray inputData = file.readAll();

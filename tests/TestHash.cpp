@@ -13,6 +13,7 @@ private slots:
     void testEmptyInput();
     void testVerifyMatch();
     void testFileHashing();
+    void testFileHashingProgressAndMissing();
 };
 
 void TestHash::testKnownTextHashes() {
@@ -63,6 +64,35 @@ void TestHash::testFileHashing() {
     QCOMPARE(fileRes.sha1, textRes.sha1);
     QCOMPARE(fileRes.sha256, textRes.sha256);
     QCOMPARE(fileRes.crc32, textRes.crc32);
+}
+
+void TestHash::testFileHashingProgressAndMissing() {
+    QVERIFY(!HashCalculator::calculateFile(QStringLiteral("non_existent_hash_file_999.bin")).success);
+
+    QTemporaryFile tempFile;
+    QVERIFY(tempFile.open());
+    const QByteArray content(200 * 1024, 'A');
+    QCOMPARE(tempFile.write(content), content.size());
+    tempFile.close();
+
+    qint64 lastProcessed = 0;
+    int callbackCount = 0;
+    const auto fileRes = HashCalculator::calculateFile(tempFile.fileName(), [&](qint64 processed, qint64 total) {
+        QCOMPARE(total, static_cast<qint64>(content.size()));
+        QVERIFY(processed >= lastProcessed);
+        lastProcessed = processed;
+        ++callbackCount;
+    });
+
+    const auto byteRes = HashCalculator::calculateBytes(content);
+    QVERIFY(fileRes.success);
+    QVERIFY(callbackCount >= 2);
+    QCOMPARE(lastProcessed, static_cast<qint64>(content.size()));
+    QCOMPARE(fileRes.md5, byteRes.md5);
+    QCOMPARE(fileRes.sha256, byteRes.sha256);
+    QCOMPARE(fileRes.sha512, byteRes.sha512);
+    QCOMPARE(fileRes.sha3_256, byteRes.sha3_256);
+    QCOMPARE(fileRes.crc32, byteRes.crc32);
 }
 
 QTEST_MAIN(TestHash)

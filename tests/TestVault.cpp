@@ -22,6 +22,9 @@ private slots:
     void testPayloadTamperDetection();
     void testFileEncryptionRoundTrip();
     void testRejectsNonPortableFilename();
+    void testRejectsInvalidIterations();
+    void testRejectsPlainLengthMismatch();
+    void testRejectsOversizedPlainLength();
 };
 
 void TestVault::testPasswordStrength() {
@@ -189,6 +192,72 @@ void TestVault::testFileEncryptionRoundTrip() {
 
 void TestVault::testRejectsNonPortableFilename() {
     QVERIFY(VaultCore::encryptBytes("contents", "bad:name.txt", "test-password").isEmpty());
+}
+
+void TestVault::testRejectsInvalidIterations() {
+    const QByteArray plain = "Iteration validation test";
+    QVERIFY(VaultCore::encryptBytes(plain, "ok.txt", "password", 999).isEmpty());
+    QVERIFY(VaultCore::encryptBytes(plain, "ok.txt", "password", 0).isEmpty());
+    QVERIFY(VaultCore::encryptBytes(plain, "ok.txt", "password", -100).isEmpty());
+    QVERIFY(VaultCore::encryptBytes(plain, "ok.txt", "password", MAX_PBKDF2_ITERATIONS + 1).isEmpty());
+
+    const QByteArray valid = VaultCore::encryptBytes(plain, "ok.txt", "password", MIN_PBKDF2_ITERATIONS);
+    QVERIFY(!valid.isEmpty());
+    QByteArray out;
+    QVERIFY(VaultCore::decryptBytes(valid, "password", out).success);
+    QCOMPARE(out, plain);
+}
+
+void TestVault::testRejectsPlainLengthMismatch() {
+    const QByteArray plain = "Length integrity test";
+    const QString password = "StrongPassword#123";
+    QByteArray rpxData = VaultCore::encryptBytes(plain, "doc.txt", password);
+    QVERIFY(!rpxData.isEmpty());
+
+    QBuffer buf(&rpxData);
+    QVERIFY(buf.open(QIODevice::ReadOnly));
+    QVERIFY(VaultCore::inspectHeader(buf).valid);
+    const qint64 headerSize = buf.pos();
+    buf.close();
+
+    QByteArray mismatched = rpxData;
+    const qint64 bogusLen = qToBigEndian(static_cast<qint64>(plain.size() + 1));
+    mismatched.replace(headerSize - 8, 8, reinterpret_cast<const char*>(&bogusLen), 8);
+
+    QByteArray out;
+    const auto mismatchRes = VaultCore::decryptBytes(mismatched, password, out);
+    QVERIFY(!mismatchRes.success);
+    QVERIFY(out.isEmpty());
+
+    QByteArray negative = rpxData;
+    const qint64 negLen = qToBigEndian(static_cast<qint64>(-1));
+    negative.replace(headerSize - 8, 8, reinterpret_cast<const char*>(&negLen), 8);
+
+    const auto negRes = VaultCore::decryptBytes(negative, password, out);
+    QVERIFY(!negRes.success);
+    QVERIFY(out.isEmpty());
+}
+
+void TestVault::testRejectsOversizedPlainLength() {
+    const QByteArray plain = "Oversize check";
+    const QString password = "StrongPassword#123";
+    QByteArray rpxData = VaultCore::encryptBytes(plain, "doc.txt", password);
+    QVERIFY(!rpxData.isEmpty());
+
+    QBuffer buf(&rpxData);
+    QVERIFY(buf.open(QIODevice::ReadOnly));
+    QVERIFY(VaultCore::inspectHeader(buf).valid);
+    const qint64 headerSize = buf.pos();
+    buf.close();
+
+    QByteArray oversized = rpxData;
+    const qint64 hugeLen = qToBigEndian(MAX_VAULT_FILE_BYTES + 1);
+    oversized.replace(headerSize - 8, 8, reinterpret_cast<const char*>(&hugeLen), 8);
+
+    QByteArray out;
+    const auto res = VaultCore::decryptBytes(oversized, password, out);
+    QVERIFY(!res.success);
+    QVERIFY(out.isEmpty());
 }
 
 QTEST_MAIN(TestVault)
