@@ -12,6 +12,7 @@ AiService::AiService(QObject* parent) : QObject(parent), m_provider(new OpenAICo
 bool AiService::isBusy() const { return m_provider->isBusy(); }
 bool AiService::wasOutputLimited() const { return m_provider->wasOutputLimited(); }
 bool AiService::wasReasoningRepeated() const { return m_provider->wasReasoningRepeated(); }
+bool AiService::usedThinkingFallback() const { return m_provider->usedThinkingFallback(); }
 QString AiService::receivedText() const { return m_provider->receivedText(); }
 void AiService::cancel() { m_provider->cancel(); }
 QString AiService::validate(const Configuration& c) { return OpenAICompatibleProvider::validate(c); }

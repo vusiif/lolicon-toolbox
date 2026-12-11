@@ -115,6 +115,10 @@ int main(int argc, char* argv[]) {
         int wrongLength = 0;
         const auto guide = LossyGbkRecovery::unitGuide(l.r, 0, l.r.text.size(), l.units, fills, &wrongLength);
         const auto result = LossyGbkRecovery::guided(l.damaged, guide, l.r.replacement);
+        if (!result.success || LossyGbkRecovery::lossyUtf8(result.bytes, l.r.replacement) != l.damaged) {
+            out << "repair did not reproduce the damaged input" << Qt::endl;
+            return 2;
+        }
         writeText(a[4], result.text);
         out << QStringLiteral("filled %1 of %2 spans; %3 wrong length; %4 characters contradicted the bytes; result: %5 guided, %6 unknown\n")
                    .arg(fills.size()).arg(l.units.size()).arg(wrongLength).arg(result.guideRejected).arg(result.guided).arg(result.unknown);

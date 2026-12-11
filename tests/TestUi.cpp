@@ -840,6 +840,8 @@ void TestUi::lossyRecoveryWorkflow()
     auto* output = page.findChild<ElaPlainTextEdit*>("mojibakeOutput");
     auto* aiAnalyze = page.findChild<ElaPushButton*>("mojibakeAiAnalyze");
     input->setPlainText(damaged); analyze->click(); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 10000);
+    auto* review = page.findChild<ElaPushButton*>("mojibakeAiReview");
+    QVERIFY(review && !review->isVisible());
     QVERIFY(page.findChild<QLabel*>("mojibakeStatus")->text().contains(QString::fromUtf8("受损的 GBK")));
     QVERIFY(page.findChild<QLabel*>("mojibakeStatus")->text().contains(QString::fromUtf8("无法可靠")));  // heavy damage: no AI promise
     QVERIFY(output->toPlainText().contains(QChar(0x25a1)));
@@ -885,6 +887,8 @@ void TestUi::lossyRecoveryWorkflow()
     QVERIFY(server.lastBody.contains("glossary") && server.lastBody.contains("before") && server.lastBody.contains("after"));
     QVERIFY(server.lastBody.contains("lossy_gbk_units") && server.lastBody.contains("\\\"units\\\""));
     QVERIFY(page.findChild<QLabel*>("mojibakeAiStatus")->text().contains(QString::fromUtf8("校验")));
+    QVERIFY(review->isVisible());
+    QCOMPARE(review->text(), QStringLiteral("用可读邻段复审…"));
     // A chunk is sent with the local text on both sides as read-only context.
     {
         const auto local = mojibake::LossyGbkRecovery::recover(damaged);
@@ -910,10 +914,13 @@ void TestUi::lossyRecoveryWorkflow()
     QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoveryAnalyze")->isEnabled(), 10000);
     QVERIFY(page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview")->toPlainText().contains(QChar(0x25a1)));
     auto* fileAi = page.findChild<ElaPushButton*>("fileRecoveryAiAnalyze");
+    auto* fileReview = page.findChild<ElaPushButton*>("fileRecoveryAiReview");
+    QVERIFY(fileReview && !fileReview->isVisible());
     QVERIFY(fileAi->isEnabled());
     QVERIFY(page.findChild<QLabel*>("fileRecoveryAiHint")->text().contains(QString::fromUtf8("损坏严重")));
     fileAi->click();
     QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("fileRecoveryAiCancel")->isVisible(), 10000);
+    QVERIFY(fileReview->isVisible());
     QCOMPARE(page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview")->toPlainText(), truth);
     filePage->exportCopy(copy); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoverySave")->isEnabled(), 5000);
     { QFile file(copy); QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(QString::fromUtf8(file.readAll()), truth); }

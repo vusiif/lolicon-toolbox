@@ -17,7 +17,8 @@
 namespace {
 ElaThemeType::ThemeMode systemTheme()
 {
-    const auto scheme = QGuiApplication::styleHints()->colorScheme();
+    const auto* hints = QGuiApplication::styleHints();
+    const auto scheme = hints ? hints->colorScheme() : Qt::ColorScheme::Unknown;
     if (scheme == Qt::ColorScheme::Dark) return ElaThemeType::Dark;
     if (scheme == Qt::ColorScheme::Light) return ElaThemeType::Light;
 #ifdef Q_OS_WIN
@@ -36,14 +37,16 @@ AppSettings::AppSettings(const QString& path, QObject* parent) : QObject(parent)
         : m_store->value("Appearance/theme").toString() == "light" ? ElaThemeType::Light : ElaThemeType::Dark;
     const auto preference = localePreference();
     applyLocale(preference == "system" ? localeForUiLanguages(QLocale::system().uiLanguages()) : preference);
-    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
-        if (!followsSystemTheme()) return;
-        const auto mode = systemTheme();
-        if (mode == m_themeMode) return;
-        m_themeMode = mode;
-        emit themeChanged(mode);
-    });
-    qApp->installEventFilter(this);
+    if (auto* hints = QGuiApplication::styleHints()) {
+        connect(hints, &QStyleHints::colorSchemeChanged, this, [this] {
+            if (!followsSystemTheme()) return;
+            const auto mode = systemTheme();
+            if (mode == m_themeMode) return;
+            m_themeMode = mode;
+            emit themeChanged(mode);
+        });
+    }
+    if (qApp) qApp->installEventFilter(this);
 }
 AppSettings::~AppSettings() { if (qApp && m_translator) qApp->removeTranslator(m_translator.get()); }
 QString AppSettings::textStylePreset() const {

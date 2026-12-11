@@ -345,6 +345,22 @@ quota, connection and timeout failures are reported without displaying server
 error bodies or API keys. Cancel is supported; editing text/settings discards
 old suggestions and cancels in-flight requests.
 
+After AI refinement of lossy GBK in pasted text or a text file, choose **Review
+with readable context…** to run an optional second pass. Paste readable text from
+before or after the damaged section, up to 1,000 characters per field. Starting
+review sends the reference passages and damaged chunks to the configured model.
+The model can propose alternatives for damaged spans. The app keeps changes only
+if the reconstructed bytes still reproduce the damaged source. The quality of
+the guesses depends on the model and the available context.
+
+When a diagnostic run explicitly enables MiMo thinking for lossy GBK, each
+thinking attempt is capped at 2,048 completion tokens. If streamed reasoning
+loops, takes a minute without starting an answer, or reaches the output cap
+without a usable reply, the same model retries once with thinking disabled.
+Complete structured replies at the cap still go through byte verification.
+`DiagnoseAiRefinement --thinking` also switches its remaining unsent chunks to
+non-thinking mode after a fallback.
+
 Windows API keys are encrypted with current-user
 [DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
 before storing them in settings. They are not saved in plaintext or written to

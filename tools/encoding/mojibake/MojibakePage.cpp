@@ -28,18 +28,55 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QPlainTextEdit>
+#include <QPointer>
+#include <QPushButton>
 #include <QtConcurrentRun>
 using namespace mojibake;
 void MojibakePage::showReceivedOutput(QWidget* parent, const QString& text) {
-    QDialog dialog(parent);
-    if (parent && parent->testAttribute(Qt::WA_DontShowOnScreen)) dialog.setAttribute(Qt::WA_DontShowOnScreen);
-    dialog.setWindowTitle(tr("Received AI output")); dialog.resize(780, 520);
-    auto* layout = new QVBoxLayout(&dialog);
-    auto* received = new QPlainTextEdit(&dialog); received->setObjectName("aiReceivedText");
+    QPointer<QDialog> dialog(new QDialog(parent));
+    if (parent && parent->testAttribute(Qt::WA_DontShowOnScreen)) dialog->setAttribute(Qt::WA_DontShowOnScreen);
+    dialog->setWindowTitle(tr("Received AI output")); dialog->resize(780, 520);
+    auto* layout = new QVBoxLayout(dialog);
+    auto* received = new QPlainTextEdit(dialog); received->setObjectName("aiReceivedText");
     received->setReadOnly(true); received->setPlainText(text); layout->addWidget(received);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog); layout->addWidget(buttons);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    dialog.exec();
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog); layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    dialog->exec();
+    delete dialog.data();
+}
+void MojibakePage::requestReadableContext(QWidget* parent, MojibakeAi* ai) {
+    if (!ai || !ai->canReview()) return;
+    const auto revision = ai->revision();
+    QPointer<MojibakeAi> safeAi(ai);
+    QDialog dialog(nullptr);
+    if (parent && parent->testAttribute(Qt::WA_DontShowOnScreen)) dialog.setAttribute(Qt::WA_DontShowOnScreen);
+    dialog.setWindowTitle(tr("Review with readable context"));
+    dialog.resize(560, 430);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* hint = new QLabel(tr("Paste readable text from the same document. The context and damaged chunks will be sent to %1 for review.").arg(ai->target()), &dialog);
+    hint->setWordWrap(true); layout->addWidget(hint);
+    auto* before = new QPlainTextEdit(&dialog); before->setObjectName("readableContextBefore");
+    auto* after = new QPlainTextEdit(&dialog); after->setObjectName("readableContextAfter");
+    auto* beforeLabel = new QLabel(tr("Text before the damaged section"), &dialog);
+    auto* afterLabel = new QLabel(tr("Text after the damaged section"), &dialog);
+    beforeLabel->setBuddy(before); afterLabel->setBuddy(after);
+    layout->addWidget(beforeLabel); layout->addWidget(before, 1);
+    layout->addWidget(afterLabel); layout->addWidget(after, 1);
+    auto* limit = new QLabel(tr("Fill either field. Each accepts up to %1 characters.").arg(MojibakeAi::ReadableContextCharacters), &dialog);
+    limit->setWordWrap(true); layout->addWidget(limit);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto* start = buttons->button(QDialogButtonBox::Ok); start->setText(tr("Start review")); start->setEnabled(false);
+    layout->addWidget(buttons);
+    const auto update = [before, after, start] {
+        const auto front = before->toPlainText().trimmed(), back = after->toPlainText().trimmed();
+        start->setEnabled((!front.isEmpty() || !back.isEmpty()) && front.size() <= MojibakeAi::ReadableContextCharacters &&
+                          back.size() <= MojibakeAi::ReadableContextCharacters);
+    };
+    connect(before, &QPlainTextEdit::textChanged, &dialog, update);
+    connect(after, &QPlainTextEdit::textChanged, &dialog, update);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() == QDialog::Accepted && safeAi && safeAi->revision() == revision) safeAi->review(before->toPlainText(), after->toPlainText());
 }
 namespace {
 QFrame* card(QWidget* parent) { auto* frame = new QFrame(parent); ui::styleCard(frame); return frame; }
@@ -168,6 +205,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_workspace = new RecoveryWorkspace("mojibake", "mojibakeOutput", resultCard);
     m_copy = button("mojibakeCopy"); ui::primaryButton(m_copy); m_copy->setEnabled(false);
     m_aiAnalyze = button("mojibakeAiAnalyze");
+    m_aiReview = button("mojibakeAiReview"); m_aiReview->hide();
     m_aiCancel = button("mojibakeAiCancel"); m_aiCancel->hide();
     m_aiReceived = button("mojibakeAiReceived"); m_aiReceived->hide();
     m_details = button("mojibakeDetails"); m_details->setCheckable(true); m_details->setEnabled(false);
@@ -186,6 +224,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     detailsLayout->addWidget(m_process); detailsLayout->addWidget(m_report);
     m_detailsBox->hide();
     resultLayout->addWidget(m_outputLabel); resultLayout->addWidget(m_workspace, 1); resultLayout->addLayout(resultActions);
+    resultLayout->addWidget(m_aiReview, 0, Qt::AlignLeft);
     resultLayout->addWidget(m_aiHint); resultLayout->addWidget(m_aiStatus); resultLayout->addWidget(m_aiProgress); resultLayout->addWidget(m_detailsBox);
     layout->addWidget(resultCard, 1);
     m_pages->addWidget(scroll);
@@ -215,6 +254,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
         showResult();
     });
     connect(m_aiAnalyze, &ElaPushButton::clicked, this, &MojibakePage::requestAi);
+    connect(m_aiReview, &ElaPushButton::clicked, this, [this] { requestReadableContext(this, m_ai); });
     connect(m_aiCancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
     connect(m_aiReceived, &ElaPushButton::clicked, this, [this] { showReceivedOutput(this, m_ai->receivedText()); });
     connect(m_ai, &MojibakeAi::changed, this, &MojibakePage::aiChanged);
@@ -342,16 +382,18 @@ void MojibakePage::updateAiControls() {
     const bool configured = m_ai->configured();
     const bool busy = m_ai->busy();
     const bool lossyTop = !m_result.candidates.isEmpty() && lossy(m_result.candidates.first()) && m_result.candidates.first().lossy;
-    const int chunks = lossyTop ? MojibakeAi::chunkCount(*m_result.candidates.first().lossy) : 0;
+    const int chunks = lossyTop ? m_ai->cachedChunkCount(m_result.candidates.first().lossy) : 0;
     m_aiAnalyze->setText(lossyTop ? tr("AI refinement (%n chunk(s))", nullptr, chunks) : tr("AI deep analysis"));
     m_aiAnalyze->setEnabled(configured && !busy && !m_watcher.isRunning() && !m_result.candidates.isEmpty() && (!lossyTop || chunks > 0));
+    m_aiReview->setText(tr("Review with readable context…"));
+    m_aiReview->setVisible(configured && lossyTop && !m_watcher.isRunning() && m_ai->canReview());
     m_aiCancel->setVisible(busy);
     m_aiReceived->setText(tr("Received AI output"));
     m_aiReceived->setVisible(!m_ai->receivedText().isEmpty());
     if (!configured) m_aiHint->setText(tr("Configure the AI API address and model in Settings first. Local analysis does not upload text."));
     else if (lossyTop) {
         QString hint = tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
-        hint += '\n' + m_ai->consumptionEstimate(*m_result.candidates.first().lossy);
+        hint += '\n' + m_ai->consumptionEstimate(m_result.candidates.first().lossy);
         if (const auto warning = MojibakeAi::heavyDamageWarning(*m_result.candidates.first().lossy); !warning.isEmpty()) hint += '\n' + warning;
         m_aiHint->setText(hint);
     }

@@ -5,6 +5,7 @@
 #include <QVBoxLayout>
 #include <QFileDialog>
 #include <QEvent>
+#include <QPointer>
 DiagnosticReportWidget::DiagnosticReportWidget(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(6);
     m_summary = ui::label({}, 10, ui::Tone::Primary, this); m_summary->setTextFormat(Qt::PlainText);
@@ -14,9 +15,11 @@ DiagnosticReportWidget::DiagnosticReportWidget(QWidget* parent) : QWidget(parent
     m_export = new ElaPushButton(this); m_export->setObjectName("diagnosticExport");
     layout->addWidget(m_summary); layout->addWidget(m_notice); layout->addWidget(m_export, 0, Qt::AlignLeft); layout->addWidget(m_status);
     connect(m_export, &ElaPushButton::clicked, this, [this] {
-        QFileDialog dialog(this, tr("Export diagnostic report"), "toolbox-diagnosis.json", tr("JSON report (*.json)"));
+        QPointer<DiagnosticReportWidget> safeThis(this);
+        QFileDialog dialog(nullptr, tr("Export diagnostic report"), "toolbox-diagnosis.json", tr("JSON report (*.json)"));
+        if (testAttribute(Qt::WA_DontShowOnScreen)) dialog.setAttribute(Qt::WA_DontShowOnScreen);
         dialog.setAcceptMode(QFileDialog::AcceptSave); dialog.setDefaultSuffix("json"); dialog.setFileMode(QFileDialog::AnyFile); dialog.setOption(QFileDialog::DontConfirmOverwrite);
-        if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty()) exportReport(dialog.selectedFiles().first());
+        if (dialog.exec() == QDialog::Accepted && safeThis && !dialog.selectedFiles().isEmpty()) safeThis->exportReport(dialog.selectedFiles().first());
     });
     refresh();
 }

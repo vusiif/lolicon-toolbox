@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonDocument>
+#include <QStringConverter>
 #include <QtConcurrentRun>
 #include <algorithm>
 #include <limits>
@@ -21,6 +22,35 @@ bool needsRefinement(const LossyRecovery& local, const qsizetype begin, const qs
     const auto marks = local.evidence.mid(begin, end - begin);
     return marks.contains(static_cast<char>(CharEvidence::Partial)) || marks.contains(static_cast<char>(CharEvidence::Unknown));
 }
+bool applyReviewFill(LossyRecovery& draft, const qsizetype begin, const QString& fill) {
+    auto bytes = draft.bytes;
+    auto text = draft.text;
+    auto evidence = draft.evidence;
+    if (begin < 0 || begin + fill.size() > text.size() || text.size() != evidence.size()) return false;
+    if (fill == text.mid(begin, fill.size())) return true;
+    qsizetype at = 0;
+    for (qsizetype i = 0; i < begin; ++i) at += text[i].unicode() < 0x80 ? 1 : 2;
+    QStringEncoder encoder("GBK", QStringConverter::Flag::Stateless);
+    for (qsizetype i = 0; i < fill.size(); ++i) {
+        const auto pos = begin + i;
+        const auto width = text[pos].unicode() < 0x80 ? 1 : 2;
+        if (fill[i] != QChar(LossyGbkRecovery::UnknownMark) && fill[i] != text[pos]) {
+            if (evidence[pos] == static_cast<char>(CharEvidence::Exact) || width != 2 || at + width > bytes.size()) return false;
+            const QByteArray encoded = encoder(fill.mid(i, 1));
+            if (encoder.hasError() || encoded.size() != width) return false;
+            bytes.replace(at, width, encoded);
+            text[pos] = fill[i];
+            if (evidence[pos] == static_cast<char>(CharEvidence::Unknown)) evidence[pos] = static_cast<char>(CharEvidence::Guided);
+        }
+        at += width;
+    }
+    if (text == draft.text || LossyGbkRecovery::lossyUtf8(bytes, draft.replacement) != draft.source) return false;
+    draft.bytes = std::move(bytes);
+    draft.text = std::move(text);
+    draft.evidence = std::move(evidence);
+    draft.count();
+    return true;
+}
 }
 MojibakeAi::MojibakeAi(AppSettings* settings, QObject* parent) : QObject(parent), m_settings(settings) {
     for (int i = 0; i < Parallel; ++i) {
@@ -28,13 +58,25 @@ MojibakeAi::MojibakeAi(AppSettings* settings, QObject* parent) : QObject(parent)
         m_services.push_back(service); m_running.push_back(-1);
         m_requestConfigurations.emplace_back();
         connect(service, &ai::AiService::usageReported, this, [this, i](const int tokens) {
-            if (m_settings && m_refining) m_settings->recordAiOutputUsage(m_requestConfigurations[i], tokens);
+            if (m_settings && m_refining && !m_reviewing) {
+                m_settings->recordAiOutputUsage(m_requestConfigurations[i], tokens);
+                m_estimateCache.usageValid = false;
+            }
         });
         connect(service, &ai::AiService::completed, this, [this, i](const ai::Reply& reply) { finishChunk(i, reply); });
         connect(service, &ai::AiService::failed, this, [this, i](const QString& error) { failChunk(i, error); });
         connect(service, &ai::AiService::cancelled, this, [this, i] {
             m_running[i] = -1;
-            if (m_busy && m_refining) QMetaObject::invokeMethod(this, &MojibakeAi::dispatch, Qt::QueuedConnection);
+            const auto generation = m_generation;
+            if (m_busy && m_reviewing && i == 0) {
+                QMetaObject::invokeMethod(this, [this, generation] {
+                    if (generation == m_generation) dispatchReview();
+                }, Qt::QueuedConnection);
+            } else if (m_busy && m_refining && !m_reviewing) {
+                QMetaObject::invokeMethod(this, [this, generation] {
+                    if (generation == m_generation) dispatch();
+                }, Qt::QueuedConnection);
+            }
         });
         connect(service, &ai::AiService::progress, this, [this](const bool thinking, const int characters) {
             if (m_refining) return;
@@ -43,6 +85,7 @@ MojibakeAi::MojibakeAi(AppSettings* settings, QObject* parent) : QObject(parent)
     }
     m_ticker.setInterval(1000);
     connect(&m_ticker, &QTimer::timeout, this, [this] { updateStatus(); emit changed(); });
+    if (m_settings) connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] { m_estimateCache = {}; });
 }
 MojibakeAi::~MojibakeAi() {
     for (auto* service : m_services) { static_cast<void>(service->disconnect(this)); service->cancel(); }
@@ -68,6 +111,11 @@ int MojibakeAi::chunkCount(const LossyRecovery& local) {
     for (const auto& span : refinementChunks(local)) count += needsRefinement(local, span.textBegin, span.textEnd);
     return count;
 }
+int MojibakeAi::cachedChunkCount(const std::shared_ptr<const LossyRecovery>& local) const {
+    if (!local) return 0;
+    if (m_estimateCache.valid && m_estimateCache.local.lock() == local) return m_estimateCache.chunks;
+    return chunkCount(*local);
+}
 QString MojibakeAi::consumptionEstimate(const LossyRecovery& local) const {
     if (!m_settings) return {};
     qint64 bytes = 0, requests = 0;
@@ -88,6 +136,39 @@ QString MojibakeAi::consumptionEstimate(const LossyRecovery& local) const {
     const auto [low, high] = std::minmax_element(samples.begin(), samples.end());
     result += ' ' + tr("Estimated output including reasoning: %1–%2 tokens, extrapolated from %3 local calls at this model and effort. Actual use can exceed this range; retries are extra. Estimates never stop generation.")
         .arg(requests * *low).arg(requests * *high).arg(samples.size());
+    return result;
+}
+QString MojibakeAi::consumptionEstimate(const std::shared_ptr<const LossyRecovery>& local) const {
+    if (!m_settings || !local) return {};
+    const auto locale = m_settings->locale();
+    if (m_estimateCache.valid && m_estimateCache.local.lock() == local && m_estimateCache.locale == locale) {
+        if (m_estimateCache.usageValid) return m_estimateCache.estimate;
+    } else {
+        qint64 bytes = 0, requests = 0;
+        int chunks = 0;
+        const auto glossary = LossyGbkRecovery::glossary(*local, GlossaryCharacters);
+        for (const auto& c : refinementChunks(*local)) {
+            chunks += needsRefinement(*local, c.textBegin, c.textEnd);
+            const auto [units, characters] = workload(*local, c.textBegin, c.textEnd);
+            if (!units || units > MaxUnitsPerRequest || characters > MaxUncertainCharacters) continue;
+            const auto context = unitsRequest(*local, c.textBegin, c.textEnd,
+                LossyGbkRecovery::repairUnits(*local, c.textBegin, c.textEnd, UnitCharacters), 1, 1, glossary);
+            const auto messages = ai::OpenAICompatibleProvider::messages(context, locale);
+            bytes += QJsonDocument(messages).toJson(QJsonDocument::Compact).size(); ++requests;
+        }
+        m_estimateCache = {.local = local, .locale = locale, .bytes = bytes, .requests = requests, .chunks = chunks, .valid = true, .usageValid = false};
+    }
+    QString result = tr("Estimated input: roughly %1–%2 tokens before caching (approximate; tokenizer-dependent).")
+        .arg((m_estimateCache.bytes + 5) / 6).arg((m_estimateCache.bytes + 1) / 2);
+    const auto samples = m_settings->aiOutputUsage(m_settings->aiConfiguration());
+    if (samples.isEmpty()) result += ' ' + tr("Output including reasoning: unknown until usage is reported by this model and effort setting.");
+    else {
+        const auto [low, high] = std::minmax_element(samples.begin(), samples.end());
+        result += ' ' + tr("Estimated output including reasoning: %1–%2 tokens, extrapolated from %3 local calls at this model and effort. Actual use can exceed this range; retries are extra. Estimates never stop generation.")
+            .arg(m_estimateCache.requests * *low).arg(m_estimateCache.requests * *high).arg(samples.size());
+    }
+    m_estimateCache.estimate = result;
+    m_estimateCache.usageValid = true;
     return result;
 }
 std::vector<LossySpan> MojibakeAi::refinementChunks(const LossyRecovery& local) {
@@ -118,23 +199,34 @@ QString MojibakeAi::heavyDamageWarning(const LossyRecovery& local) {
 }
 void MojibakeAi::reset() {
     ++m_generation;
+    m_verifying = 0;
+    m_busy = m_reviewing = false;
     for (int i = 0; i < Parallel; ++i) { m_running[i] = -1; m_services[i]->cancel(); }
     m_ticker.stop();
     m_chunks.clear(); m_local.reset(); m_reply = {};
     m_text.clear(); m_evidence.clear(); m_status.clear(); m_lastError.clear(); ++m_revision;
     m_received.clear();
+    m_reviewQueue.clear(); m_reviewUnits.clear(); m_readableContext = {}; m_reviewStatus.clear();
     m_queueStopped = false;
     m_done = m_failed = m_needed = 0; m_busy = m_refining = m_cancelled = false;
-    m_splits = 0;
+    m_splits = 0; m_consecutiveFailures = 0; m_requests = 0;
     emit changed();
 }
 void MojibakeAi::cancel() {
     if (!m_busy) return;
     m_received = receivedText();
+    if (m_reviewing) {
+        finishReview(tr("Review cancelled. %1 chunks contain changes that passed replay.").arg(m_reviewChanged));
+        return;
+    }
+    ++m_generation;
+    m_verifying = 0;
     m_cancelled = true;
     for (int i = 0; i < Parallel; ++i) {
-        if (m_running[i] >= 0 && m_refining) m_chunks[m_running[i]].state = Chunk::Pending;
         m_running[i] = -1; m_services[i]->cancel();
+    }
+    if (m_refining) {
+        for (auto& chunk : m_chunks) if (chunk.state == Chunk::Running) chunk.state = Chunk::Pending;
     }
     m_busy = false; m_ticker.stop();
     m_status = m_refining ? tr("AI refinement stopped: %1 of %2 chunks verified. Run it again to continue with the rest.").arg(m_done).arg(m_needed)
@@ -167,7 +259,12 @@ void MojibakeAi::refine(const std::shared_ptr<const LossyRecovery>& local) {
     if (!configured() || m_busy || !local || !local->success) return;
     if (m_refining && m_local == local) {
         // Continue: keep verified chunks, retry the rest.
-        for (auto& chunk : m_chunks) if (chunk.state == Chunk::Failed) { chunk.state = Chunk::Pending; --m_failed; }
+        ++m_generation;
+        m_verifying = 0;
+        for (auto& chunk : m_chunks) {
+            if (chunk.state == Chunk::Failed) { chunk.state = Chunk::Pending; --m_failed; }
+            else if (chunk.state == Chunk::Running) chunk.state = Chunk::Pending;
+        }
     } else {
         reset();
         m_refining = true; m_local = local;
@@ -185,11 +282,121 @@ void MojibakeAi::refine(const std::shared_ptr<const LossyRecovery>& local) {
     }
     m_cancelled = false; m_lastError.clear();
     m_queueStopped = false;
-    m_splits = 0;
+    m_splits = 0; m_consecutiveFailures = 0; m_requests = 0;
     if (!m_needed) { m_status = tr("Nothing to refine: every character is backed by surviving bytes."); emit changed(); return; }
     m_busy = true; m_elapsed.start(); m_ticker.start();
     dispatch();
     updateStatus(); emit changed();
+}
+bool MojibakeAi::canReview() const {
+    return !m_busy && !m_verifying && m_refining && std::ranges::any_of(m_chunks, [](const Chunk& chunk) {
+        return chunk.state == Chunk::Done && chunk.result &&
+               chunk.result->text.size() == chunk.result->evidence.size() &&
+               !LossyGbkRecovery::repairUnits(*chunk.result, 0, chunk.result->text.size(), UnitCharacters).isEmpty();
+    });
+}
+void MojibakeAi::review(QString before, QString after) {
+    before = before.trimmed(); after = after.trimmed();
+    if (!configured() || !canReview() || (before.isEmpty() && after.isEmpty()) ||
+        before.size() > ReadableContextCharacters || after.size() > ReadableContextCharacters) return;
+    ++m_generation;
+    m_verifying = 0;
+    m_reviewQueue.clear();
+    m_reviewUnits.clear();
+    for (int i = 0; i < static_cast<int>(m_chunks.size()); ++i) {
+        const auto& chunk = m_chunks[i];
+        if (chunk.state != Chunk::Done || !chunk.result || chunk.result->text.size() != chunk.result->evidence.size()) continue;
+        auto units = LossyGbkRecovery::repairUnits(*chunk.result, 0, chunk.result->text.size(), UnitCharacters);
+        if (units.isEmpty()) continue;
+        m_reviewQueue.push_back(i);
+        m_reviewUnits.insert(i, std::move(units));
+    }
+    if (m_reviewQueue.empty()) return;
+    std::ranges::sort(m_reviewQueue, {}, [this](int i) { return m_chunks[i].textBegin; });
+    m_readableContext = {{"before", before}, {"after", after}};
+    m_reviewNext = m_reviewChanged = 0;
+    m_requests = 0;
+    m_reviewStatus.clear(); m_received.clear();
+    m_reviewing = m_busy = true;
+    m_elapsed.start(); m_ticker.start();
+    dispatchReview();
+}
+void MojibakeAi::dispatchReview() {
+    if (!m_reviewing) return;
+    if (m_running.front() >= 0 || m_services.front()->isBusy()) { updateStatus(); emit changed(); return; }
+    if (m_reviewNext >= static_cast<int>(m_reviewQueue.size())) {
+        finishReview(tr("Review finished. %1 of %2 reviewed chunks contain changes that passed replay.")
+                         .arg(m_reviewChanged).arg(m_reviewQueue.size()));
+        return;
+    }
+    if (m_requests >= MaxRequestsPerRun) {
+        finishReview(tr("Review paused after %1 requests in one run. %2 chunks contain changes that passed replay.")
+                         .arg(MaxRequestsPerRun).arg(m_reviewChanged));
+        return;
+    }
+    const auto index = m_reviewQueue[m_reviewNext++];
+    const auto& chunk = m_chunks[index];
+    const auto reviewUnits = m_reviewUnits.value(index);
+    auto request = unitsRequest(*m_local, chunk.textBegin, chunk.textEnd, chunk.units, m_reviewNext,
+                                static_cast<int>(m_reviewQueue.size()), m_glossary);
+    request.insert("task", "lossy_gbk_review");
+    request.insert("evidence", request.value("draft"));
+    request.insert("neighbor_context", m_readableContext);
+    QString draft;
+    qsizetype at = 0;
+    for (qsizetype i = 0; i < reviewUnits.size(); ++i) {
+        const auto& unit = reviewUnits[i];
+        draft += chunk.result->text.mid(at, unit.textBegin - at);
+        draft += QStringLiteral("⟦%1:%2⟧").arg(i + 1).arg(chunk.result->text.mid(unit.textBegin, unit.textEnd - unit.textBegin));
+        at = unit.textEnd;
+    }
+    draft += chunk.result->text.mid(at);
+    request.insert("draft", draft);
+    const auto generation = m_generation;
+    m_running.front() = index;
+    ++m_requests;
+    auto config = m_settings->aiConfiguration();
+    m_requestConfigurations.front() = config;
+    m_requestConfigurations.front().apiKey.clear();
+    m_services.front()->analyze(config, request, m_settings->locale());
+    if (generation == m_generation && m_reviewing) { updateStatus(); emit changed(); }
+}
+void MojibakeAi::applyReview(const int index, const QJsonObject& replacements) {
+    if (!m_reviewing || index < 0 || index >= static_cast<int>(m_chunks.size())) return;
+    auto& chunk = m_chunks[index];
+    if (chunk.result) {
+        const auto reviewUnits = m_reviewUnits.value(index);
+        auto draft = *chunk.result;
+        for (qsizetype i = 0; i < reviewUnits.size(); ++i) {
+            const auto& unit = reviewUnits[i];
+            const auto alternatives = replacements.value(QString::number(i + 1)).toArray();
+            for (qsizetype k = 0; k < std::min<qsizetype>(3, alternatives.size()); ++k) {
+                const auto fill = alternatives[k].toString();
+                if (fill.size() != unit.textEnd - unit.textBegin) continue;
+                if (fill == draft.text.mid(unit.textBegin, fill.size()) || applyReviewFill(draft, unit.textBegin, fill)) break;
+            }
+        }
+        if (draft.text != chunk.result->text && acceptsChunk(index, draft)) {
+            chunk.result = std::move(draft);
+            ++m_reviewChanged;
+            rebuild();
+        }
+    }
+    const auto generation = m_generation;
+    QMetaObject::invokeMethod(this, [this, generation] {
+        if (generation == m_generation) dispatchReview();
+    }, Qt::QueuedConnection);
+}
+void MojibakeAi::finishReview(const QString& status) {
+    ++m_generation;
+    m_verifying = 0;
+    m_reviewing = m_busy = false;
+    m_running.front() = -1;
+    m_services.front()->cancel();
+    m_ticker.stop();
+    m_readableContext = {}; m_reviewQueue.clear(); m_reviewUnits.clear();
+    m_reviewStatus = m_status = status;
+    emit changed();
 }
 QJsonObject MojibakeAi::refineRequest(const LossyRecovery& local, const qsizetype textBegin, const qsizetype textEnd,
                                       const int chunk, const int chunks, const QStringList& glossary) {
@@ -218,7 +425,7 @@ QJsonObject MojibakeAi::unitsRequest(const LossyRecovery& local, const qsizetype
     return request;
 }
 void MojibakeAi::dispatch() {
-    if (!m_busy || !m_refining) return;
+    if (!m_busy || !m_refining || m_reviewing) return;
     if (m_queueStopped) { finish(); return; }
     for (int i = 0; i < Parallel; ++i) {
         if (m_running[i] >= 0 || m_services[i]->isBusy()) continue;
@@ -235,13 +442,22 @@ void MojibakeAi::dispatch() {
             m_lastError = tr("A damaged region exceeds the safe request size. Its local result has been kept without sending it to the API.");
             --i; continue;
         }
+        if (m_requests >= MaxRequestsPerRun) {
+            m_queueStopped = true;
+            m_lastError = tr("AI refinement paused after %1 requests in one run. Run it again to continue with the remaining chunks.").arg(MaxRequestsPerRun);
+            break;
+        }
         chunk.state = Chunk::Running; m_running[i] = next;
         auto context = m_units ? unitsRequest(*m_local, chunk.textBegin, chunk.textEnd, chunk.units, next + 1, static_cast<int>(m_chunks.size()), m_glossary)
                                : refineRequest(*m_local, chunk.textBegin, chunk.textEnd, next + 1, static_cast<int>(m_chunks.size()), m_glossary);
         if (!m_context) { context.remove("before"); context.remove("after"); context.remove("glossary"); }
-        m_requestConfigurations[i] = m_settings->aiConfiguration();
-        m_services[i]->analyze(m_requestConfigurations[i], context, m_settings->locale());
-        if (!m_busy) return;  // A synchronous failure stopped the run.
+        auto config = m_settings->aiConfiguration();
+        m_requestConfigurations[i] = config;
+        m_requestConfigurations[i].apiKey.clear();
+        ++m_requests;
+        const auto generation = m_generation;
+        m_services[i]->analyze(config, context, m_settings->locale());
+        if (generation != m_generation || !m_busy) return;  // A synchronous failure stopped the run.
     }
     finish();
 }
@@ -250,6 +466,7 @@ void MojibakeAi::finishChunk(const int service, const ai::Reply& reply) {
     const int index = m_running[service];
     m_running[service] = -1;
     if (index < 0 || !m_busy) return;
+    if (m_reviewing) { applyReview(index, reply.replacements); return; }
     if (!m_refining) {
         m_reply = reply; m_text = reply.text; m_busy = false; m_ticker.stop(); ++m_revision;
         m_status = reply.text.isEmpty() ? tr("AI could not propose a reliable recovery. See its explanation.")
@@ -273,9 +490,14 @@ void MojibakeAi::finishChunk(const int service, const ai::Reply& reply) {
         if (fills.size() == answeredChunk.wrongLength) guide.clear();  // nothing usable
     }
     if (QString(guide).remove(QChar(0x3014)).remove(QChar(0x3015)).remove(QChar(LossyGbkRecovery::UnknownMark)).trimmed().isEmpty()) {
-        m_chunks[index].state = Chunk::Failed; ++m_failed;
+        m_chunks[index].state = Chunk::Failed; ++m_failed; ++m_consecutiveFailures;
         m_lastError = tr("The AI returned no text for a chunk.");
-        QMetaObject::invokeMethod(this, &MojibakeAi::dispatch, Qt::QueuedConnection);
+        if ((m_done == 0 && m_failed >= Parallel) || m_consecutiveFailures >= Parallel * 2) {
+            stopOnRepeatedFailures(m_lastError);
+            return;
+        }
+        const auto generation = m_generation;
+        QMetaObject::invokeMethod(this, [this, generation] { if (generation == m_generation) dispatch(); }, Qt::QueuedConnection);
         updateStatus(); emit changed(); return;
     }
     // Re-solve the chunk with the AI text as a guide; surviving bytes always win.
@@ -286,51 +508,69 @@ void MojibakeAi::finishChunk(const int service, const ai::Reply& reply) {
     ++m_verifying;
     auto* watcher = new QFutureWatcher<LossyRecovery>(this);
     connect(watcher, &QFutureWatcher<LossyRecovery>::finished, this, [this, watcher, index, generation] {
-        watcher->deleteLater(); --m_verifying;
-        if (generation != m_generation || index >= static_cast<int>(m_chunks.size())) return;
+        watcher->deleteLater();
+        if (generation != m_generation) return;
+        --m_verifying;
+        if (index >= static_cast<int>(m_chunks.size())) return;
         auto& verified = m_chunks[index];
         if (const auto result = watcher->result(); result.success && verified.state == Chunk::Running && acceptsChunk(index, result)) {
-            verified.result = result; verified.state = Chunk::Done; ++m_done;
+            verified.result = result; verified.state = Chunk::Done; ++m_done; m_consecutiveFailures = 0;
         } else if (verified.state == Chunk::Running) {
-            verified.state = Chunk::Failed; ++m_failed;
+            verified.state = Chunk::Failed; ++m_failed; ++m_consecutiveFailures;
             m_lastError = tr("An AI suggestion did not preserve the original byte pattern and was not used.");
+            if ((m_done == 0 && m_failed >= Parallel) || m_consecutiveFailures >= Parallel * 2) {
+                rebuild();
+                stopOnRepeatedFailures(m_lastError);
+                return;
+            }
         }
         rebuild(); finish(); updateStatus(); emit changed();
     });
     watcher->setFuture(QtConcurrent::run([damaged, guide, replacement] { return LossyGbkRecovery::guided(damaged, guide, replacement); }));
-    QMetaObject::invokeMethod(this, &MojibakeAi::dispatch, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, [this, generation] { if (generation == m_generation) dispatch(); }, Qt::QueuedConnection);
+}
+void MojibakeAi::stopOnRepeatedFailures(const QString& error) {
+    m_queueStopped = true;
+    m_lastError = tr("AI refinement stopped after repeated failures: %1").arg(error);
+    for (int i = 0; i < Parallel; ++i) {
+        if (m_running[i] >= 0) m_chunks[m_running[i]].state = Chunk::Pending;
+        m_running[i] = -1; m_services[i]->cancel();
+    }
+    finish(); updateStatus(); emit changed();
 }
 void MojibakeAi::failChunk(const int service, const QString& error) {
     rememberReceived(service);
     const int index = m_running[service];
     m_running[service] = -1;
-    if (!m_busy) return;
+    if (index < 0 || !m_busy) return;
+    if (m_reviewing) { finishReview(tr("Review stopped. Changes that passed replay were kept. %1").arg(error)); return; }
     if (!m_queueStopped || m_lastError.isEmpty()) m_lastError = error;
     if (!m_refining) { m_busy = false; m_ticker.stop(); m_status = error; emit changed(); return; }
+    if (m_queueStopped) {
+        m_chunks[index].state = Chunk::Failed; ++m_failed;
+        finish(); updateStatus(); emit changed(); return;
+    }
     if (m_services[service]->wasReasoningRepeated()) {
-        if (index >= 0) { m_chunks[index].state = Chunk::Failed; ++m_failed; }
+        m_chunks[index].state = Chunk::Failed; ++m_failed;
         // Do not waste healthy responses already paid for. Drain existing work
         // while preventing every queued dispatch; Cancel still aborts all.
         m_queueStopped = true; m_status = m_lastError;
         finish(); updateStatus();
         emit changed(); return; // never split or retry a degenerate response automatically
     }
-    if (!m_queueStopped && index >= 0 && m_services[service]->wasOutputLimited() && splitChunk(index)) {
-        QMetaObject::invokeMethod(this, &MojibakeAi::dispatch, Qt::QueuedConnection);
+    if (m_services[service]->wasOutputLimited() && splitChunk(index)) {
+        const auto generation = m_generation;
+        QMetaObject::invokeMethod(this, [this, generation] { if (generation == m_generation) dispatch(); }, Qt::QueuedConnection);
         updateStatus(); emit changed(); return;
     }
-    if (index >= 0) { m_chunks[index].state = Chunk::Failed; ++m_failed; }
+    m_chunks[index].state = Chunk::Failed; ++m_failed; ++m_consecutiveFailures;
     // A wrong key, address or model fails every chunk: stop instead of repeating it.
-    if (m_done == 0 && m_failed >= Parallel) {
-        for (int i = 0; i < Parallel; ++i) {
-            if (m_running[i] >= 0) m_chunks[m_running[i]].state = Chunk::Pending;
-            m_running[i] = -1; m_services[i]->cancel();
-        }
-        m_busy = false; m_ticker.stop();
-        m_status = tr("AI refinement stopped after repeated failures: %1").arg(error);
-        emit changed(); return;
+    if ((m_done == 0 && m_failed >= Parallel) || m_consecutiveFailures >= Parallel * 2) {
+        stopOnRepeatedFailures(error);
+        return;
     }
-    QMetaObject::invokeMethod(this, &MojibakeAi::dispatch, Qt::QueuedConnection);
+    const auto generation = m_generation;
+    QMetaObject::invokeMethod(this, [this, generation] { if (generation == m_generation) dispatch(); }, Qt::QueuedConnection);
     updateStatus(); emit changed();
 }
 void MojibakeAi::rememberReceived(const int service) {
@@ -410,11 +650,17 @@ void MojibakeAi::finish() {
     m_status = m_failed ? tr("AI refinement finished: %1 of %2 chunks verified, %3 could not be completed within the request limits. Their local results were kept.").arg(m_done).arg(m_needed).arg(m_failed)
                         : tr("AI refinement finished: all %1 chunks were checked against the surviving bytes.").arg(m_needed);
     // Reached from queued dispatches too, where no caller reports the change.
-    QMetaObject::invokeMethod(this, &MojibakeAi::changed, Qt::QueuedConnection);
+    const auto generation = m_generation;
+    QMetaObject::invokeMethod(this, [this, generation] { if (generation == m_generation) emit changed(); }, Qt::QueuedConnection);
 }
 void MojibakeAi::updateStatus() {
     if (!m_busy) return;
     const auto seconds = m_elapsed.elapsed() / 1000;
+    if (m_reviewing) {
+        m_status = tr("Review with readable context: %1 of %2 chunks processed, %3 s elapsed.")
+                       .arg(progress()).arg(progressMaximum()).arg(seconds);
+        return;
+    }
     if (m_refining) {
         int running = 0;
         for (int i = 0; i < Parallel; ++i) running += m_running[i] >= 0;
@@ -456,6 +702,7 @@ QStringList MojibakeAi::explanation() const {
             lines << tr("AI chose a different fitting character than the local word model for %1 partly damaged characters.").arg(repicked);
         }
         lines << tr("Characters filled by AI are contextual guesses, not recovered bytes. Chunks without a verified AI reply keep the local result.");
+        if (!m_reviewStatus.isEmpty()) lines << m_reviewStatus;
         if (!m_lastError.isEmpty()) lines << tr("Last error: %1").arg(m_lastError);
         return lines;
     }

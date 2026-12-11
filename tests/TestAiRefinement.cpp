@@ -57,6 +57,7 @@ private slots:
     void decoderBoundaries();
     void corpusPlanning();
     void crossingByteSuggestionsAreRejected();
+    void readableContextReview();
     void outputLimitSplitsWithoutLosingText();
     void cappedCompleteFillsAreKept();
     void estimatesDoNotControlRequests();
@@ -65,6 +66,10 @@ private slots:
     void otherFailuresDoNotSplit();
     void oversizedAtomicSpanIsNotSent();
     void cancellationAndResume();
+    void reviewKeepsTopUnchangedAlternative();
+    void reviewMaximalSubpartOffsetDrift();
+    void cancelDuringReviewAndImmediateRestart();
+    void failChunkDuringReview();
 };
 void TestAiRefinement::boundedPlanning() {
     const auto local = fixture(150);
@@ -171,6 +176,45 @@ void TestAiRefinement::crossingByteSuggestionsAreRejected() {
     QCOMPARE(server.requests, 3);
     QVERIFY(ai.text().contains(QChar(0x25a1))); // both hints together would create a new surviving UTF-8 character
     QVERIFY(ai.status().contains("1 of 2"));
+}
+void TestAiRefinement::readableContextReview() {
+    QTemporaryDir dir;
+    AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+    QList<QJsonObject> requests;
+    server.onRequest = [&](const QByteArray& body) {
+        requests.append(refinementPrompt(body));
+        if (server.requests == 1) {
+            server.response = fillResponse(body);
+            return;
+        }
+        const QJsonObject alternatives{{"1", QJsonArray{"too long", QStringLiteral("么"), QStringLiteral("文")}},
+                                       {"2", QJsonArray{QStringLiteral("么")}}};
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"replacements", alternatives}}).toJson(QJsonDocument::Compact)));
+    };
+    MojibakeAi ai(&settings);
+    QVERIFY(!ai.canReview());
+    ai.refine(fixture(2));
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    QCOMPARE(server.requests, 1);
+    QCOMPARE(ai.text(), QStringLiteral("A中A中"));
+    QVERIFY(ai.canReview());
+    QVERIFY(!requests.first().contains("neighbor_context"));
+    ai.review({}, {});
+    QCOMPARE(server.requests, 1);
+    ai.review("Readable opening", "Readable ending");
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    QCOMPARE(server.requests, 2);
+    const auto request = requests.last();
+    QCOMPARE(request.value("task").toString(), "lossy_gbk_review");
+    QCOMPARE(request.value("draft").toString(), QStringLiteral("A⟦1:中⟧A⟦2:中⟧"));
+    const QJsonObject neighbors{{"before", "Readable opening"}, {"after", "Readable ending"}};
+    QCOMPARE(request.value("neighbor_context").toObject(), neighbors);
+    QCOMPARE(ai.text(), QStringLiteral("A文A中"));
+    QCOMPARE(ai.evidence(), QByteArray("EGEG"));
+    QVERIFY(ai.status().contains("1 of 1"));
 }
 void TestAiRefinement::cappedCompleteFillsAreKept() {
     for (const bool streaming : {false, true}) {
@@ -304,6 +348,124 @@ void TestAiRefinement::cancellationAndResume() {
     ai.refine(local); // also covers resume before the old cancelled callback arrives
     QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
     QCOMPARE(ai.text(), QString::fromUtf8("A中A中A中A中"));
+}
+void TestAiRefinement::reviewKeepsTopUnchangedAlternative() {
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+    int phase = 0;
+    server.onRequest = [&](const QByteArray& body) {
+        if (phase == 0) { server.response = fillResponse(body); return; }
+        const QJsonObject alternatives = phase == 1
+            ? QJsonObject{{"1", QJsonArray{QStringLiteral("中"), QStringLiteral("文")}},
+                          {"2", QJsonArray{QStringLiteral("国"), QStringLiteral("人")}}}
+            : QJsonObject{{"1", QJsonArray{QStringLiteral("中"), QStringLiteral("文")}},
+                          {"2", QJsonArray{QStringLiteral("国"), QStringLiteral("人")}}};
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{{"replacements", alternatives}}).toJson(QJsonDocument::Compact)));
+    };
+    MojibakeAi ai(&settings);
+    ai.refine(fixture(2));
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    QCOMPARE(ai.text(), QStringLiteral("A中A中"));
+    phase = 1;
+    ai.review("Opening", "Closing");
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    QCOMPARE(ai.text(), QStringLiteral("A中A国"));
+    phase = 2;
+    ai.review("Opening2", "Closing2");
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    QCOMPARE(ai.text(), QStringLiteral("A中A国"));
+    QVERIFY(ai.status().contains("0 of 1"));
+}
+void TestAiRefinement::reviewMaximalSubpartOffsetDrift() {
+    auto local = std::make_shared<mojibake::LossyRecovery>();
+    local->success = true;
+    local->replacement = mojibake::Utf8Replacement::MaximalSubpart;
+    local->source = QString(2, QChar(0xfffd)) + QChar('A') + QString(2, QChar(0xfffd));
+    local->bytes = QByteArray::fromHex("e4b8e4b8") + QByteArray("A") + QByteArray::fromHex("e4b8e4b8");
+    local->text = QString(2, QChar(mojibake::LossyGbkRecovery::UnknownMark)) + QChar('A') + QString(2, QChar(mojibake::LossyGbkRecovery::UnknownMark));
+    local->evidence = "UUEUU";
+    local->spans = {{0, 2, 0, 2}, {2, 3, 2, 3}, {3, 5, 3, 5}};
+    local->count();
+
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+    QList<QJsonObject> requests;
+    server.onRequest = [&](const QByteArray& body) {
+        const auto req = refinementPrompt(body);
+        requests.append(req);
+        if (server.requests == 1) {
+            server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+                {"status", "recovered"}, {"confidence", "medium"},
+                {"fills", QJsonObject{{"1", QStringLiteral("中")}, {"2", QStringLiteral("文")}}}}).toJson(QJsonDocument::Compact)));
+            return;
+        }
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"replacements", QJsonObject{{"2", QJsonArray{QStringLiteral("国")}}}}}).toJson(QJsonDocument::Compact)));
+    };
+    MojibakeAi ai(&settings);
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    QCOMPARE(ai.text(), QStringLiteral("中A文"));
+    QVERIFY(ai.canReview());
+    ai.review("Opening", "Closing");
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    QCOMPARE(requests.last().value("draft").toString(), QStringLiteral("⟦1:中⟧A⟦2:文⟧"));
+    QCOMPARE(ai.text(), QStringLiteral("中A国"));
+}
+void TestAiRefinement::cancelDuringReviewAndImmediateRestart() {
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+    server.onRequest = [&](const QByteArray& body) {
+        if (server.requests == 1) { server.response = fillResponse(body); return; }
+        if (server.requests == 2) { server.hold = true; return; }
+        server.hold = false;
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"replacements", QJsonObject{{"1", QJsonArray{QStringLiteral("文")}}}}}).toJson(QJsonDocument::Compact)));
+    };
+    MojibakeAi ai(&settings);
+    ai.refine(fixture(2));
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    ai.review("Before1", "After1");
+    QTRY_COMPARE_WITH_TIMEOUT(server.requests, 2, 3000);
+    ai.cancel();
+    QVERIFY(!ai.busy());
+    QVERIFY(ai.canReview());
+    server.hold = false;
+    ai.review("Before2", "After2");
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    QCOMPARE(server.requests, 3);
+    QCOMPARE(ai.text(), QStringLiteral("A文A中"));
+}
+void TestAiRefinement::failChunkDuringReview() {
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test"}));
+    const auto local = fixture(10);
+    const int chunks = MojibakeAi::chunkCount(*local);
+    QVERIFY(chunks >= 2);
+    server.onRequest = [&](const QByteArray& body) {
+        server.status = 200;
+        const auto req = refinementPrompt(body);
+        if (req.value("task").toString() != "lossy_gbk_review") { server.response = fillResponse(body); return; }
+        if (req.value("chunk").toInt() == 1) {
+            server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+                {"replacements", QJsonObject{{"1", QJsonArray{QStringLiteral("文")}}}}}).toJson(QJsonDocument::Compact)));
+            return;
+        }
+        server.status = 500;
+        server.response = "error";
+    };
+    MojibakeAi ai(&settings);
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    ai.review("Before", "After");
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+    QVERIFY(ai.text().startsWith(QStringLiteral("A文")));
+    QVERIFY(ai.status().contains("stopped"));
+    QVERIFY(ai.canReview());
 }
 }
 QTEST_GUILESS_MAIN(TestAiRefinement)

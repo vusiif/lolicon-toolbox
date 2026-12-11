@@ -21,6 +21,7 @@
 #include <QEvent>
 #include <QDragEnterEvent>
 #include <QMimeData>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QtConcurrentRun>
 using namespace mojibake;
@@ -71,6 +72,7 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     m_workspace->setPreviewLimit(PreviewCharacters);
     m_save = button("fileRecoverySave"); ui::primaryButton(m_save);
     m_aiAnalyze = button("fileRecoveryAiAnalyze");
+    m_aiReview = button("fileRecoveryAiReview"); m_aiReview->hide();
     m_aiCancel = button("fileRecoveryAiCancel"); m_aiCancel->hide();
     m_aiReceived = button("fileRecoveryAiReceived"); m_aiReceived->hide();
     m_detailsToggle = button("fileRecoveryDetailsToggle"); m_detailsToggle->setCheckable(true);
@@ -99,12 +101,14 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     detailsLayout->addWidget(m_details); detailsLayout->addWidget(m_report);
     m_detailsBox->hide();
     resultLayout->addWidget(m_resultLabel); resultLayout->addWidget(m_workspace, 1); resultLayout->addLayout(resultActions);
+    resultLayout->addWidget(m_aiReview, 0, Qt::AlignLeft);
     resultLayout->addLayout(saveOptions); resultLayout->addWidget(m_aiHint); resultLayout->addWidget(m_aiStatus);
     resultLayout->addWidget(m_aiProgress); resultLayout->addWidget(m_detailsBox);
     layout->addWidget(resultCard, 1);
     connect(m_open, &ElaPushButton::clicked, this, [this] {
+        QPointer<TextFileRecoveryPage> safeThis(this);
         if (const auto path = QFileDialog::getOpenFileName(this, tr("Open a text file"), {}, tr("Text files (*.txt *.csv *.log *.json *.ini *.xml *.yaml *.yml *.cpp *.h *.py *.md);;All files (*)"));
-            !path.isEmpty()) openFile(path);
+            safeThis && !path.isEmpty()) safeThis->openFile(path);
     });
     connect(m_analyze, &ElaPushButton::clicked, this, [this] { openFile(m_path); });
     connect(m_cancel, &ElaPushButton::clicked, this, [this] { if (m_cancelToken) m_cancelToken->store(true); });
@@ -113,14 +117,17 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     connect(m_workspace, &RecoveryWorkspace::selectionChanged, this, [this] { m_savedPath.clear(); m_saveError.clear(); refresh(); });
     connect(m_detailsToggle, &ElaPushButton::toggled, m_detailsBox, &QWidget::setVisible);
     connect(m_save, &ElaPushButton::clicked, this, [this] {
+        QPointer<TextFileRecoveryPage> safeThis(this);
         const QFileInfo source(m_path);
         const auto suggested = source.dir().filePath(source.completeBaseName() + ".repaired" + (source.suffix().isEmpty() ? "" : "." + source.suffix()));
-        QFileDialog dialog(this, tr("Create a repaired copy"), suggested);
+        QFileDialog dialog(nullptr, tr("Create a repaired copy"), suggested);
+        if (testAttribute(Qt::WA_DontShowOnScreen)) dialog.setAttribute(Qt::WA_DontShowOnScreen);
         dialog.setAcceptMode(QFileDialog::AcceptSave); dialog.setFileMode(QFileDialog::AnyFile);
         dialog.setOption(QFileDialog::DontConfirmOverwrite); // Backend always rejects existing paths.
-        if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty()) exportCopy(dialog.selectedFiles().first());
+        if (dialog.exec() == QDialog::Accepted && safeThis && !dialog.selectedFiles().isEmpty()) safeThis->exportCopy(dialog.selectedFiles().first());
     });
     connect(m_aiAnalyze, &ElaPushButton::clicked, this, &TextFileRecoveryPage::requestAi);
+    connect(m_aiReview, &ElaPushButton::clicked, this, [this] { MojibakePage::requestReadableContext(this, m_ai); });
     connect(m_aiCancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
     connect(m_aiReceived, &ElaPushButton::clicked, this, [this] { MojibakePage::showReceivedOutput(this, m_ai->receivedText()); });
     connect(m_ai, &MojibakeAi::changed, this, &TextFileRecoveryPage::aiChanged);
@@ -285,19 +292,21 @@ void TextFileRecoveryPage::aiChanged() {
 void TextFileRecoveryPage::updateAiControls() {
     const bool configured = m_ai->configured(), busy = m_ai->busy();
     const bool lossyFile = lossyTop();
-    const int chunks = lossyFile ? MojibakeAi::chunkCount(*m_result.candidates.first().lossy) : 0;
+    const int chunks = lossyFile ? m_ai->cachedChunkCount(m_result.candidates.first().lossy) : 0;
     const auto plain = std::ranges::find_if(m_result.candidates, [](const auto& c) { return c.repairPath.isEmpty(); });
     const bool small = !m_result.candidates.isEmpty() &&
         (plain != m_result.candidates.end() ? plain->text : m_result.candidates.first().text).toUtf8().size() <= MaxSuggestionBytes;
     m_aiAnalyze->setText(lossyFile ? MojibakePage::tr("AI refinement (%n chunk(s))", nullptr, chunks) : MojibakePage::tr("AI deep analysis"));
     m_aiAnalyze->setEnabled(configured && !busy && !m_analysis.isRunning() && (lossyFile ? chunks > 0 : small));
+    m_aiReview->setText(MojibakePage::tr("Review with readable context…"));
+    m_aiReview->setVisible(configured && lossyFile && !m_analysis.isRunning() && m_ai->canReview());
     m_aiCancel->setVisible(busy);
     m_aiReceived->setText(MojibakePage::tr("Received AI output"));
     m_aiReceived->setVisible(!m_ai->receivedText().isEmpty());
     if (!configured) m_aiHint->setText(MojibakePage::tr("Configure the AI API address and model in Settings first. Local analysis does not upload text."));
     else if (lossyFile) {
         QString hint = MojibakePage::tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
-        hint += '\n' + m_ai->consumptionEstimate(*m_result.candidates.first().lossy);
+        hint += '\n' + m_ai->consumptionEstimate(m_result.candidates.first().lossy);
         if (const auto warning = MojibakeAi::heavyDamageWarning(*m_result.candidates.first().lossy); !warning.isEmpty()) hint += '\n' + warning;
         m_aiHint->setText(hint);
     }

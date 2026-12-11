@@ -2,6 +2,7 @@
 #include "LossyGbkRecovery.h"
 #include "ai/AiProvider.h"
 #include <QElapsedTimer>
+#include <QHash>
 #include <QJsonObject>
 #include <QObject>
 #include <QTimer>
@@ -22,6 +23,7 @@ public:
     static constexpr int MaxUncertainCharacters = 24;
     static constexpr int MaxSplitDepth = 2;
     static constexpr int MaxAutomaticSplits = 4; // at most eight additional requests per run
+    static constexpr int MaxRequestsPerRun = 200;
     static constexpr int Parallel = 3;
     // Alternatives listed for each partial character: the top five hold the
     // original about four times in five, against one in two for the top one.
@@ -29,6 +31,7 @@ public:
     // Read-only text on each side of a chunk, so a sentence cut by the chunk
     // boundary is still understood, and the length of the document glossary.
     static constexpr int ContextCharacters = 150;
+    static constexpr int ReadableContextCharacters = 1000;
     static constexpr int GlossaryCharacters = 400;
     // The request for one chunk: its draft, the neighbouring text and the glossary.
     static QJsonObject refineRequest(const mojibake::LossyRecovery& local, qsizetype textBegin, qsizetype textEnd,
@@ -46,7 +49,9 @@ public:
     QString target() const;  // "address · model"
     bool busy() const { return m_busy; }
     static int chunkCount(const mojibake::LossyRecovery& local);
+    int cachedChunkCount(const std::shared_ptr<const mojibake::LossyRecovery>& local) const;
     QString consumptionEstimate(const mojibake::LossyRecovery& local) const;
+    QString consumptionEstimate(const std::shared_ptr<const mojibake::LossyRecovery>& local) const;
     // Both the estimate and dispatch use this plan. Bound inference work, not
     // just readable text length, and only cut at independent source spans.
     static std::vector<mojibake::LossySpan> refinementChunks(const mojibake::LossyRecovery& local);
@@ -59,6 +64,8 @@ public:
     static QString heavyDamageWarning(const mojibake::LossyRecovery& local);
     void suggest(const QString& original, const QList<mojibake::Candidate>& candidates, bool possibleLoss);
     void refine(const std::shared_ptr<const mojibake::LossyRecovery>& local);
+    bool canReview() const;
+    void review(QString before, QString after);
     // On by default. Off sends each chunk without neighbouring text or glossary,
     // to measure what the context is worth (tests/RunAiRefinement.cpp).
     void setContextEnabled(bool enabled) { m_context = enabled; }
@@ -76,8 +83,8 @@ public:
     QByteArray evidence() const { return m_evidence; }
     QString status() const { return m_status; }
     QStringList explanation() const;
-    int progress() const { return m_done + m_failed; }
-    int progressMaximum() const { return m_needed; }
+    int progress() const { return m_reviewing ? m_reviewNext - (m_running.front() >= 0) : m_done + m_failed; }
+    int progressMaximum() const { return m_reviewing ? static_cast<int>(m_reviewQueue.size()) : m_needed; }
 signals:
     void changed();
 private:
@@ -92,31 +99,52 @@ private:
         bool outputLimited = false;
     };
     void dispatch();
+    void dispatchReview();
+    void applyReview(int index, const QJsonObject& replacements);
+    void finishReview(const QString& status);
     void finishChunk(int service, const ai::Reply& reply);
     void failChunk(int service, const QString& error);
     void rememberReceived(int service);
     bool splitChunk(int index);
     bool acceptsChunk(int index, const mojibake::LossyRecovery& result) const;
     void rebuild();
+    void stopOnRepeatedFailures(const QString& error);
     void updateStatus();
     void finish();
+    struct EstimateCache {
+        std::weak_ptr<const mojibake::LossyRecovery> local;
+        QString locale;
+        qint64 bytes = 0;
+        qint64 requests = 0;
+        int chunks = 0;
+        bool valid = false;
+        bool usageValid = false;
+        QString estimate;
+    };
     AppSettings* m_settings;
     std::vector<ai::AiService*> m_services;
     std::vector<int> m_running;  // chunk index per service, or -1
     std::vector<ai::Configuration> m_requestConfigurations;
     std::vector<Chunk> m_chunks;
+    std::vector<int> m_reviewQueue;
+    QHash<int, QList<mojibake::RepairUnit>> m_reviewUnits;
     std::shared_ptr<const mojibake::LossyRecovery> m_local;
     QStringList m_glossary;
     ai::Reply m_reply;
     QString m_text, m_status, m_lastError;
     QString m_received;
+    QJsonObject m_readableContext;
+    QString m_reviewStatus;
     QByteArray m_evidence;
     QElapsedTimer m_elapsed;
     QTimer m_ticker;
+    mutable EstimateCache m_estimateCache;
     quint64 m_generation = 0, m_revision = 0;
     int m_done = 0, m_failed = 0, m_needed = 0, m_verifying = 0;
     int m_characters = 0;
-    int m_splits = 0;
+    int m_splits = 0, m_consecutiveFailures = 0, m_requests = 0;
+    int m_reviewNext = 0, m_reviewChanged = 0;
+    bool m_reviewing = false;
     bool m_queueStopped = false;
     bool m_thinking = false, m_busy = false, m_refining = false, m_cancelled = false, m_context = true, m_units = true;
 };

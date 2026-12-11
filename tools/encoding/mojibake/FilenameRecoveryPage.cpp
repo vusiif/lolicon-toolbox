@@ -15,6 +15,7 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QEvent>
+#include <QPointer>
 #include <QtConcurrentRun>
 using namespace mojibake;
 FilenameRecoveryPage::FilenameRecoveryPage(QWidget* parent) : QWidget(parent) {
@@ -55,7 +56,8 @@ FilenameRecoveryPage::FilenameRecoveryPage(QWidget* parent) : QWidget(parent) {
     layout->addWidget(m_status); layout->addWidget(m_tree); layout->addLayout(candidatesRow); layout->addLayout(nameRow);
     layout->addWidget(m_report); layout->addWidget(m_details); layout->addWidget(m_export, 0, Qt::AlignLeft); layout->addStretch();
     connect(m_open, &ElaPushButton::clicked, this, [this] {
-        if (const auto path = QFileDialog::getExistingDirectory(this, tr("Choose the source directory")); !path.isEmpty()) scanDirectory(path);
+        QPointer<FilenameRecoveryPage> safeThis(this);
+        if (const auto path = QFileDialog::getExistingDirectory(this, tr("Choose the source directory")); safeThis && !path.isEmpty()) safeThis->scanDirectory(path);
     });
     connect(m_rescan, &ElaPushButton::clicked, this, [this] { scanDirectory(m_directory); });
     connect(m_cancel, &ElaPushButton::clicked, this, [this] { if (m_cancelToken) m_cancelToken->store(true); });
@@ -68,10 +70,12 @@ FilenameRecoveryPage::FilenameRecoveryPage(QWidget* parent) : QWidget(parent) {
         selectEntry(index.isValid() ? index.siblingAtColumn(0).data(Qt::UserRole).toInt() : -1);
     });
     connect(m_export, &ElaPushButton::clicked, this, [this] {
+        QPointer<FilenameRecoveryPage> safeThis(this);
         const QFileInfo source(m_plan.root);
-        QFileDialog dialog(this, tr("Create a directory copy with these names"), source.dir().filePath(source.fileName() + ".repaired"));
+        QFileDialog dialog(nullptr, tr("Create a directory copy with these names"), source.dir().filePath(source.fileName() + ".repaired"));
+        if (testAttribute(Qt::WA_DontShowOnScreen)) dialog.setAttribute(Qt::WA_DontShowOnScreen);
         dialog.setAcceptMode(QFileDialog::AcceptSave); dialog.setFileMode(QFileDialog::AnyFile); dialog.setOption(QFileDialog::DontConfirmOverwrite);
-        if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty()) exportCopy(dialog.selectedFiles().first());
+        if (dialog.exec() == QDialog::Accepted && safeThis && !dialog.selectedFiles().isEmpty()) safeThis->exportCopy(dialog.selectedFiles().first());
     });
     connect(&m_scan, &QFutureWatcher<NamePlan>::finished, this, [this] { m_scanning = false; m_plan = m_scan.result(); m_timer.stop(); rebuildTree(); refresh(); });
     connect(&m_copy, &QFutureWatcher<NameCopyResult>::finished, this, [this] { m_copying = false; m_copyResult = m_copy.result(); m_timer.stop(); refresh(); });

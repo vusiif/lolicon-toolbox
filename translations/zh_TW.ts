@@ -1169,6 +1169,22 @@ Unavailable</source>
     <context>
         <name>MojibakeAi</name>
         <message>
+            <source>Review cancelled. %1 chunks contain changes that passed replay.</source>
+            <translation>複審已取消，%1 段中通過回放驗證的修改已保留。</translation>
+        </message>
+        <message>
+            <source>Review finished. %1 of %2 reviewed chunks contain changes that passed replay.</source>
+            <translation>複審完成，%2 段中有 %1 段的修改通過了回放驗證。</translation>
+        </message>
+        <message>
+            <source>Review stopped. Changes that passed replay were kept. %1</source>
+            <translation>複審已停止，通過回放驗證的修改已保留。%1</translation>
+        </message>
+        <message>
+            <source>Review with readable context: %1 of %2 chunks processed, %3 s elapsed.</source>
+            <translation>可讀鄰段複審已處理 %1/%2 段，已用時 %3 秒。</translation>
+        </message>
+        <message>
             <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="422" />
             <source>Finishing %1 active tasks; queued requests are paused. Cancel AI stops all remaining work.</source>
             <translation>正在等待 %1 個已發出的任務完成；待發請求已暫停。取消 AI 可停止全部剩餘任務。</translation>
@@ -1339,6 +1355,34 @@ Unavailable</source>
     </context>
     <context>
         <name>MojibakePage</name>
+        <message>
+            <source>Review with readable context</source>
+            <translation>用可讀鄰段複審</translation>
+        </message>
+        <message>
+            <source>Review with readable context…</source>
+            <translation>用可讀鄰段複審…</translation>
+        </message>
+        <message>
+            <source>Paste readable text from the same document. The context and damaged chunks will be sent to %1 for review.</source>
+            <translation>貼上同一份文件中的可讀文字。確認後，鄰段和待複審的受損片段會傳送至 %1。</translation>
+        </message>
+        <message>
+            <source>Text before the damaged section</source>
+            <translation>受損段之前的文字</translation>
+        </message>
+        <message>
+            <source>Text after the damaged section</source>
+            <translation>受損段之後的文字</translation>
+        </message>
+        <message>
+            <source>Fill either field. Each accepts up to %1 characters.</source>
+            <translation>至少填寫一欄，每欄最多 %1 個字元。</translation>
+        </message>
+        <message>
+            <source>Start review</source>
+            <translation>開始複審</translation>
+        </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="384" />
             <source>Pasted text</source>

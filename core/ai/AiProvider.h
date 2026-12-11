@@ -3,7 +3,7 @@
 #include <QJsonObject>
 #include <QStringList>
 namespace ai {
-// thinking: allow ten minutes and model-default reasoning. Otherwise MiMo and
+// thinking: allow extended reasoning. MiMo GBK requests use a bounded attempt. Otherwise MiMo and
 // DeepSeek disable thinking, while GLM Flash uses the selected effort (always enabled).
 // Not stored; only the measurement tools set it.
 struct Configuration { QString baseUrl; QString model; QString apiKey; bool thinking = false; QString reasoningEffort = "low"; };
@@ -11,6 +11,7 @@ struct Reply {
     QString text, reason, confidence, status;
     QStringList guesses;
     QJsonObject fills;  // lossy_gbk_units: unit id -> its characters (strings only)
+    QJsonObject replacements;  // lossy_gbk_review: unit id -> ranked alternatives
     int selectedCandidate = -1;
     bool outputLimited = false; // complete structured answer preserved at the output cap
 };
@@ -22,6 +23,7 @@ public:
     // Output-cap classification of the last response; never inferred from text.
     virtual bool wasOutputLimited() const { return false; }
     virtual bool wasReasoningRepeated() const { return false; }
+    virtual bool usedThinkingFallback() const { return false; }
     virtual QString receivedText() const { return {}; }
     virtual void request(const Configuration&, const QJsonObject&, const QString& language) = 0;
     virtual void cancel() = 0;

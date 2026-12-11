@@ -1,5 +1,6 @@
 #include "LazyToolPage.h"
 #include "tool/ToolPage.h"
+#include <QHideEvent>
 #include <QVBoxLayout>
 LazyToolPage::LazyToolPage(const ToolDescriptor& tool, QWidget* parent) : QWidget(parent), m_tool(tool)
 {
@@ -17,6 +18,6 @@ void LazyToolPage::showEvent(QShowEvent* event)
 }
 void LazyToolPage::hideEvent(QHideEvent* event)
 {
-    if (m_page) m_page->onDeactivated();
+    if (!event->spontaneous() && m_page) m_page->onDeactivated();
     QWidget::hideEvent(event);
 }

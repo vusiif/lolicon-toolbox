@@ -40,6 +40,7 @@ private:
     QLabel *m_fileLabel, *m_description, *m_pathLabel, *m_status, *m_sourceLabel, *m_resultLabel, *m_outputLabel, *m_newlineLabel;
     QLabel *m_aiHint, *m_aiStatus;
     ElaPushButton *m_open, *m_analyze, *m_cancel, *m_save, *m_detailsToggle, *m_aiAnalyze, *m_aiCancel, *m_aiReceived;
+    ElaPushButton* m_aiReview;
     ElaComboBox *m_source, *m_output, *m_newlines;
     ElaCheckBox* m_bom;
     ElaPlainTextEdit* m_details;

@@ -8,6 +8,7 @@ public:
     bool isBusy() const;
     bool wasOutputLimited() const;
     bool wasReasoningRepeated() const;
+    bool usedThinkingFallback() const;
     QString receivedText() const;
     void analyze(const Configuration&, const QJsonObject&, const QString& locale);
     void cancel();

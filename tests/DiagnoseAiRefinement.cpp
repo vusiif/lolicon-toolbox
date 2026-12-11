@@ -8,7 +8,7 @@
 // exactly where the AI's per-span fills are right, wrong, or off the byte.
 //
 // DiagnoseAiRefinement <corpus dir> <report file> [--model <id>] [--thinking]
-// --thinking lets a reasoning model think (allowed ten minutes per chunk).
+// --thinking enables reasoning. MiMo GBK requests have a short budget and can fall back once.
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QDir>
@@ -90,6 +90,14 @@ int main(int argc, char* argv[]) {
         std::vector<std::unique_ptr<ai::AiService>> services;
         int running = 0;
         QEventLoop loop;
+        const auto recordFallback = [&](const ai::AiService* service, const int chunk) {
+            if (!service->usedThinkingFallback()) return;
+            note(QStringLiteral("    chunk %1 used the non-thinking fallback").arg(chunk + 1));
+            if (configuration.thinking) {
+                configuration.thinking = false;
+                note("    remaining unsent chunks will use non-thinking mode");
+            }
+        };
         std::function<void(ai::AiService*)> next = [&](ai::AiService* service) {
             if (queue.empty()) { if (running == 0) loop.quit(); return; }
             const int k = queue.front(); queue.pop_front();
@@ -98,8 +106,9 @@ int main(int argc, char* argv[]) {
             if (units.isEmpty()) { next(service); return; }
             ++running; ++counts.chunks; counts.units += static_cast<int>(units.size());
             QObject::disconnect(service, nullptr, &loop, nullptr);
-            QObject::connect(service, &ai::AiService::completed, &loop, [&, service, c, units](const ai::Reply& reply) {
+            QObject::connect(service, &ai::AiService::completed, &loop, [&, service, k, c, units](const ai::Reply& reply) {
                 --running;
+                recordFallback(service, k);
                 QHash<int, QString> fills;
                 for (auto it = reply.fills.begin(); it != reply.fills.end(); ++it) {
                     bool ok = false;
@@ -131,8 +140,9 @@ int main(int argc, char* argv[]) {
                 else ++counts.failed;
                 next(service);
             });
-            QObject::connect(service, &ai::AiService::failed, &loop, [&, service](const QString& error) {
-                --running; ++counts.failed; note("    chunk failed: " + error); next(service);
+            QObject::connect(service, &ai::AiService::failed, &loop, [&, service, k](const QString& error) {
+                --running; recordFallback(service, k);
+                ++counts.failed; note("    chunk failed: " + error); next(service);
             });
             service->analyze(configuration,
                              MojibakeAi::unitsRequest(local, c.textBegin, c.textEnd, units, k + 1, static_cast<int>(chunks.size()), glossary),
