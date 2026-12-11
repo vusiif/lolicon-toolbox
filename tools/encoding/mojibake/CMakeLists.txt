@@ -2,7 +2,7 @@ add_library(MojibakeLogic STATIC EncodingConverter.h EncodingConverter.cpp
     MojibakeCandidate.h CandidateScorer.h CandidateScorer.cpp
     CandidateGenerator.h CandidateGenerator.cpp MojibakeAnalyzer.h MojibakeAnalyzer.cpp
     ByteEncodingAnalyzer.h ByteEncodingAnalyzer.cpp RecoveryOperation.h RecoveryOperation.cpp
-    FilenameRecovery.h FilenameRecovery.cpp LossyGbkRecovery.h LossyGbkRecovery.cpp)
+    FilenameRecovery.h FilenameRecovery.cpp LossyGbkRecovery.h LossyGbkInternal.h LossyGbkRecovery.cpp LossyGbkUnits.cpp)
 target_include_directories(MojibakeLogic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 find_package(Qt6 REQUIRED COMPONENTS Concurrent)
 target_link_libraries(MojibakeLogic PUBLIC Qt6::Core Qt6::Concurrent)

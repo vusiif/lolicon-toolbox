@@ -1,4 +1,4 @@
-#include "LossyGbkRecovery.h"
+#include "LossyGbkInternal.h"
 #include <QFile>
 #include <QHash>
 #include <QSet>
@@ -14,7 +14,7 @@
 #include <numeric>
 #include <ranges>
 namespace mojibake {
-namespace {
+namespace detail {
 // ---------------------------------------------------------------- UTF-8 rules
 // Bytes needed after a lead byte, or -1 if the byte cannot start a sequence.
 int trailCount(const quint8 lead) {
@@ -36,15 +36,6 @@ bool continues(const quint8* pending, const int length, const quint8 b) {
     }
     return b >= 0x80 && b <= 0xbf;
 }
-// A token of the damaged text: U+FFFD (length 0) or the UTF-8 bytes of one code point.
-struct Token { quint8 length = 0; std::array<quint8, 4> bytes{}; };
-struct Pending {
-    quint8 length = 0;
-    std::array<quint8, 4> bytes{};  // At most three stay pending; the fourth completes a sequence.
-    [[nodiscard]] quint32 key() const { return length ? static_cast<quint32>(bytes[0]) | static_cast<quint32>(bytes[1]) << 8 | static_cast<quint32>(bytes[2]) << 16 : 0; }
-};
-// Decoder position while generating bytes: next expected token and pending bytes.
-struct Cursor { int token = 0; Pending pending; };
 // Feeds one byte through a lossy UTF-8 decoder and checks each emitted token
 // against the damaged text. Returns false on contradiction.
 // perByte: the decoder writes one U+FFFD per byte of a broken sequence (Qt, .NET)
@@ -92,34 +83,6 @@ bool viable(const Cursor& c, const Token* tokens, const int end, const bool perB
     return length > c.pending.length && std::memcmp(bytes.data(), c.pending.bytes.data(), c.pending.length) == 0;
 }
 // ------------------------------------------------------------- static tables
-struct Choice { std::array<quint8, 2> bytes{}; quint8 length = 0; char16_t ch = 0; bool wild = false; };
-struct Tables {
-    std::array<std::array<char16_t, 192>, 128> gbk{};  // [lead - 0x80][trail - 0x40]
-    std::vector<quint16> bytesOf = std::vector<quint16>(65536, 0);  // char -> lead << 8 | trail
-    std::array<std::vector<Choice>, 256> byLead, byTrail;
-    std::vector<Choice> unknownContext;  // frequent characters plus one placeholder per byte-class pair
-    // Word model: a prefix tree of jieba words. A search state is a tree node,
-    // the part of a word read so far; the root is a word boundary.
-    std::vector<char16_t> nodeChar;
-    std::vector<quint32> firstChild;   // children of n: [firstChild[n], firstChild[n] + childCount[n]), sorted by character
-    std::vector<quint16> childCount;
-    std::vector<quint32> byMass;       // the same ranges, holding child nodes from the most to the least frequent
-    std::vector<float> logMass;        // log of the frequency of all words below a node
-    std::vector<float> logEnd;         // log probability that the word ends at a node
-    std::vector<quint8> depth;
-    std::vector<quint32> rootChild = std::vector<quint32>(65536, 0);
-    double oovStart = 0;               // a character that starts no dictionary word
-    bool model = false;
-    [[nodiscard]] char16_t gbkChar(const quint8 lead, const quint8 trail) const {
-        return lead >= 0x81 && lead <= 0xfe && trail >= 0x40 && trail != 0x7f && trail <= 0xfe ? gbk[lead - 0x80][trail - 0x40] : 0;
-    }
-    [[nodiscard]] quint32 child(const quint32 node, const char16_t c) const {
-        if (!node) return rootChild[c];
-        const auto first = nodeChar.begin() + firstChild[node], last = first + childCount[node];
-        const auto it = std::lower_bound(first, last, c);
-        return it != last && *it == c ? static_cast<quint32>(it - nodeChar.begin()) : 0;
-    }
-};
 // Share of a character's use as a word of its own beyond what the dictionary
 // lists, so that a character which only appears inside longer words can still
 // stand alone. A word may also end where the dictionary has no word, at a
@@ -229,7 +192,6 @@ const Tables& tables() {
     return t;
 }
 // ------------------------------------------------------------- word model
-constexpr quint32 Root = 0;  // word boundary
 double punctuation(const char16_t c) {
     switch (c) {
     case u'，': return 0.35; case u'。': return 0.2; case u'、': return 0.04; case u'“': case u'”': return 0.03;
@@ -241,19 +203,30 @@ double punctuation(const char16_t c) {
 }
 bool isHan(const char16_t c) { return (c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3400 && c <= 0x4dbf); }
 double endWord(const Tables& t, const quint32 state) { return state == Root ? 0.0 : t.logEnd[state]; }
-// Word unigram model over the prefix tree: calls next(log probability, next
-// state) for each way c can follow state, continuing the current word or
-// ending it and starting a new one.
-template <typename Next> void transitions(const Tables& t, const quint32 state, const char16_t c, Next&& next) {
-    const double end = endWord(t, state);
-    if (const double p = punctuation(c); p > 0) { next(end + std::log(p), Root); return; }
-    if (!isHan(c)) { next(end + std::log(1e-7), Root); return; }
-    if (!t.model) { next(std::log(1e-4), Root); return; }
-    if (state != Root)
-        if (const auto m = t.child(state, c)) next(static_cast<double>(t.logMass[m]) - t.logMass[state], m);
-    if (const auto r = t.rootChild[c]) next(end + t.logMass[r] - t.logMass[Root], r);
-    else next(end + t.oovStart, Root);
+// Tokens of the damaged text plus the QChar offset of each token.
+bool tokenize(const QString& text, std::vector<Token>& tokens, std::vector<qsizetype>& offsets) {
+    tokens.reserve(text.size()); offsets.reserve(text.size() + 1);
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        offsets.push_back(i);
+        char32_t u = text[i].unicode();
+        if (QChar::isHighSurrogate(u)) {
+            if (i + 1 >= text.size() || !text[i + 1].isLowSurrogate()) return false;
+            u = QChar::surrogateToUcs4(static_cast<char16_t>(u), text[++i].unicode());
+        } else if (QChar::isLowSurrogate(u)) return false;
+        Token t;
+        if (u == 0xfffd) { tokens.push_back(t); continue; }
+        if (u < 0x80) { t.length = 1; t.bytes[0] = static_cast<quint8>(u); }
+        else if (u < 0x800) { t.length = 2; t.bytes = {static_cast<quint8>(0xc0 | u >> 6), static_cast<quint8>(0x80 | (u & 0x3f))}; }
+        else if (u < 0x10000) { t.length = 3; t.bytes = {static_cast<quint8>(0xe0 | u >> 12), static_cast<quint8>(0x80 | (u >> 6 & 0x3f)), static_cast<quint8>(0x80 | (u & 0x3f))}; }
+        else { t.length = 4; t.bytes = {static_cast<quint8>(0xf0 | u >> 18), static_cast<quint8>(0x80 | (u >> 12 & 0x3f)), static_cast<quint8>(0x80 | (u >> 6 & 0x3f)), static_cast<quint8>(0x80 | (u & 0x3f))}; }
+        tokens.push_back(t);
+    }
+    offsets.push_back(text.size());
+    return true;
 }
+} // namespace detail
+using namespace detail;
+namespace {
 // ---------------------------------------------------------------- search
 // A wider beam or margin did not change accuracy on the prose fixture; the
 // model, not the search, limits quality. These values keep a 400 KB file to a few seconds.
@@ -268,7 +241,6 @@ struct Hyp {
 };
 struct Node { int parent; Choice step; bool matched; };
 Choice single(const quint8 b) { Choice c; c.bytes[0] = b; c.length = 1; c.ch = b; return c; }
-Choice pair(const quint16 bytes, const char16_t ch) { Choice c; c.bytes = {static_cast<quint8>(bytes >> 8), static_cast<quint8>(bytes)}; c.length = 2; c.ch = ch; return c; }
 struct SpanResult {
     QString text; QByteArray evidence, bytes; int guideRejected = 0; bool success = false; double score = -1e300;
     std::vector<std::pair<int, qsizetype>> pieces;  // (end token, end of text) of each independent span
@@ -450,27 +422,6 @@ private:
         return r;
     }
 };
-// Tokens of the damaged text plus the QChar offset of each token.
-bool tokenize(const QString& text, std::vector<Token>& tokens, std::vector<qsizetype>& offsets) {
-    tokens.reserve(text.size()); offsets.reserve(text.size() + 1);
-    for (qsizetype i = 0; i < text.size(); ++i) {
-        offsets.push_back(i);
-        char32_t u = text[i].unicode();
-        if (QChar::isHighSurrogate(u)) {
-            if (i + 1 >= text.size() || !text[i + 1].isLowSurrogate()) return false;
-            u = QChar::surrogateToUcs4(static_cast<char16_t>(u), text[++i].unicode());
-        } else if (QChar::isLowSurrogate(u)) return false;
-        Token t;
-        if (u == 0xfffd) { tokens.push_back(t); continue; }
-        if (u < 0x80) { t.length = 1; t.bytes[0] = static_cast<quint8>(u); }
-        else if (u < 0x800) { t.length = 2; t.bytes = {static_cast<quint8>(0xc0 | u >> 6), static_cast<quint8>(0x80 | (u & 0x3f))}; }
-        else if (u < 0x10000) { t.length = 3; t.bytes = {static_cast<quint8>(0xe0 | u >> 12), static_cast<quint8>(0x80 | (u >> 6 & 0x3f)), static_cast<quint8>(0x80 | (u & 0x3f))}; }
-        else { t.length = 4; t.bytes = {static_cast<quint8>(0xf0 | u >> 18), static_cast<quint8>(0x80 | (u >> 12 & 0x3f)), static_cast<quint8>(0x80 | (u >> 6 & 0x3f)), static_cast<quint8>(0x80 | (u & 0x3f))}; }
-        tokens.push_back(t);
-    }
-    offsets.push_back(text.size());
-    return true;
-}
 // ASCII bytes below 0x40 are never GBK trail bytes and end any pending UTF-8
 // sequence, so they split the text into spans that can be solved independently.
 bool boundary(const Token& t) { return t.length == 1 && t.bytes[0] < 0x40; }
@@ -607,379 +558,5 @@ bool LossyGbkRecovery::consistent(const QString& candidate, const QString& damag
     QStringEncoder encoder("GBK", QStringConverter::Flag::Stateless);
     const QByteArray bytes = encoder(candidate);
     return !encoder.hasError() && lossyUtf8(bytes, replacement) == damaged;
-}
-namespace {
-// Word model states, with their scores, after reading s on from live; an unknown mark ends the word before it.
-using States = std::vector<std::pair<quint32, double>>;
-States readOn(const Tables& t, States live, const QStringView s) {
-    States next;
-    for (const QChar q : s) {
-        next.clear();
-        const auto keep = [&](double score, quint32 state) {
-            for (auto& [st, sc] : next) if (st == state) { sc = std::max(sc, score); return; }
-            next.emplace_back(state, score);
-        };
-        for (const auto& [state, score] : live) {
-            if (q.unicode() == LossyGbkRecovery::UnknownMark) keep(score + endWord(t, state), Root);
-            else transitions(t, state, q.unicode(), [&](const double lp, const quint32 n) { keep(score + lp, n); });
-        }
-        live.swap(next);
-    }
-    return live;
-}
-// Word model score of a short text.
-double windowScore(const Tables& t, const QStringView s) {
-    double best = -1e300;
-    for (const auto& [state, score] : readOn(t, {{Root, 0.0}}, s)) best = std::max(best, score + endWord(t, state));
-    return best;
-}
-qsizetype byteOffset(const QString& text, const qsizetype index) {
-    qsizetype at = 0;
-    for (qsizetype i = 0; i < index; ++i) at += text[i].unicode() < 0x80 ? 1 : 2;
-    return at;
-}
-QString alternativesAt(const LossyRecovery& r, const qsizetype index, const qsizetype at, const int limit) {
-    if (limit <= 0 || index >= r.text.size() || static_cast<CharEvidence>(r.evidence.at(index)) != CharEvidence::Partial || at + 2 > r.bytes.size()) return {};
-    const auto& t = tables();
-    // Bytes around the character: UTF-8 resynchronises within three bytes.
-    constexpr qsizetype Margin = 6;
-    const qsizetype from = std::max<qsizetype>(0, at - Margin), to = std::min(r.bytes.size(), at + 2 + Margin);
-    QByteArray window = r.bytes.mid(from, to - from);
-    const QString damaged = LossyGbkRecovery::lossyUtf8(window, r.replacement);
-    const qsizetype contextFrom = std::max<qsizetype>(0, index - 4), contextTo = std::min(r.text.size(), index + 5);
-    QString context = r.text.mid(contextFrom, contextTo - contextFrom);
-    const auto lead = static_cast<quint8>(r.bytes[at]), trail = static_cast<quint8>(r.bytes[at + 1]);
-    std::vector<std::pair<double, char16_t>> ranked;
-    // The surviving byte is the lead or the trail; try every character sharing either and let the damage decide.
-    for (const auto* list : {&t.byLead[lead], &t.byTrail[trail]})
-        for (const auto& c : *list) {
-            window[at - from] = static_cast<char>(c.bytes[0]); window[at - from + 1] = static_cast<char>(c.bytes[1]);
-            if (LossyGbkRecovery::lossyUtf8(window, r.replacement) != damaged) continue;
-            // The unknown mark is a GBK character too, but as an option it would read as a lost character.
-            if (c.ch == LossyGbkRecovery::UnknownMark || std::ranges::any_of(ranked, [&](const auto& p) { return p.second == c.ch; })) continue;
-            context[index - contextFrom] = QChar(c.ch);
-            ranked.emplace_back(windowScore(t, context), c.ch);
-        }
-    std::ranges::sort(ranked, std::greater());
-    // The search chose its character with the whole span as context; it leads.
-    QString out = r.text[index];
-    for (const auto ch : ranked | std::views::values) { if (out.size() >= limit) break; if (ch != r.text[index].unicode()) out += QChar(ch); }
-    return out;
-}
-}
-QString LossyGbkRecovery::alternatives(const LossyRecovery& r, const qsizetype index, const int limit) {
-    return index < 0 || index >= r.text.size() ? QString() : alternativesAt(r, index, byteOffset(r.text, index), limit);
-}
-QString LossyGbkRecovery::markup(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd, const int options) {
-    QString out;
-    qsizetype at = options > 0 ? byteOffset(r.text, textBegin) : 0;
-    for (qsizetype i = textBegin; i < textEnd && i < r.text.size(); ++i) {
-        if (const auto e = static_cast<CharEvidence>(r.evidence.at(i)); e == CharEvidence::Partial) {
-            QString choices = options > 0 ? alternativesAt(r, i, at, options) : QString();
-            if (choices.isEmpty()) choices = r.text[i];
-            out += QChar(0x3014);
-            for (qsizetype k = 0; k < choices.size(); ++k) { if (k) out += u'|'; out += choices[k]; }
-            out += QChar(0x3015);
-        } else out += r.text[i];
-        at += r.text[i].unicode() < 0x80 ? 1 : 2;
-    }
-    return out;
-}
-QStringList LossyGbkRecovery::glossary(const LossyRecovery& r, const int maxCharacters) {
-    // Units are one Han character or one ASCII word or number. Terms are runs of
-    // up to MaxUnits units in which every byte survived.
-    constexpr int MaxUnits = 6, Shortlist = 200;
-    QHash<QString, int> counts;
-    QStringList units;
-    bool asciiOpen = false;
-    const auto flush = [&] {
-        for (qsizetype i = 0; i < units.size(); ++i) {
-            QString term;
-            for (qsizetype n = 0; n < MaxUnits && i + n < units.size(); ++n) {
-                term += units[i + n];
-                if (term.size() >= 2) ++counts[term];  // a lone Han character or letter says nothing
-            }
-        }
-        units.clear(); asciiOpen = false;
-    };
-    for (qsizetype i = 0; i < r.text.size() && i < r.evidence.size(); ++i) {
-        const QChar c = r.text[i];
-        const bool exact = static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Exact;
-        if (const bool ascii = c.unicode() < 0x80 && c.isLetterOrNumber(); exact && ascii) {
-            if (asciiOpen) units.last() += c; else units.append(QString(c));
-            asciiOpen = true;
-        } else if (exact && c.script() == QChar::Script_Han) { units.append(QString(c)); asciiOpen = false; }
-        else flush();
-    }
-    flush();
-    struct Term { QString text; int count; };
-    std::vector<Term> terms;
-    // Two Han characters recur by chance across word boundaries (的财, 值实): ask for a third sighting.
-    const auto enough = [](const QString& term, const int count) {
-        const bool pair = term.size() == 2 && std::ranges::any_of(term, [](const QChar c) { return c.unicode() >= 0x80; });
-        return count >= (pair ? 3 : 2);
-    };
-    for (auto it = counts.cbegin(); it != counts.cend(); ++it) if (enough(it.key(), it.value())) terms.push_back({it.key(), it.value()});
-    const auto weight = [](const Term& t) { return static_cast<qsizetype>(t.count) * t.text.size(); };
-    const auto byWeight = [&](const Term& a, const Term& b) { return weight(a) != weight(b) ? weight(a) > weight(b) : a.text < b.text; };
-    std::ranges::sort(terms, byWeight);
-    if (terms.size() > Shortlist) terms.resize(Shortlist);
-    // A term that only ever occurs inside a longer one adds nothing.
-    std::ranges::stable_sort(terms, [](const Term& a, const Term& b) { return a.text.size() > b.text.size(); });
-    std::vector<Term> kept;
-    for (const auto& t : terms)
-        if (std::ranges::none_of(kept, [&](const Term& k) { return k.count >= t.count && k.text.contains(t.text); })) kept.push_back(t);
-    std::ranges::sort(kept, byWeight);
-    QStringList out;
-    qsizetype used = 0;
-    for (const auto& t : kept) {
-        if (used + t.text.size() > maxCharacters) continue;
-        out.append(t.text); used += t.text.size() + 1;
-    }
-    return out;
-}
-QList<LossySpan> LossyGbkRecovery::independentSpans(const LossyRecovery& r, const int maxUnitCharacters) {
-    if (r.bytes.isEmpty() || lossyUtf8(r.bytes, r.replacement) != r.source) return r.spans;
-    const auto units = repairUnits(r, 0, r.text.size(), maxUnitCharacters);
-    struct Boundary { qsizetype text = 0, byte = 0, source = -1; };
-    QList<Boundary> boundaries{{0, 0, 0}};
-    for (const auto& unit : units) {
-        if (boundaries.last().text != unit.textBegin) boundaries.append({unit.textBegin});
-        boundaries.append({unit.textEnd});
-    }
-    if (boundaries.last().text != r.text.size()) boundaries.append({r.text.size()});
-    qsizetype atText = 0, atByte = 0;
-    for (auto& boundary : boundaries) {
-        while (atText < boundary.text) atByte += r.text[atText++].unicode() < 0x80 ? 1 : 2;
-        boundary.byte = atByte;
-    }
-    if (atByte != r.bytes.size()) return r.spans;
-    // Same decoder boundaries as lossyUtf8(), in linear time. Per-byte invalid
-    // prefixes may be split between replacement bytes; maximal-subpart
-    // prefixes and valid UTF-8 codepoints must stay together.
-    const auto* bytes = reinterpret_cast<const quint8*>(r.bytes.data());
-    qsizetype sourceAt = 0, next = 1;
-    for (qsizetype i = 0; i < r.bytes.size();) {
-        int width = 1, characters = 1;
-        bool individualReplacements = false;
-        if (bytes[i] >= 0x80) {
-            const int need = trailCount(bytes[i]);
-            if (need >= 0) {
-                while (width <= need && i + width < r.bytes.size() && continues(bytes + i, width, bytes[i + width])) ++width;
-                if (width == need + 1) characters = need == 3 ? 2 : 1;
-                else {
-                    individualReplacements = r.replacement == Utf8Replacement::PerByte;
-                    characters = individualReplacements ? width : 1;
-                }
-            } else individualReplacements = true;
-        }
-        while (next < boundaries.size() && boundaries[next].byte <= i + width) {
-            auto& boundary = boundaries[next++];
-            if (boundary.byte == i + width) boundary.source = sourceAt + characters;
-            else if (individualReplacements) boundary.source = sourceAt + boundary.byte - i;
-        }
-        sourceAt += characters; i += width;
-    }
-    if (sourceAt != r.source.size() || boundaries.last().source != sourceAt) return r.spans;
-    QList<LossySpan> result;
-    Boundary previous = boundaries.first();
-    for (const auto& boundary : boundaries) {
-        if (boundary.source < 0 || boundary.text == previous.text) continue;
-        result.append({previous.source, boundary.source, previous.text, boundary.text});
-        previous = boundary;
-    }
-    return result;
-}
-QList<RepairUnit> LossyGbkRecovery::repairUnits(const LossyRecovery& r, const qsizetype textBegin, qsizetype textEnd, const int maxCharacters) {
-    QList<RepairUnit> units;
-    textEnd = std::min({textEnd, r.text.size(), r.evidence.size()});
-    const auto exact = [&r](const qsizetype i) { return static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Exact; };
-    for (qsizetype i = std::max<qsizetype>(0, textBegin); i < textEnd;) {
-        if (exact(i)) { ++i; continue; }
-        RepairUnit unit{.textBegin = i};
-        int unknown = 0;
-        for (; i < textEnd && i - unit.textBegin < std::max(1, maxCharacters) && !exact(i); ++i)
-            unknown += static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Unknown;
-        unit.textEnd = i;
-        // One U+FFFD per maximal subpart hides one to three bytes: the local count of
-        // lost characters may be off by about one in two. Per-byte damage is exact.
-        const int length = static_cast<int>(unit.textEnd - unit.textBegin);
-        const int slack = r.replacement == Utf8Replacement::PerByte ? 0 : (unknown + 1) / 2;
-        unit.minLength = std::max(1, length - slack);
-        unit.maxLength = length + slack;
-        units.append(unit);
-    }
-    return units;
-}
-QString LossyGbkRecovery::unitMarkup(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd,
-                                     const QList<RepairUnit>& units, const int options) {
-    QString out;
-    qsizetype at = textBegin;
-    for (qsizetype k = 0; k < units.size(); ++k) {
-        const auto& unit = units[k];
-        out += markup(r, at, unit.textBegin);
-        out += QChar(0x27e6) + QString::number(k + 1) + u':' + markup(r, unit.textBegin, unit.textEnd, options) + QChar(0x27e7);
-        at = unit.textEnd;
-    }
-    return out + markup(r, at, textEnd);
-}
-QString LossyGbkRecovery::unitGuide(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd,
-                                    const QList<RepairUnit>& units, const QHash<int, QString>& fills, int* rejected) {
-    QString out;
-    qsizetype at = textBegin;
-    for (qsizetype k = 0; k < units.size(); ++k) {
-        const auto& unit = units[k];
-        out += markup(r, at, unit.textBegin);
-        const auto fill = fills.value(static_cast<int>(k + 1));
-        const bool fits = !fill.isEmpty() && fill.size() >= unit.minLength && fill.size() <= unit.maxLength
-                       && !fill.contains(QChar(0x27e6)) && !fill.contains(QChar(0x27e7)) && !fill.contains(u'\n');
-        if (fits) out += fill;
-        else {
-            if (!fill.isEmpty() && rejected) ++*rejected;
-            out += markup(r, unit.textBegin, unit.textEnd);
-        }
-        at = unit.textEnd;
-    }
-    return out + markup(r, at, textEnd);
-}
-namespace {
-// The damage around a run of characters without all their bytes: the lossy
-// decoding of the reconstruction's bytes a few bytes either side, the decoder
-// state where the run starts, and the bytes after it. Other bytes in the
-// window are the reconstruction's own, so a fill that reproduces this window
-// reproduces the whole damaged text (UTF-8 resynchronises within three bytes).
-struct RunWindow {
-    std::vector<Token> tokens;
-    Cursor start;
-    QByteArray suffix;
-    qsizetype at = 0;  // byte offset of the run
-    bool perByte = false, ok = false;
-};
-RunWindow runWindow(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd) {
-    RunWindow w;
-    if (textBegin < 0 || textBegin >= textEnd || textEnd > r.text.size() || textEnd > r.evidence.size()) return w;
-    for (qsizetype i = textBegin; i < textEnd; ++i)
-        if (static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Exact) return w;  // only lossy characters, two bytes each
-    w.at = byteOffset(r.text, textBegin);
-    const qsizetype atEnd = w.at + 2 * (textEnd - textBegin);
-    if (atEnd > r.bytes.size()) return w;
-    constexpr qsizetype Margin = 6;
-    const qsizetype from = std::max<qsizetype>(0, w.at - Margin), to = std::min(r.bytes.size(), atEnd + Margin);
-    std::vector<qsizetype> offsets;
-    if (!tokenize(LossyGbkRecovery::lossyUtf8(r.bytes.mid(from, to - from), r.replacement), w.tokens, offsets)) return w;
-    w.perByte = r.replacement == Utf8Replacement::PerByte;
-    const int end = static_cast<int>(w.tokens.size());
-    for (qsizetype k = from; k < w.at; ++k)
-        if (!feed(w.start, static_cast<quint8>(r.bytes[k]), w.tokens.data(), end, w.perByte)) return w;
-    w.suffix = r.bytes.mid(atEnd, to - atEnd);
-    w.ok = true;
-    return w;
-}
-// Whether the bytes fed into c, then the window's suffix, reproduce the window exactly.
-bool finish(const RunWindow& w, Cursor c) {
-    const int end = static_cast<int>(w.tokens.size());
-    for (const char b : w.suffix) if (!feed(c, static_cast<quint8>(b), w.tokens.data(), end, w.perByte)) return false;
-    if (c.pending.length) {  // the window ends as a text does: pending bytes become replacement characters
-        const int replaced = w.perByte ? c.pending.length : 1;
-        for (int k = 0; k < replaced; ++k) if (c.token + k >= end || w.tokens[c.token + k].length != 0) return false;
-        c.token += replaced;
-    }
-    return c.token == end;
-}
-// Characters tried where no byte survived: the likeliest word starts and punctuation.
-const std::vector<Choice>& lostPool() {
-    static const std::vector<Choice> pool = [] {
-        const auto& t = tables();
-        std::vector<Choice> out;
-        constexpr size_t Starts = 800;
-        if (t.model)
-            for (quint32 c = 0; c < t.childCount[0] && out.size() < Starts; ++c)
-                if (const char16_t ch = t.nodeChar[t.byMass[t.firstChild[0] + c]]; t.bytesOf[ch] && ch != LossyGbkRecovery::UnknownMark)
-                    out.push_back(pair(t.bytesOf[ch], ch));
-        for (const char16_t ch : u"，。、！？：；“”‘’（）《》—…")
-            if (ch && t.bytesOf[ch]) out.push_back(pair(t.bytesOf[ch], ch));
-        return out;
-    }();
-    return pool;
-}
-}
-bool LossyGbkRecovery::fits(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd, const QString& fill) {
-    if (fill.size() != textEnd - textBegin) return false;
-    const auto w = runWindow(r, textBegin, textEnd);
-    if (!w.ok) return false;
-    const auto& t = tables();
-    const int end = static_cast<int>(w.tokens.size());
-    Cursor c = w.start;
-    for (const QChar q : fill) {
-        const auto bytes = t.bytesOf[q.unicode()];
-        if (!bytes || !feed(c, static_cast<quint8>(bytes >> 8), w.tokens.data(), end, w.perByte)
-            || !feed(c, static_cast<quint8>(bytes), w.tokens.data(), end, w.perByte)) return false;
-    }
-    return finish(w, c);
-}
-QList<SpanCandidate> LossyGbkRecovery::candidates(const LossyRecovery& r, const qsizetype textBegin, const qsizetype textEnd, const int limit, const int beam) {
-    const auto w = runWindow(r, textBegin, textEnd);
-    if (!w.ok || limit <= 0 || beam <= 0) return {};
-    const auto& t = tables();
-    const int end = static_cast<int>(w.tokens.size());
-    struct Hyp { double score; quint32 lm; Cursor cursor; QString text; };
-    std::vector<Hyp> live, next;
-    // A few characters of context on either side score the run's words; they need not start a word.
-    constexpr qsizetype Context = 6;
-    const qsizetype left = std::max<qsizetype>(0, textBegin - Context);
-    for (const auto& [state, score] : readOn(t, {{Root, 0.0}}, QStringView(r.text).mid(left, textBegin - left)))
-        live.push_back({.score = score, .lm = state, .cursor = w.start, .text = {}});
-    for (qsizetype i = textBegin; i < textEnd; ++i) {
-        next.clear();
-        const bool last = i + 1 == textEnd;
-        const auto at = w.at + 2 * (i - textBegin);
-        for (const auto& h : live) {
-            const auto tryChoice = [&](const Choice& c) {
-                if (c.ch == UnknownMark) return;
-                Cursor cursor = h.cursor;
-                if (!feed(cursor, c.bytes[0], w.tokens.data(), end, w.perByte) || !feed(cursor, c.bytes[1], w.tokens.data(), end, w.perByte)
-                    || !viable(cursor, w.tokens.data(), end, w.perByte) || (last && !finish(w, cursor))) return;
-                transitions(t, h.lm, c.ch, [&](const double lp, const quint32 state) {
-                    next.push_back({.score = h.score + lp, .lm = state, .cursor = cursor, .text = h.text + QChar(c.ch)});
-                });
-            };
-            if (static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Partial) {
-                // One byte survived, as the lead or the trail: the reconstruction holds it either way.
-                for (const auto& c : t.byLead[static_cast<quint8>(r.bytes[at])]) tryChoice(c);
-                for (const auto& c : t.byTrail[static_cast<quint8>(r.bytes[at + 1])]) tryChoice(c);
-                continue;
-            }
-            for (const auto& c : lostPool()) tryChoice(c);
-            if (h.lm != Root) {
-                constexpr int Continue = 64;
-                const auto first = t.byMass.begin() + t.firstChild[h.lm];
-                for (auto it = first, stop = first + std::min<int>(Continue, t.childCount[h.lm]); it != stop; ++it)
-                    if (const char16_t ch = t.nodeChar[*it]; t.bytesOf[ch]) tryChoice(pair(t.bytesOf[ch], ch));
-            }
-        }
-        std::ranges::sort(next, [](const Hyp& a, const Hyp& b) { return a.score > b.score; });
-        live.clear();
-        QSet<std::pair<QString, quint32>> seen;
-        for (auto& h : next) {
-            if (live.size() >= static_cast<size_t>(beam)) break;
-            if (seen.contains({h.text, h.lm})) continue;
-            seen.insert({h.text, h.lm});
-            live.push_back(std::move(h));
-        }
-        if (live.empty()) return {};
-    }
-    const qsizetype right = std::min(r.text.size(), textEnd + Context);
-    QHash<QString, double> best;
-    for (const auto& h : live) {
-        double s = -1e300;
-        for (const auto& [state, score] : readOn(t, {{h.lm, h.score}}, QStringView(r.text).mid(textEnd, right - textEnd)))
-            s = std::max(s, score + endWord(t, state));
-        if (const auto it = best.constFind(h.text); it == best.cend() || *it < s) best.insert(h.text, s);
-    }
-    QList<SpanCandidate> out;
-    for (auto it = best.cbegin(); it != best.cend(); ++it) out.append({.text = it.key(), .score = it.value()});
-    std::ranges::sort(out, [](const SpanCandidate& a, const SpanCandidate& b) { return a.score != b.score ? a.score > b.score : a.text < b.text; });
-    if (out.size() > limit) out.resize(limit);
-    return out;
 }
 }
