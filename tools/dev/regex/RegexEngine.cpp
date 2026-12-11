@@ -1,6 +1,7 @@
 #include "RegexEngine.h"
 #include <QCoreApplication>
 #include <QRegularExpression>
+#include <algorithm>
 
 namespace regex_tool {
 
@@ -25,6 +26,62 @@ QString toQtReplacement(const QString& replacement) {
         out += ch;
     }
     return out;
+}
+
+int findCharClassEnd(const QString& pattern, int start)
+{
+    const int len = static_cast<int>(pattern.length());
+    int p = start + 1;
+    if (p < len && pattern[p] == '^') {
+        ++p;
+    }
+    if (p < len && pattern[p] == ']') {
+        ++p;
+    }
+    while (p < len) {
+        if (pattern[p] == '\\' && p + 1 < len) {
+            p += 2;
+            continue;
+        }
+        if (pattern[p] == ']') {
+            return p;
+        }
+        ++p;
+    }
+    return -1;
+}
+
+int findGroupEnd(const QString& pattern, int start)
+{
+    const int len = static_cast<int>(pattern.length());
+    int depth = 1;
+    int p = start + 1;
+    while (p < len) {
+        const QChar ch = pattern[p];
+        if (ch == '\\' && p + 1 < len) {
+            p += 2;
+            continue;
+        }
+        if (ch == '[') {
+            const int clsEnd = findCharClassEnd(pattern, p);
+            if (clsEnd != -1) {
+                p = clsEnd + 1;
+                continue;
+            }
+            ++p;
+            continue;
+        }
+        if (ch == '(') {
+            ++depth;
+        } else if (ch == ')') {
+            --depth;
+            if (depth == 0) {
+                return p;
+            }
+        }
+        ++p;
+    }
+    return -1;
 }
 } // namespace
 
@@ -60,10 +117,14 @@ RegexResult RegexEngine::test(const QString& pattern,
         return result;
     }
 
+    constexpr int kMaxMatches = 5000;
     result.isValid = true;
     QRegularExpressionMatchIterator it = re.globalMatch(text);
     int idx = 1;
     while (it.hasNext()) {
+        if (result.matches.size() >= kMaxMatches) {
+            break;
+        }
         QRegularExpressionMatch match = it.next();
         RegexMatch m;
         m.index = idx++;
@@ -142,9 +203,11 @@ QString RegexEngine::buildFromBlocks(const QList<RegexBlock>& blocks,
         case QuantifierType::ExactCount:
             quant = QString("{%1}").arg(b.minCount);
             break;
-        case QuantifierType::RangeCount:
-            quant = QString("{%1,%2}").arg(b.minCount).arg(b.maxCount);
+        case QuantifierType::RangeCount: {
+            const auto [lo, hi] = std::minmax(b.minCount, b.maxCount);
+            quant = QString("{%1,%2}").arg(lo).arg(hi);
             break;
+        }
         }
 
         if (b.type == BlockType::CustomText && b.customText.length() > 1 && !quant.isEmpty()) {
@@ -188,11 +251,12 @@ QString RegexEngine::buildPrefixNumberSuffix(const QString& prefix,
     QString escapedPrefix = QRegularExpression::escape(prefix);
     QString escapedSuffix = QRegularExpression::escape(suffix);
 
+    const auto [lo, hi] = std::minmax(minDigits, maxDigits);
     QString digitPart;
-    if (minDigits == maxDigits) {
-        digitPart = QString("\\d{%1}").arg(minDigits);
+    if (lo == hi) {
+        digitPart = QString("\\d{%1}").arg(lo);
     } else {
-        digitPart = QString("\\d{%1,%2}").arg(minDigits).arg(maxDigits);
+        digitPart = QString("\\d{%1,%2}").arg(lo).arg(hi);
     }
 
     return escapedPrefix + digitPart + escapedSuffix;
@@ -217,7 +281,7 @@ QList<RegexExplanationItem> RegexEngine::explain(const QString& pattern)
 
         // 1. Lookarounds or special groups (?<=...), (?<!...), (?=...), (?!...), (?:...), (?<name>...)
         if (c == '(' && i + 1 < len && pattern[i + 1] == '?') {
-            int closePos = pattern.indexOf(')', i);
+            int closePos = findGroupEnd(pattern, i);
             if (closePos != -1) {
                 QString groupToken = pattern.mid(i, closePos - i + 1);
                 if (groupToken.startsWith("(?<=")) {
@@ -249,7 +313,7 @@ QList<RegexExplanationItem> RegexEngine::explain(const QString& pattern)
 
         // 2. Character class [...]
         if (c == '[') {
-            int closeBracket = pattern.indexOf(']', i);
+            int closeBracket = findCharClassEnd(pattern, i);
             if (closeBracket != -1) {
                 QString classToken = pattern.mid(i, closeBracket - i + 1);
                 if (classToken.startsWith("[^")) {

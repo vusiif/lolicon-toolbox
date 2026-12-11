@@ -42,10 +42,21 @@ private slots:
 
 private:
     void retranslate();
+    void updateStatsLabel();
     void updateMintermInputsFromGrid();
 
     QLabel* m_title{nullptr};
     QLabel* m_hint{nullptr};
+    QLabel* m_varLabel{nullptr};
+    QLabel* m_mintermsLabel{nullptr};
+    QLabel* m_dontCaresLabel{nullptr};
+    QLabel* m_exprLabel{nullptr};
+    QLabel* m_gridHeader{nullptr};
+    QLabel* m_resHeader{nullptr};
+    QLabel* m_sopHeading{nullptr};
+    QLabel* m_posHeading{nullptr};
+    QLabel* m_verilogHeading{nullptr};
+    QLabel* m_cHeading{nullptr};
 
     // Controls
     ElaComboBox* m_varCountCombo{nullptr};

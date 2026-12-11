@@ -3,6 +3,9 @@
 #include <QTemporaryDir>
 #include <QFile>
 #include <QDir>
+#include <QProcess>
+#include <atomic>
+#include <memory>
 
 using namespace tree_generator;
 
@@ -19,6 +22,8 @@ private slots:
     void testCustomPatterns();
     void testOutputFormats();
     void testNonExistentPath();
+    void testCancellation();
+    void testJunctionSkipped();
 };
 
 void TestTree::testFormatSize()
@@ -279,6 +284,47 @@ void TestTree::testNonExistentPath()
     TreeResult res = TreeEngine::generate("C:/NonExistentPathThatDoesNotExist_123456", opt);
     QVERIFY(!res.success);
     QVERIFY(!res.errorMessage.isEmpty());
+}
+
+void TestTree::testCancellation()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    QFile f(tempDir.filePath("a.txt"));
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.close();
+
+    auto cancelled = std::make_shared<std::atomic_bool>(true);
+    TreeResult res = TreeEngine::generate(tempDir.path(), TreeOptions{}, cancelled);
+    QVERIFY(!res.success);
+    QVERIFY(!res.errorMessage.isEmpty());
+}
+
+void TestTree::testJunctionSkipped()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QDir root(tempDir.path());
+    QVERIFY(root.mkdir("real_dir"));
+    QFile f(root.filePath("real_dir/item.txt"));
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.close();
+
+#ifdef Q_OS_WIN
+    const QString linkPath = QDir::toNativeSeparators(root.filePath("real_dir/loop_junction"));
+    const QString targetPath = QDir::toNativeSeparators(root.path());
+    QProcess proc;
+    proc.start("cmd", {"/d", "/c", "mklink", "/J", linkPath, targetPath});
+    if (proc.waitForFinished(3000) && proc.exitCode() == 0) {
+        TreeOptions opt;
+        opt.ignoreCommon = false;
+        const TreeResult res = TreeEngine::generate(root.path(), opt);
+        QVERIFY(res.success);
+        QCOMPARE(res.dirCount, 1);
+        QCOMPARE(res.fileCount, 1);
+        QVERIFY(!res.renderedText.contains("loop_junction"));
+    }
+#endif
 }
 
 QTEST_MAIN(TestTree)

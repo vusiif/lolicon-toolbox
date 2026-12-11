@@ -11,10 +11,12 @@ private slots:
     void testDurationCalculation();
     void testBusinessDaysNormal();
     void testBusinessDaysCustomHolidays();
+    void testBusinessDaysLargeAndInverted();
     void testTimezoneConversion();
     void testMajorTimezonesList();
     void testDateOffsetDays();
     void testDateOffsetBusinessDays();
+    void testDateOffsetBusinessDaysWeekendAndLarge();
 };
 
 void TestTime::testDurationCalculation() {
@@ -68,6 +70,16 @@ void TestTime::testBusinessDaysCustomHolidays() {
     qint64 bDays = TimeCalculator::calculateBusinessDays(mon, QDate(2026, 1, 10), true, holidays, workdays);
     // Mon (1), Tue (holiday, 0), Wed (1), Thu (1), Fri (1), Sat (makeup, 1) = 5
     QCOMPARE(bDays, 5);
+}
+
+void TestTime::testBusinessDaysLargeAndInverted() {
+    const QDate start(2000, 1, 3); // Monday
+    const QDate end = start.addDays(70000); // 10,000 weeks later (Monday)
+    QCOMPARE(TimeCalculator::calculateBusinessDays(start, end, false), qint64(50000));
+    QCOMPARE(TimeCalculator::calculateBusinessDays(end, start, false), qint64(-50000));
+    QCOMPARE(TimeCalculator::calculateBusinessDays(start, start, true), qint64(1));
+    QCOMPARE(TimeCalculator::calculateBusinessDays(start, start, false), qint64(0));
+    QCOMPARE(TimeCalculator::calculateBusinessDays(QDate(2026, 1, 10), QDate(2026, 1, 10), true), qint64(0)); // Saturday
 }
 
 void TestTime::testTimezoneConversion() {
@@ -124,6 +136,21 @@ void TestTime::testDateOffsetBusinessDays() {
     auto resNeg = TimeCalculator::calculateDateOffset(QDate(2026, 1, 12), -1, DateOffsetUnit::BusinessDays);
     QCOMPARE(resNeg.targetDate, QDate(2026, 1, 9));
     QCOMPARE(resNeg.dayOfWeek, 5); // Friday
+}
+
+void TestTime::testDateOffsetBusinessDaysWeekendAndLarge() {
+    const QDate sat(2026, 1, 10);
+    const QDate sun(2026, 1, 11);
+    const QDate mon(2026, 1, 5);
+
+    QCOMPARE(TimeCalculator::calculateDateOffset(sat, 5, DateOffsetUnit::BusinessDays).targetDate, QDate(2026, 1, 16));
+    QCOMPARE(TimeCalculator::calculateDateOffset(sat, -5, DateOffsetUnit::BusinessDays).targetDate, QDate(2026, 1, 5));
+    QCOMPARE(TimeCalculator::calculateDateOffset(sun, 1, DateOffsetUnit::BusinessDays).targetDate, QDate(2026, 1, 12));
+    QCOMPARE(TimeCalculator::calculateDateOffset(sat, 0, DateOffsetUnit::BusinessDays).targetDate, sat);
+
+    // 50,000 business days = 10,000 weeks = 70,000 calendar days
+    QCOMPARE(TimeCalculator::calculateDateOffset(mon, 50000, DateOffsetUnit::BusinessDays).targetDate, mon.addDays(70000));
+    QCOMPARE(TimeCalculator::calculateDateOffset(mon, -50000, DateOffsetUnit::BusinessDays).targetDate, mon.addDays(-70000));
 }
 
 QTEST_MAIN(TestTime)

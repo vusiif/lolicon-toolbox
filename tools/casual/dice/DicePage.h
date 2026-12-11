@@ -43,6 +43,13 @@ private:
 
     QLabel* m_title{nullptr};
     QLabel* m_hint{nullptr};
+    QLabel* m_presetTitle{nullptr};
+    QLabel* m_countLabel{nullptr};
+    QLabel* m_sidesLabel{nullptr};
+    QLabel* m_modLabel{nullptr};
+    QLabel* m_formulaLabel{nullptr};
+    QLabel* m_resTitle{nullptr};
+    QLabel* m_histTitle{nullptr};
 
     // Quick presets
     ElaPushButton* m_d2Btn{nullptr};

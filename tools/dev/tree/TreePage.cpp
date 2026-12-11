@@ -22,7 +22,9 @@
 #include <QMimeData>
 #include <QTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QTextStream>
+#include <QtConcurrentRun>
 
 namespace tree_generator {
 
@@ -199,7 +201,42 @@ TreePage::TreePage(QWidget* parent) : ToolPage(parent)
     connect(m_saveBtn, &ElaPushButton::clicked, this, &TreePage::onSaveToFile);
     connect(m_clearBtn, &ElaPushButton::clicked, this, &TreePage::onClear);
 
+    connect(&m_watcher, &QFutureWatcher<TreeResult>::finished, this, [this]() {
+        if (m_submittedRevision != m_revision) {
+            return;
+        }
+        const TreeResult res = m_watcher.result();
+        if (!res.success) {
+            m_resultText->clear();
+            m_hasResult = false;
+            m_copyBtn->setEnabled(false);
+            m_saveBtn->setEnabled(false);
+            m_statsLabel->setText(tr("Could not generate the tree: %1").arg(res.errorMessage));
+            return;
+        }
+
+        m_hasResult = true;
+        m_copyBtn->setEnabled(true);
+        m_saveBtn->setEnabled(true);
+        m_resultText->setPlainText(res.renderedText);
+        m_statsLabel->setText(tr("%1 folders · %2 files · %3")
+            .arg(res.dirCount)
+            .arg(res.fileCount)
+            .arg(TreeEngine::formatSize(res.totalSize)));
+    });
+
+    m_copyBtn->setEnabled(false);
+    m_saveBtn->setEnabled(false);
     retranslateUi();
+}
+
+TreePage::~TreePage()
+{
+    if (m_cancelToken) {
+        m_cancelToken->store(true);
+    }
+    m_watcher.disconnect(this);
+    m_watcher.waitForFinished();
 }
 
 void TreePage::changeEvent(QEvent* event)
@@ -221,7 +258,8 @@ void TreePage::dropEvent(QDropEvent* event)
 {
     if (event->mimeData()->hasUrls()) {
         QString localPath = event->mimeData()->urls().first().toLocalFile();
-        if (QFileInfo(localPath).isDir()) {
+        const QFileInfo fi(localPath);
+        if (!fi.isSymLink() && !fi.isJunction() && fi.isDir()) {
             m_pathEdit->setText(localPath);
             onGenerateTree();
             event->acceptProposedAction();
@@ -269,30 +307,38 @@ TreeOptions TreePage::buildOptions() const
 
 void TreePage::onGenerateTree()
 {
+    if (m_cancelToken) {
+        m_cancelToken->store(true);
+    }
+    ++m_revision;
+
     QString path = m_pathEdit->text().trimmed();
     if (path.isEmpty()) {
-        m_resultText->setPlainText(tr("Select a folder to generate its tree."));
+        m_resultText->clear();
+        m_hasResult = false;
+        m_copyBtn->setEnabled(false);
+        m_saveBtn->setEnabled(false);
+        m_statsLabel->setText(tr("Select a folder to generate its tree."));
         return;
     }
 
-    TreeOptions opt = buildOptions();
-    TreeResult res = TreeEngine::generate(path, opt);
+    m_hasResult = false;
+    m_copyBtn->setEnabled(false);
+    m_saveBtn->setEnabled(false);
+    m_statsLabel->setText(tr("Scanning folder…"));
 
-    if (!res.success) {
-        m_resultText->setPlainText(tr("Could not generate the tree: %1").arg(res.errorMessage));
-        m_statsLabel->setText(tr("Scan failed"));
-        return;
-    }
-
-    m_resultText->setPlainText(res.renderedText);
-    m_statsLabel->setText(tr("%1 folders · %2 files · %3")
-        .arg(res.dirCount)
-        .arg(res.fileCount)
-        .arg(TreeEngine::formatSize(res.totalSize)));
+    const TreeOptions opt = buildOptions();
+    m_cancelToken = std::make_shared<std::atomic_bool>(false);
+    m_submittedRevision = m_revision;
+    const auto token = m_cancelToken;
+    m_watcher.setFuture(QtConcurrent::run([path, opt, token]() {
+        return TreeEngine::generate(path, opt, token);
+    }));
 }
 
 void TreePage::onCopyResult()
 {
+    if (!m_hasResult) return;
     QString text = m_resultText->toPlainText();
     if (!text.isEmpty()) {
         QGuiApplication::clipboard()->setText(text);
@@ -305,6 +351,7 @@ void TreePage::onCopyResult()
 
 void TreePage::onSaveToFile()
 {
+    if (!m_hasResult) return;
     QString text = m_resultText->toPlainText();
     if (text.isEmpty()) return;
 
@@ -327,20 +374,35 @@ void TreePage::onSaveToFile()
 
     if (!savePath.isEmpty()) {
         QFile file(savePath);
-        if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-            QTextStream out(&file);
-            out << text;
-            file.close();
-            m_saveBtn->setText(tr("Saved"));
-            QTimer::singleShot(1200, m_saveBtn, [btn = m_saveBtn]() {
-                if (btn) btn->setText(tr("Export…"));
-            });
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            m_statsLabel->setText(tr("Failed to open file for export: %1").arg(file.errorString()));
+            return;
         }
+        QTextStream out(&file);
+        out << text;
+        out.flush();
+        const bool ok = (out.status() == QTextStream::Ok && file.error() == QFileDevice::NoError);
+        file.close();
+        if (!ok || file.error() != QFileDevice::NoError) {
+            m_statsLabel->setText(tr("Failed to write export file: %1").arg(file.errorString()));
+            return;
+        }
+        m_saveBtn->setText(tr("Saved"));
+        QTimer::singleShot(1200, m_saveBtn, [btn = m_saveBtn]() {
+            if (btn) btn->setText(tr("Export…"));
+        });
     }
 }
 
 void TreePage::onClear()
 {
+    if (m_cancelToken) {
+        m_cancelToken->store(true);
+    }
+    ++m_revision;
+    m_hasResult = false;
+    m_copyBtn->setEnabled(false);
+    m_saveBtn->setEnabled(false);
     m_pathEdit->clear();
     m_resultText->clear();
     m_statsLabel->setText(tr("0 folders · 0 files · 0 B"));

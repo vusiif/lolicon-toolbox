@@ -13,7 +13,6 @@
 #include <QApplication>
 #include <QColor>
 #include <QDir>
-#include <QDirIterator>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
@@ -27,6 +26,8 @@
 #include <QLabel>
 #include <QItemSelectionModel>
 #include <QMimeData>
+#include <QSet>
+#include <QSignalBlocker>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QTabWidget>
@@ -53,6 +54,67 @@ QString formatBytes(qint64 bytes) {
     if (bytes < 1024 * 1024) return QString("%1 KB").arg(bytes / 1024.0, 0, 'f', 1);
     if (bytes < 1024 * 1024 * 1024) return QString("%1 MB").arg(bytes / (1024.0 * 1024.0), 0, 'f', 2);
     return QString("%1 GB").arg(bytes / (1024.0 * 1024.0 * 1024.0), 0, 'f', 2);
+}
+
+constexpr int kMaxCollectedFiles = 10000;
+
+QString normalizeRenamePath(const QString& path) {
+    return QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+}
+
+QString renamePathKey(const QString& normalizedPath) {
+#ifdef Q_OS_WIN
+    return normalizedPath.toCaseFolded();
+#else
+    return normalizedPath;
+#endif
+}
+
+void collectFilesFromDirectory(const QString& rootDir, QStringList& outPaths, int maxCount) {
+    const QFileInfo rootInfo(rootDir);
+    if (!rootInfo.exists() || !rootInfo.isDir() || rootInfo.isSymLink() || rootInfo.isJunction()) {
+        return;
+    }
+
+    QSet<QString> visitedDirs;
+    QStringList queue;
+    const QString rootCanon = rootInfo.canonicalFilePath();
+    if (!rootCanon.isEmpty()) {
+        visitedDirs.insert(renamePathKey(rootCanon));
+    }
+    queue.append(rootInfo.absoluteFilePath());
+
+    for (qsizetype q = 0; q < queue.size() && outPaths.size() < maxCount; ++q) {
+        const QDir dir(queue[q]);
+        const QFileInfoList entries = dir.entryInfoList(
+            QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot,
+            QDir::DirsFirst | QDir::Name);
+        for (const QFileInfo& info : entries) {
+            if (outPaths.size() >= maxCount) {
+                break;
+            }
+            if (info.isSymLink() || info.isJunction()) {
+                continue;
+            }
+            if (info.isDir()) {
+                const QString canon = info.canonicalFilePath();
+                const QString key = renamePathKey(canon.isEmpty() ? info.absoluteFilePath() : canon);
+                if (!visitedDirs.contains(key)) {
+                    visitedDirs.insert(key);
+                    queue.append(info.absoluteFilePath());
+                }
+            } else if (info.isFile()) {
+                outPaths.append(info.absoluteFilePath());
+            }
+        }
+    }
+}
+
+void setFormLabelText(QFormLayout* form, QWidget* field, const QString& text) {
+    if (!form || !field) return;
+    if (auto* label = qobject_cast<QLabel*>(form->labelForField(field))) {
+        label->setText(text);
+    }
 }
 
 } // namespace
@@ -116,12 +178,14 @@ void RenamePage::setupUi() {
     replaceInputsLayout->setVerticalSpacing(8);
 
     auto* findLabel = new QLabel(replaceTabWidget);
+    findLabel->setObjectName("renameFindLabel");
     findLabel->setText(tr("Find:"));
     m_findEdit = new ElaLineEdit(replaceTabWidget);
     replaceInputsLayout->addWidget(findLabel, 0, 0);
     replaceInputsLayout->addWidget(m_findEdit, 0, 1);
 
     auto* replaceLabel = new QLabel(replaceTabWidget);
+    replaceLabel->setObjectName("renameReplaceLabel");
     replaceLabel->setText(tr("Replace with:"));
     m_replaceEdit = new ElaLineEdit(replaceTabWidget);
     replaceInputsLayout->addWidget(replaceLabel, 1, 0);
@@ -152,12 +216,14 @@ void RenamePage::setupUi() {
     insertLayout->setVerticalSpacing(8);
 
     auto* prefixLabel = new QLabel(insertTabWidget);
+    prefixLabel->setObjectName("renamePrefixLabel");
     prefixLabel->setText(tr("Add Prefix:"));
     m_prefixEdit = new ElaLineEdit(insertTabWidget);
     insertLayout->addWidget(prefixLabel, 0, 0);
     insertLayout->addWidget(m_prefixEdit, 0, 1);
 
     auto* suffixLabel = new QLabel(insertTabWidget);
+    suffixLabel->setObjectName("renameSuffixLabel");
     suffixLabel->setText(tr("Add Suffix:"));
     m_suffixEdit = new ElaLineEdit(insertTabWidget);
     insertLayout->addWidget(suffixLabel, 1, 0);
@@ -171,6 +237,7 @@ void RenamePage::setupUi() {
     // ----------------------------------------------------
     auto* numTabWidget = new QWidget(m_ruleTabs);
     auto* numLayout = ruleForm(numTabWidget);
+    numLayout->setObjectName("renameNumForm");
 
     m_startSpinBox = new ElaSpinBox(numTabWidget);
     m_startSpinBox->setRange(0, 999999);
@@ -202,6 +269,7 @@ void RenamePage::setupUi() {
     // ----------------------------------------------------
     auto* caseTabWidget = new QWidget(m_ruleTabs);
     auto* caseLayout = ruleForm(caseTabWidget);
+    caseLayout->setObjectName("renameCaseForm");
 
     m_caseTypeCombo = new ElaComboBox(caseTabWidget);
     m_caseTypeCombo->addItems({
@@ -331,12 +399,56 @@ void RenamePage::retranslateUi() {
 
     m_findEdit->setPlaceholderText(tr("Text to find or regex pattern..."));
     m_replaceEdit->setPlaceholderText(tr("Replacement text (supports $1, $2 for regex groups)..."));
+    if (auto* l = findChild<QLabel*>("renameFindLabel")) l->setText(tr("Find:"));
+    if (auto* l = findChild<QLabel*>("renameReplaceLabel")) l->setText(tr("Replace with:"));
     m_caseSensitiveCheck->setText(tr("Case sensitive"));
     m_regexCheck->setText(tr("Use regular expression (supports $1, $2)"));
     m_applyExtCheck->setText(tr("Apply to extension"));
 
+    if (auto* l = findChild<QLabel*>("renamePrefixLabel")) l->setText(tr("Add Prefix:"));
+    if (auto* l = findChild<QLabel*>("renameSuffixLabel")) l->setText(tr("Add Suffix:"));
     m_prefixEdit->setPlaceholderText(tr("Prefix to prepend..."));
     m_suffixEdit->setPlaceholderText(tr("Suffix to append before extension..."));
+
+    if (auto* numForm = findChild<QFormLayout*>("renameNumForm")) {
+        setFormLabelText(numForm, m_startSpinBox, tr("Start Number:"));
+        setFormLabelText(numForm, m_stepSpinBox, tr("Step:"));
+        setFormLabelText(numForm, m_digitsSpinBox, tr("Padding Digits:"));
+        setFormLabelText(numForm, m_numberPosCombo, tr("Position:"));
+        setFormLabelText(numForm, m_numberSeparatorEdit, tr("Separator:"));
+    }
+    if (m_numberPosCombo) {
+        const QSignalBlocker blocker(m_numberPosCombo);
+        const int idx = m_numberPosCombo->currentIndex();
+        m_numberPosCombo->setItemText(0, tr("Prefix (e.g. 001_name)"));
+        m_numberPosCombo->setItemText(1, tr("Suffix (e.g. name_001)"));
+        m_numberPosCombo->setItemText(2, tr("Replace Name (e.g. 001)"));
+        if (idx >= 0) m_numberPosCombo->setCurrentIndex(idx);
+    }
+
+    if (auto* caseForm = findChild<QFormLayout*>("renameCaseForm")) {
+        setFormLabelText(caseForm, m_caseTypeCombo, tr("Format:"));
+        setFormLabelText(caseForm, m_caseScopeCombo, tr("Scope:"));
+    }
+    if (m_caseTypeCombo) {
+        const QSignalBlocker blocker(m_caseTypeCombo);
+        const int idx = m_caseTypeCombo->currentIndex();
+        m_caseTypeCombo->setItemText(0, tr("lowercase (e.g. hello world)"));
+        m_caseTypeCombo->setItemText(1, tr("UPPERCASE (e.g. HELLO WORLD)"));
+        m_caseTypeCombo->setItemText(2, tr("Title Case (e.g. Hello World)"));
+        m_caseTypeCombo->setItemText(3, tr("camelCase (e.g. helloWorld)"));
+        m_caseTypeCombo->setItemText(4, tr("snake_case (e.g. hello_world)"));
+        m_caseTypeCombo->setItemText(5, tr("kebab-case (e.g. hello-world)"));
+        if (idx >= 0) m_caseTypeCombo->setCurrentIndex(idx);
+    }
+    if (m_caseScopeCombo) {
+        const QSignalBlocker blocker(m_caseScopeCombo);
+        const int idx = m_caseScopeCombo->currentIndex();
+        m_caseScopeCombo->setItemText(0, tr("File Name Only (preserve extension)"));
+        m_caseScopeCombo->setItemText(1, tr("Extension Only"));
+        m_caseScopeCombo->setItemText(2, tr("Full Name (including extension)"));
+        if (idx >= 0) m_caseScopeCombo->setCurrentIndex(idx);
+    }
 
     m_addFilesBtn->setText(tr("Add Files..."));
     m_addFolderBtn->setText(tr("Add Folder..."));
@@ -416,10 +528,7 @@ void RenamePage::onAddFolderClicked() {
         this, tr("Select Folder to Add"), {}, QFileDialog::ShowDirsOnly);
     if (!dir.isEmpty()) {
         QStringList foundFiles;
-        QDirIterator it(dir, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            foundFiles.append(it.next());
-        }
+        collectFilesFromDirectory(dir, foundFiles, kMaxCollectedFiles);
         if (!foundFiles.isEmpty()) {
             addFilesToList(foundFiles);
         }
@@ -427,9 +536,18 @@ void RenamePage::onAddFolderClicked() {
 }
 
 void RenamePage::addFilesToList(const QStringList& paths) {
+    QSet<QString> seen;
+    seen.reserve(m_filePaths.size() + paths.size());
+    for (QString& existing : m_filePaths) {
+        existing = normalizeRenamePath(existing);
+        seen.insert(renamePathKey(existing));
+    }
+
     for (const auto& path : paths) {
-        const QString clean = QDir::toNativeSeparators(path);
-        if (!m_filePaths.contains(clean)) {
+        const QString clean = normalizeRenamePath(path);
+        const QString key = renamePathKey(clean);
+        if (!seen.contains(key)) {
+            seen.insert(key);
             m_filePaths.append(clean);
         }
     }
@@ -495,21 +613,25 @@ void RenamePage::dropEvent(QDropEvent* event) {
     const auto urls = event->mimeData()->urls();
     QStringList paths;
     for (const auto& url : urls) {
+        if (paths.size() >= kMaxCollectedFiles) {
+            break;
+        }
         if (url.isLocalFile()) {
             const QString localPath = url.toLocalFile();
             const QFileInfo fi(localPath);
+            if (fi.isSymLink() || fi.isJunction()) {
+                continue;
+            }
             if (fi.isDir()) {
-                QDirIterator it(localPath, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
-                while (it.hasNext()) {
-                    paths.append(it.next());
-                }
+                collectFilesFromDirectory(localPath, paths, kMaxCollectedFiles);
             } else if (fi.isFile()) {
-                paths.append(localPath);
+                paths.append(fi.absoluteFilePath());
             }
         }
     }
     if (!paths.isEmpty()) {
         addFilesToList(paths);
+        event->acceptProposedAction();
     }
 }
 

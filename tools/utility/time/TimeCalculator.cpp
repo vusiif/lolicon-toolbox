@@ -26,19 +26,35 @@ qint64 TimeCalculator::calculateBusinessDays(const QDate& startDate,
     qint64 businessDays = 0;
     QDate endLimit = includeEndDate ? target : target.addDays(-1);
 
-    while (cur <= endLimit) {
-        int dow = cur.dayOfWeek(); // 1 = Monday, 7 = Sunday
-        bool isWeekend = (dow == 6 || dow == 7);
+    if (cur <= endLimit) {
+        if (customHolidays.isEmpty() && customWorkdays.isEmpty()) {
+            const qint64 totalDays = cur.daysTo(endLimit) + 1;
+            const qint64 fullWeeks = totalDays / 7;
+            const int remDays = static_cast<int>(totalDays % 7);
+            const int startDow = cur.dayOfWeek();
+            businessDays = fullWeeks * 5;
+            for (int i = 0; i < remDays; ++i) {
+                const int dow = ((startDow - 1 + i) % 7) + 1;
+                if (dow <= 5) {
+                    ++businessDays;
+                }
+            }
+        } else {
+            while (cur <= endLimit) {
+                int dow = cur.dayOfWeek(); // 1 = Monday, 7 = Sunday
+                bool isWeekend = (dow == 6 || dow == 7);
 
-        if (customWorkdays.contains(cur)) {
-            // Marked explicitly as workday (e.g. shift/makeup workday)
-            ++businessDays;
-        } else if (customHolidays.contains(cur)) {
-            // Marked explicitly as holiday
-        } else if (!isWeekend) {
-            ++businessDays;
+                if (customWorkdays.contains(cur)) {
+                    // Marked explicitly as workday (e.g. shift/makeup workday)
+                    ++businessDays;
+                } else if (customHolidays.contains(cur)) {
+                    // Marked explicitly as holiday
+                } else if (!isWeekend) {
+                    ++businessDays;
+                }
+                cur = cur.addDays(1);
+            }
         }
-        cur = cur.addDays(1);
     }
 
     return inverted ? -businessDays : businessDays;
@@ -222,24 +238,46 @@ DateOffsetResult TimeCalculator::calculateDateOffset(const QDate& baseDate,
         target = baseDate.addYears(offset);
         break;
     case DateOffsetUnit::BusinessDays: {
-        int remaining = std::abs(offset);
-        int step = (offset >= 0) ? 1 : -1;
-        while (remaining > 0) {
-            target = target.addDays(step);
-            int dow = target.dayOfWeek();
-            bool isWeekend = (dow == 6 || dow == 7);
-            bool isWorkday = false;
-
-            if (customWorkdays.contains(target)) {
-                isWorkday = true;
-            } else if (customHolidays.contains(target)) {
-                isWorkday = false;
-            } else if (!isWeekend) {
-                isWorkday = true;
+        qint64 remaining = std::abs(static_cast<qint64>(offset));
+        const int step = (offset >= 0) ? 1 : -1;
+        if (customHolidays.isEmpty() && customWorkdays.isEmpty()) {
+            // Advance past any weekend until we land on a weekday (at most 2 steps),
+            // after which each full week of 7 calendar days covers 5 business days.
+            while (remaining > 0 && target.dayOfWeek() >= 6) {
+                target = target.addDays(step);
+                if (target.dayOfWeek() <= 5) {
+                    --remaining;
+                }
             }
+            if (remaining > 0) {
+                const qint64 fullWeeks = remaining / 5;
+                target = target.addDays(fullWeeks * 7 * step);
+                remaining %= 5;
+                while (remaining > 0) {
+                    target = target.addDays(step);
+                    if (target.dayOfWeek() <= 5) {
+                        --remaining;
+                    }
+                }
+            }
+        } else {
+            while (remaining > 0) {
+                target = target.addDays(step);
+                int dow = target.dayOfWeek();
+                bool isWeekend = (dow == 6 || dow == 7);
+                bool isWorkday = false;
 
-            if (isWorkday) {
-                --remaining;
+                if (customWorkdays.contains(target)) {
+                    isWorkday = true;
+                } else if (customHolidays.contains(target)) {
+                    isWorkday = false;
+                } else if (!isWeekend) {
+                    isWorkday = true;
+                }
+
+                if (isWorkday) {
+                    --remaining;
+                }
             }
         }
         break;

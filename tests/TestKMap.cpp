@@ -1,4 +1,6 @@
 #include <QTest>
+#include <QElapsedTimer>
+#include <bit>
 #include "KMapSolver.h"
 #include "KMapTypes.h"
 
@@ -17,6 +19,8 @@ private slots:
     void testAllZeroAndAllOne();
     void testPosDualSolver();
     void testExpressionParser();
+    void testExpressionParserParenthesesAndClamping();
+    void testSixVariableCyclicCover();
     void testCodeExportGeneration();
 };
 
@@ -192,6 +196,69 @@ void TestKMap::testExpressionParser() {
     bool fail = KMapSolver::parseExpression(3, "X + Y", varNames, errStates, error);
     QVERIFY(!fail);
     QVERIFY(!error.isEmpty());
+}
+
+void TestKMap::testExpressionParserParenthesesAndClamping() {
+    std::vector<CellState> states;
+    QString error;
+    const std::vector<QString> vars = {"A", "B", "C"};
+
+    // POS expression matching formatPosTerm output
+    QVERIFY(KMapSolver::parseExpression(3, "(A + B)(A' + C)", vars, states, error));
+    QCOMPARE(states.size(), size_t(8));
+    // (A+B)(A'+C) is true for m2(010), m3(011), m5(101), m7(111)
+    for (int m = 0; m < 8; ++m) {
+        const CellState expected = (m == 2 || m == 3 || m == 5 || m == 7) ? CellState::One : CellState::Zero;
+        QCOMPARE(states[m], expected);
+    }
+
+    // Negated parenthesized expression
+    QVERIFY(KMapSolver::parseExpression(2, "!(A + B)", {"A", "B"}, states, error));
+    QCOMPARE(states[0], CellState::One);
+    QCOMPARE(states[1], CellState::Zero);
+    QCOMPARE(states[2], CellState::Zero);
+    QCOMPARE(states[3], CellState::Zero);
+
+    QVERIFY(KMapSolver::parseExpression(2, "(A + B)'", {"A", "B"}, states, error));
+    QCOMPARE(states[0], CellState::One);
+
+    // Unbalanced parenthesis fails cleanly
+    QVERIFY(!KMapSolver::parseExpression(2, "(A + B", {"A", "B"}, states, error));
+    QVERIFY(!error.isEmpty());
+
+    // Out-of-range varCount clamps safely to [2, 6]
+    QVERIFY(KMapSolver::parseExpression(0, "A", {"A", "B"}, states, error));
+    QCOMPARE(states.size(), size_t(4));
+    QVERIFY(KMapSolver::parseExpression(100, "A", {"A", "B", "C", "D", "E", "F"}, states, error));
+    QCOMPARE(states.size(), size_t(64));
+}
+
+void TestKMap::testSixVariableCyclicCover() {
+    // Weight-2 and weight-3 minterms in 6 variables form a dense cyclic cover with no essential PIs.
+    std::vector<int> ones;
+    for (int m = 0; m < 64; ++m) {
+        const int bits = std::popcount(static_cast<unsigned>(m));
+        if (bits == 2 || bits == 3) {
+            ones.push_back(m);
+        }
+    }
+
+    QElapsedTimer timer;
+    timer.start();
+    const auto sol = KMapSolver::solve(6, ones, {});
+    QVERIFY(timer.elapsed() < 5000);
+    QVERIFY(sol.valid);
+    QVERIFY(!sol.minimalCoverSop.empty());
+
+    std::set<int> covered;
+    std::set<int> expected(ones.begin(), ones.end());
+    for (const auto& imp : sol.minimalCoverSop) {
+        for (int m : imp.minterms) {
+            QVERIFY(expected.count(m) > 0);
+            covered.insert(m);
+        }
+    }
+    QCOMPARE(covered, expected);
 }
 
 void TestKMap::testCodeExportGeneration() {

@@ -68,6 +68,8 @@ bool pathOccupied(const QString& path)
 bool RenameEngine::isValidFileName(const QString& name)
 {
     if (name.isEmpty() || name.trimmed().isEmpty()) return false;
+    if (!name.isValidUtf16()) return false;
+    if (name.size() > 255) return false;
     if (name.endsWith(' ') || name.endsWith('.')) return false;
 
     static const QString forbidden = "\\/:*?\"<>|";
@@ -76,13 +78,17 @@ bool RenameEngine::isValidFileName(const QString& name)
     }
 
     static const QStringList reserved = {
-        "CON", "PRN", "AUX", "NUL",
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        QStringLiteral("COM\u00B9"), QStringLiteral("COM\u00B2"), QStringLiteral("COM\u00B3"),
+        QStringLiteral("LPT\u00B9"), QStringLiteral("LPT\u00B2"), QStringLiteral("LPT\u00B3")
     };
-    QString base = name;
-    int dotIdx = base.indexOf('.');
-    if (dotIdx != -1) base = base.left(dotIdx);
+    qsizetype dotIdx = name.indexOf('.');
+    QString base = (dotIdx != -1) ? name.left(dotIdx) : name;
+    while (base.endsWith(' ')) {
+        base.chop(1);
+    }
     if (reserved.contains(base.toUpper())) return false;
 
     return true;
@@ -137,7 +143,12 @@ QString RenameEngine::transformCase(const QString& text, CaseTransformType type)
     return text;
 }
 
-QString RenameEngine::computeNewName(const QString& originalFullName, int index, const RenameRule& rule)
+namespace {
+QString computeNewNameImpl(const QString& originalFullName,
+                           int index,
+                           const RenameRule& rule,
+                           const QRegularExpression* compiledRegex,
+                           const QString& compiledReplacement)
 {
     int lastDot = originalFullName.lastIndexOf('.');
     QString baseName = (lastDot > 0) ? originalFullName.left(lastDot) : originalFullName;
@@ -158,22 +169,14 @@ QString RenameEngine::computeNewName(const QString& originalFullName, int index,
         }
     }
     case RenameMode::Regex: {
-        if (rule.findText.isEmpty()) return originalFullName;
-        QRegularExpression::PatternOptions opts = QRegularExpression::NoPatternOption;
-        if (!rule.caseSensitive) {
-            opts |= QRegularExpression::CaseInsensitiveOption;
-        }
-        QRegularExpression re(rule.findText, opts);
-        if (!re.isValid()) return originalFullName;
-
-        QString replacement = translateReplacementGroups(rule.replaceText);
+        if (!compiledRegex || !compiledRegex->isValid()) return originalFullName;
         if (rule.applyToExtension) {
             QString replaced = originalFullName;
-            replaced.replace(re, replacement);
+            replaced.replace(*compiledRegex, compiledReplacement);
             return replaced;
         } else {
             QString replaced = baseName;
-            replaced.replace(re, replacement);
+            replaced.replace(*compiledRegex, compiledReplacement);
             return extension.isEmpty() ? replaced : QString("%1.%2").arg(replaced, extension);
         }
     }
@@ -201,15 +204,15 @@ QString RenameEngine::computeNewName(const QString& originalFullName, int index,
     case RenameMode::ChangeCase: {
         switch (rule.caseScope) {
         case CaseScope::NameOnly: {
-            QString transformed = transformCase(baseName, rule.caseTransform);
+            QString transformed = RenameEngine::transformCase(baseName, rule.caseTransform);
             return extension.isEmpty() ? transformed : QString("%1.%2").arg(transformed, extension);
         }
         case CaseScope::ExtensionOnly: {
-            QString transformedExt = transformCase(extension, rule.caseTransform);
+            QString transformedExt = RenameEngine::transformCase(extension, rule.caseTransform);
             return extension.isEmpty() ? baseName : QString("%1.%2").arg(baseName, transformedExt);
         }
         case CaseScope::FullName: {
-            return transformCase(originalFullName, rule.caseTransform);
+            return RenameEngine::transformCase(originalFullName, rule.caseTransform);
         }
         }
         break;
@@ -218,11 +221,39 @@ QString RenameEngine::computeNewName(const QString& originalFullName, int index,
 
     return originalFullName;
 }
+} // namespace
+
+QString RenameEngine::computeNewName(const QString& originalFullName, int index, const RenameRule& rule)
+{
+    if (rule.mode == RenameMode::Regex && !rule.findText.isEmpty()) {
+        QRegularExpression::PatternOptions opts = QRegularExpression::NoPatternOption;
+        if (!rule.caseSensitive) {
+            opts |= QRegularExpression::CaseInsensitiveOption;
+        }
+        const QRegularExpression re(rule.findText, opts);
+        const QString replacement = translateReplacementGroups(rule.replaceText);
+        return computeNewNameImpl(originalFullName, index, rule, &re, replacement);
+    }
+    return computeNewNameImpl(originalFullName, index, rule, nullptr, QString());
+}
 
 QList<FileRenameItem> RenameEngine::generatePreview(const QStringList& filePaths, const RenameRule& rule)
 {
     QList<FileRenameItem> items;
     items.reserve(filePaths.size());
+
+    QRegularExpression compiledRegex;
+    QString compiledReplacement;
+    const QRegularExpression* regexPtr = nullptr;
+    if (rule.mode == RenameMode::Regex && !rule.findText.isEmpty()) {
+        QRegularExpression::PatternOptions opts = QRegularExpression::NoPatternOption;
+        if (!rule.caseSensitive) {
+            opts |= QRegularExpression::CaseInsensitiveOption;
+        }
+        compiledRegex = QRegularExpression(rule.findText, opts);
+        compiledReplacement = translateReplacementGroups(rule.replaceText);
+        regexPtr = &compiledRegex;
+    }
 
     QSet<QString> originalPathsSet;
     for (const auto& p : filePaths) {
@@ -242,7 +273,7 @@ QList<FileRenameItem> RenameEngine::generatePreview(const QStringList& filePaths
         item.fileSizeBytes = fi.size();
         item.isFolder = fi.isDir();
 
-        item.newName = computeNewName(item.originalName, i, rule);
+        item.newName = computeNewNameImpl(item.originalName, i, rule, regexPtr, compiledReplacement);
         item.targetPath = QDir::cleanPath(QDir(item.originalDir).filePath(item.newName));
 
         targetPathCounts[pathKey(item.targetPath)]++;

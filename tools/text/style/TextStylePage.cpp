@@ -234,7 +234,10 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     });
     connect(&m_variantWorker, &QFutureWatcher<VariantBatch>::finished, this, [this] {
         auto batch = m_variantWorker.result();
-        if (batch.revision != m_revision || !m_success) return;
+        if (batch.revision != m_revision || !m_success) {
+            refresh();
+            return;
+        }
         m_variants = std::move(batch.results);
         refresh();
     });
@@ -262,7 +265,7 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
 }
 TextStylePage::~TextStylePage() { m_liveTimer.stop(); if (m_cancelToken) m_cancelToken->store(true); static_cast<void>(m_aiService->disconnect(this)); m_aiService->cancel(); }
 bool TextStylePage::restoring() const { return m_restoreMode->isChecked(); }
-bool TextStylePage::busy() const { return m_worker.isRunning() || m_restoreWorker.isRunning() || m_aiService->isBusy(); }
+bool TextStylePage::busy() const { return m_worker.isRunning() || m_variantWorker.isRunning() || m_restoreWorker.isRunning() || m_aiService->isBusy(); }
 QString TextStylePage::inputText() const { return m_input->document()->toRawText(); }
 const Loaded& TextStylePage::currentStyle() const {
     const int idx = m_styles ? m_styles->currentIndex() : 0;
@@ -382,7 +385,7 @@ void TextStylePage::refresh() {
     const auto& loaded = currentStyle();
     m_convert->setEnabled(!busy() && !input.isEmpty() && (restoring() || validSeed) && static_cast<bool>(loaded.style)); m_cancel->setVisible(running);
     m_randomConvert->setEnabled(!busy() && !input.isEmpty() && static_cast<bool>(loaded.style)); m_randomConvert->setVisible(!restoring());
-    m_copy->setEnabled((m_showAi ? !m_aiReply.text.isEmpty() : m_success) && !busy()); m_copySeed->setEnabled(validSeed);
+    m_copy->setEnabled((m_showAi ? !m_aiReply.text.isEmpty() : m_success) && !running && !m_aiService->isBusy()); m_copySeed->setEnabled(validSeed);
     m_seedArea->setVisible(!restoring()); m_seedLabel->setVisible(!restoring()); m_presets->setVisible(!restoring()); m_presetLabel->setVisible(!restoring());
     m_liveConvert->setVisible(!restoring()); m_useCustomRules->setVisible(!restoring());
     m_customArea->setVisible(!restoring() && m_useCustomRules->isChecked());

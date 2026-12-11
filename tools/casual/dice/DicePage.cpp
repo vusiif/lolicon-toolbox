@@ -19,6 +19,7 @@
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QSignalBlocker>
 #include <QTableWidget>
 #include <QTextOption>
 #include <QVBoxLayout>
@@ -61,8 +62,8 @@ DicePage::DicePage(QWidget* parent) : ToolPage(parent) {
     presetCardLayout->setContentsMargins(14, 12, 14, 12);
     presetCardLayout->setSpacing(8);
 
-    auto* presetTitle = ui::label(tr("Quick Die Presets (Click to set faces):"), 10, ui::Tone::Primary, presetCard);
-    presetCardLayout->addWidget(presetTitle);
+    m_presetTitle = ui::label(tr("Quick Die Presets (Click to set faces):"), 10, ui::Tone::Primary, presetCard);
+    presetCardLayout->addWidget(m_presetTitle);
 
     auto* presetBtnRow = new ElaFlowLayout(0, 8, 6);
     presetBtnRow->setIsAnimation(false);
@@ -96,9 +97,9 @@ DicePage::DicePage(QWidget* parent) : ToolPage(parent) {
     inputFields->setVerticalSpacing(10);
 
     // Count SpinBox & Quick counts
-    auto* countLabel = ui::label(tr("Dice Count:"), 10, ui::Tone::Primary, ctrlCard);
+    m_countLabel = ui::label(tr("Dice Count:"), 10, ui::Tone::Primary, ctrlCard);
     m_countSpinBox = new ElaSpinBox(ctrlCard);
-    countLabel->setBuddy(m_countSpinBox);
+    m_countLabel->setBuddy(m_countSpinBox);
     m_countSpinBox->setRange(1, 100);
     m_countSpinBox->setValue(1);
 
@@ -112,35 +113,35 @@ DicePage::DicePage(QWidget* parent) : ToolPage(parent) {
         connect(qBtn, &ElaPushButton::clicked, this, [this, qc] { onQuickCountClicked(qc); });
         quickCountRow->addWidget(qBtn);
     }
-    inputFields->addRow(countLabel, m_countSpinBox);
+    inputFields->addRow(m_countLabel, m_countSpinBox);
     inputFields->addRow(quickCountRow);
 
     // Sides SpinBox (D...)
-    auto* sidesLabel = ui::label(tr("Sides (D...):"), 10, ui::Tone::Primary, ctrlCard);
+    m_sidesLabel = ui::label(tr("Sides (D...):"), 10, ui::Tone::Primary, ctrlCard);
     m_sidesSpinBox = new ElaSpinBox(ctrlCard);
-    sidesLabel->setBuddy(m_sidesSpinBox);
+    m_sidesLabel->setBuddy(m_sidesSpinBox);
     m_sidesSpinBox->setRange(2, 1000);
     m_sidesSpinBox->setValue(6);
 
-    inputFields->addRow(sidesLabel, m_sidesSpinBox);
+    inputFields->addRow(m_sidesLabel, m_sidesSpinBox);
 
     // Modifier (+/-)
-    auto* modLabel = ui::label(tr("Modifier (+/-):"), 10, ui::Tone::Primary, ctrlCard);
+    m_modLabel = ui::label(tr("Modifier (+/-):"), 10, ui::Tone::Primary, ctrlCard);
     m_modSpinBox = new ElaSpinBox(ctrlCard);
-    modLabel->setBuddy(m_modSpinBox);
+    m_modLabel->setBuddy(m_modSpinBox);
     m_modSpinBox->setRange(-999, 999);
     m_modSpinBox->setValue(0);
 
-    inputFields->addRow(modLabel, m_modSpinBox);
+    inputFields->addRow(m_modLabel, m_modSpinBox);
 
     // Formula input
-    auto* formulaLabel = ui::label(tr("Or Notation Formula:"), 10, ui::Tone::Secondary, ctrlCard);
+    m_formulaLabel = ui::label(tr("Or Notation Formula:"), 10, ui::Tone::Secondary, ctrlCard);
     m_formulaEdit = new ElaLineEdit(ctrlCard);
     m_formulaEdit->setObjectName("diceFormula");
-    formulaLabel->setBuddy(m_formulaEdit);
+    m_formulaLabel->setBuddy(m_formulaEdit);
     m_formulaEdit->setPlaceholderText(tr("e.g. 4d6+2, 1d20-1, 2d100, or d6 (Press Enter to roll)"));
 
-    inputFields->addRow(formulaLabel, m_formulaEdit);
+    inputFields->addRow(m_formulaLabel, m_formulaEdit);
     ctrlCardLayout->addLayout(inputFields);
 
     // Action Row
@@ -168,11 +169,11 @@ DicePage::DicePage(QWidget* parent) : ToolPage(parent) {
     resultCardLayout->setSpacing(12);
 
     auto* resHeaderRow = new QHBoxLayout;
-    auto* resTitle = ui::label(tr("Roll Result:"), 11, ui::Tone::Primary, resultCard);
+    m_resTitle = ui::label(tr("Roll Result:"), 11, ui::Tone::Primary, resultCard);
     m_copyResultBtn = new ElaPushButton(tr("Copy Result"), resultCard);
     m_copyResultBtn->setEnabled(false);
 
-    resHeaderRow->addWidget(resTitle, 1);
+    resHeaderRow->addWidget(m_resTitle, 1);
     resHeaderRow->addWidget(m_copyResultBtn);
     resultCardLayout->addLayout(resHeaderRow);
 
@@ -213,10 +214,10 @@ DicePage::DicePage(QWidget* parent) : ToolPage(parent) {
     historyCardLayout->setSpacing(10);
 
     auto* histHeaderRow = new QHBoxLayout;
-    auto* histTitle = ui::label(tr("Roll History:"), 10, ui::Tone::Primary, historyCard);
+    m_histTitle = ui::label(tr("Roll History:"), 10, ui::Tone::Primary, historyCard);
     m_clearHistoryBtn = new ElaPushButton(tr("Clear History"), historyCard);
 
-    histHeaderRow->addWidget(histTitle, 1);
+    histHeaderRow->addWidget(m_histTitle, 1);
     histHeaderRow->addWidget(m_clearHistoryBtn);
     historyCardLayout->addLayout(histHeaderRow);
 
@@ -249,6 +250,16 @@ DicePage::DicePage(QWidget* parent) : ToolPage(parent) {
     connect(m_d20Btn, &ElaPushButton::clicked, this, [this] { onPresetClicked(20); });
     connect(m_d100Btn, &ElaPushButton::clicked, this, [this] { onPresetClicked(100); });
 
+    connect(m_countSpinBox, QOverload<int>::of(&ElaSpinBox::valueChanged), this, [this](int) {
+        m_formulaEdit->clear();
+    });
+    connect(m_sidesSpinBox, QOverload<int>::of(&ElaSpinBox::valueChanged), this, [this](int) {
+        m_formulaEdit->clear();
+    });
+    connect(m_modSpinBox, QOverload<int>::of(&ElaSpinBox::valueChanged), this, [this](int) {
+        m_formulaEdit->clear();
+    });
+
     connect(m_rollBtn, &ElaPushButton::clicked, this, &DicePage::onRollClicked);
     connect(m_resetBtn, &ElaPushButton::clicked, this, &DicePage::onResetClicked);
     connect(m_formulaEdit, &ElaLineEdit::returnPressed, this, &DicePage::onFormulaReturnPressed);
@@ -264,33 +275,22 @@ DicePage::DicePage(QWidget* parent) : ToolPage(parent) {
 }
 
 void DicePage::onPresetClicked(int sides) {
-    m_sidesSpinBox->setValue(sides);
+    m_formulaEdit->clear();
+    {
+        const QSignalBlocker blocker(m_sidesSpinBox);
+        m_sidesSpinBox->setValue(sides);
+    }
     onRollClicked();
 }
 
 void DicePage::onQuickCountClicked(int count) {
+    m_formulaEdit->clear();
+    const QSignalBlocker blocker(m_countSpinBox);
     m_countSpinBox->setValue(count);
 }
 
 void DicePage::onFormulaReturnPressed() {
-    const QString f = m_formulaEdit->text().trimmed();
-    if (f.isEmpty()) {
-        onRollClicked();
-        return;
-    }
-
-    int count = 1;
-    int sides = 6;
-    int mod = 0;
-    QString err;
-    if (DiceRoller::parseFormula(f, count, sides, mod, &err)) {
-        m_countSpinBox->setValue(count);
-        m_sidesSpinBox->setValue(sides);
-        m_modSpinBox->setValue(mod);
-        executeRoll(count, sides, mod);
-    } else {
-        m_formulaDisplay->setPlainText(tr("Error: %1").arg(err));
-    }
+    onRollClicked();
 }
 
 void DicePage::onRollClicked() {
@@ -301,21 +301,31 @@ void DicePage::onRollClicked() {
         int mod = 0;
         QString err;
         if (DiceRoller::parseFormula(f, count, sides, mod, &err)) {
+            const QSignalBlocker b1(m_countSpinBox);
+            const QSignalBlocker b2(m_sidesSpinBox);
+            const QSignalBlocker b3(m_modSpinBox);
             m_countSpinBox->setValue(count);
             m_sidesSpinBox->setValue(sides);
             m_modSpinBox->setValue(mod);
             executeRoll(count, sides, mod);
-            return;
+        } else {
+            m_formulaDisplay->setPlainText(tr("Error: %1").arg(err));
         }
+        return;
     }
 
     executeRoll(m_countSpinBox->value(), m_sidesSpinBox->value(), m_modSpinBox->value());
 }
 
 void DicePage::onResetClicked() {
-    m_countSpinBox->setValue(1);
-    m_sidesSpinBox->setValue(6);
-    m_modSpinBox->setValue(0);
+    {
+        const QSignalBlocker b1(m_countSpinBox);
+        const QSignalBlocker b2(m_sidesSpinBox);
+        const QSignalBlocker b3(m_modSpinBox);
+        m_countSpinBox->setValue(1);
+        m_sidesSpinBox->setValue(6);
+        m_modSpinBox->setValue(0);
+    }
     m_formulaEdit->clear();
     executeRoll(1, 6, 0);
 }
@@ -403,6 +413,7 @@ void DicePage::changeEvent(QEvent* event) {
 void DicePage::retranslate() {
     m_title->setText(tr("Dice Roller"));
     m_hint->setText(tr("Roll dice with a formula or preset and keep a history of results."));
+    if (m_presetTitle) m_presetTitle->setText(tr("Quick Die Presets (Click to set faces):"));
     m_d2Btn->setText(tr("D2 (Coin)"));
     m_d4Btn->setText(tr("D4"));
     m_d6Btn->setText(tr("D6 (Standard)"));
@@ -411,12 +422,24 @@ void DicePage::retranslate() {
     m_d12Btn->setText(tr("D12"));
     m_d20Btn->setText(tr("D20 (TRPG)"));
     m_d100Btn->setText(tr("D100 (%)"));
+    if (m_countLabel) m_countLabel->setText(tr("Dice Count:"));
+    if (m_sidesLabel) m_sidesLabel->setText(tr("Sides (D...):"));
+    if (m_modLabel) m_modLabel->setText(tr("Modifier (+/-):"));
+    if (m_formulaLabel) m_formulaLabel->setText(tr("Or Notation Formula:"));
     m_rollBtn->setText(tr("🎲 Roll Dice (Press Space)"));
     m_resetBtn->setText(tr("Reset"));
+    if (m_resTitle) m_resTitle->setText(tr("Roll Result:"));
     m_copyResultBtn->setText(tr("Copy Result"));
+    if (m_histTitle) m_histTitle->setText(tr("Roll History:"));
     m_clearHistoryBtn->setText(tr("Clear History"));
     m_formulaEdit->setPlaceholderText(tr("e.g. 4d6+2, 1d20-1, 2d100, or d6 (Press Enter to roll)"));
     m_historyTable->setHorizontalHeaderLabels({tr("Time"), tr("Formula"), tr("Breakdown"), tr("Total")});
+    if (!m_lastBatch.dice.empty()) {
+        updateResultsView(m_lastBatch);
+    } else {
+        m_statsDisplayLabel->setText(tr("Min: - | Max: - | Avg: -"));
+        m_formulaDisplay->setPlainText(tr("Formula: -"));
+    }
 }
 
 } // namespace dice

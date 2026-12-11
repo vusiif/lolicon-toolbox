@@ -20,11 +20,14 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QListWidget>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextCursor>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QtConcurrentRun>
+#include <algorithm>
 
 namespace regex_tool {
 
@@ -69,11 +72,33 @@ RegexPage::RegexPage(QWidget* parent) : ToolPage(parent)
 
     retranslateUi();
 
+    m_testDebounceTimer.setSingleShot(true);
+    m_testDebounceTimer.setInterval(120);
+    connect(&m_testDebounceTimer, &QTimer::timeout, this, &RegexPage::startTestNow);
+    connect(&m_testWatcher, &QFutureWatcher<RegexResult>::finished, this, [this]() {
+        if (m_submittedRevision != m_testRevision) {
+            return;
+        }
+        applyTestResult(m_testWatcher.result());
+    });
+
     // Default sample pattern and text
-    m_patternEdit->setText("\\b(?<area>\\d{3,4})-(?<num>\\d{7,8})\\b");
-    m_testText->setPlainText("Office Beijing: 010-88888888\nService line: 021-12345678\nMobile (should not match): 13800138000");
-    m_replaceEdit->setText("[$1] $2");
-    onRunTest();
+    {
+        const QSignalBlocker b1(m_patternEdit);
+        const QSignalBlocker b2(m_testText);
+        const QSignalBlocker b3(m_replaceEdit);
+        m_patternEdit->setText("\\b(?<area>\\d{3,4})-(?<num>\\d{7,8})\\b");
+        m_testText->setPlainText("Office Beijing: 010-88888888\nService line: 021-12345678\nMobile (should not match): 13800138000");
+        m_replaceEdit->setText("[$1] $2");
+    }
+    startTestNow();
+}
+
+RegexPage::~RegexPage()
+{
+    m_testDebounceTimer.stop();
+    m_testWatcher.disconnect(this);
+    m_testWatcher.waitForFinished();
 }
 
 void RegexPage::setupTesterTab()
@@ -242,6 +267,16 @@ void RegexPage::setupBlockBuilderTab()
         m_maxCountSpin->setVisible(index == 5);
         rangeSeparator->setVisible(index == 5);
         countRow->setVisible(index == 4 || index == 5);
+    });
+    connect(m_minCountSpin, QOverload<int>::of(&ElaSpinBox::valueChanged), this, [this](int val) {
+        if (m_maxCountSpin->value() < val) {
+            m_maxCountSpin->setValue(val);
+        }
+    });
+    connect(m_maxCountSpin, QOverload<int>::of(&ElaSpinBox::valueChanged), this, [this](int val) {
+        if (m_minCountSpin->value() > val) {
+            m_minCountSpin->setValue(val);
+        }
     });
 
     auto* addActions = new ElaFlowLayout(0, 8, 6);
@@ -416,8 +451,18 @@ void RegexPage::setupWizardTab()
     layout->addWidget(m_btnGenPrefix, 0, Qt::AlignLeft);
 
     connect(m_prefixEdit, &ElaLineEdit::textChanged, this, &RegexPage::onUpdatePrefixPreview);
-    connect(m_prefixMinDigits, &ElaSpinBox::valueChanged, this, &RegexPage::onUpdatePrefixPreview);
-    connect(m_prefixMaxDigits, &ElaSpinBox::valueChanged, this, &RegexPage::onUpdatePrefixPreview);
+    connect(m_prefixMinDigits, QOverload<int>::of(&ElaSpinBox::valueChanged), this, [this](int val) {
+        if (m_prefixMaxDigits->value() < val) {
+            m_prefixMaxDigits->setValue(val);
+        }
+        onUpdatePrefixPreview();
+    });
+    connect(m_prefixMaxDigits, QOverload<int>::of(&ElaSpinBox::valueChanged), this, [this](int val) {
+        if (m_prefixMinDigits->value() > val) {
+            m_prefixMinDigits->setValue(val);
+        }
+        onUpdatePrefixPreview();
+    });
     connect(m_suffixEdit, &ElaLineEdit::textChanged, this, &RegexPage::onUpdatePrefixPreview);
 
     layout->addSpacing(8);
@@ -514,15 +559,34 @@ void RegexPage::changeEvent(QEvent* event)
 
 void RegexPage::onRunTest()
 {
-    QString pattern = m_patternEdit->text().trimmed();
-    QString text = m_testText->toPlainText();
-    QString replacement = m_replaceEdit->text();
+    m_testDebounceTimer.start();
+}
 
-    bool ci = m_chkCaseInsensitive->isChecked();
-    bool ml = m_chkMultiline->isChecked();
-    bool dotAll = m_chkDotAll->isChecked();
+void RegexPage::startTestNow()
+{
+    m_testDebounceTimer.stop();
+    const QString pattern = m_patternEdit->text();
+    const QString text = m_testText->toPlainText();
+    const QString replacement = m_replaceEdit->text();
 
-    RegexResult res = RegexEngine::test(pattern, text, replacement, ci, ml, dotAll);
+    const bool ci = m_chkCaseInsensitive->isChecked();
+    const bool ml = m_chkMultiline->isChecked();
+    const bool dotAll = m_chkDotAll->isChecked();
+
+    ++m_testRevision;
+    m_submittedRevision = m_testRevision;
+    m_testWatcher.setFuture(QtConcurrent::run([pattern, text, replacement, ci, ml, dotAll]() {
+        return RegexEngine::test(pattern, text, replacement, ci, ml, dotAll);
+    }));
+}
+
+void RegexPage::applyTestResult(const RegexResult& res)
+{
+    constexpr int kMaxHighlightSelections = 500;
+    constexpr int kMaxMatchTableRows = 500;
+
+    m_lastResult = res;
+    m_hasResult = true;
     m_lastMatches = res.matches;
 
     if (!res.isValid) {
@@ -533,12 +597,20 @@ void RegexPage::onRunTest()
         return;
     }
 
-    m_statusLabel->setText(tr("Total matches: %1").arg(res.matchCount));
+    const int displayRows = static_cast<int>(std::min<qsizetype>(res.matches.size(), kMaxMatchTableRows));
+    if (res.matchCount > displayRows) {
+        m_statusLabel->setText(tr("Total matches: %1 (showing first %2)").arg(res.matchCount).arg(displayRows));
+    } else {
+        m_statusLabel->setText(tr("Total matches: %1").arg(res.matchCount));
+    }
     m_replacedText->setPlainText(res.replacedText);
 
-    // Real-time highlight matches in test editor
+    // Real-time highlight matches in test editor (capped to prevent UI freeze)
+    const int highlightCount = static_cast<int>(std::min<qsizetype>(res.matches.size(), kMaxHighlightSelections));
     QList<QTextEdit::ExtraSelection> extraSelections;
-    for (const auto& m : res.matches) {
+    extraSelections.reserve(highlightCount);
+    for (int i = 0; i < highlightCount; ++i) {
+        const auto& m = res.matches[i];
         QTextEdit::ExtraSelection sel;
         sel.cursor = m_testText->textCursor();
         sel.cursor.setPosition(m.start);
@@ -548,15 +620,16 @@ void RegexPage::onRunTest()
     }
     m_testText->setExtraSelections(extraSelections);
 
-    m_matchesTable->setRowCount(0);
-    for (int r = 0; r < res.matches.size(); ++r) {
+    m_matchesTable->setUpdatesEnabled(false);
+    m_matchesTable->setRowCount(displayRows);
+    for (int r = 0; r < displayRows; ++r) {
         const auto& m = res.matches[r];
-        m_matchesTable->insertRow(r);
         m_matchesTable->setItem(r, 0, new QTableWidgetItem(QString::number(m.index)));
         m_matchesTable->setItem(r, 1, new QTableWidgetItem(QString("[%1, %2]").arg(m.start).arg(m.start + m.length)));
         m_matchesTable->setItem(r, 2, new QTableWidgetItem(m.value));
         m_matchesTable->setItem(r, 3, new QTableWidgetItem(m.groups.join(" | ")));
     }
+    m_matchesTable->setUpdatesEnabled(true);
 }
 
 void RegexPage::onCopyPattern()
@@ -601,11 +674,20 @@ void RegexPage::onCopyReplaced()
 
 void RegexPage::onClearTest()
 {
-    m_patternEdit->clear();
-    m_testText->clear();
+    m_testDebounceTimer.stop();
+    ++m_testRevision;
+    m_hasResult = false;
+    m_lastResult = {};
+    {
+        const QSignalBlocker b1(m_patternEdit);
+        const QSignalBlocker b2(m_testText);
+        const QSignalBlocker b3(m_replaceEdit);
+        m_patternEdit->clear();
+        m_testText->clear();
+        m_replaceEdit->clear();
+    }
     m_testText->setExtraSelections({});
     m_lastMatches.clear();
-    m_replaceEdit->clear();
     m_replacedText->clear();
     m_matchesTable->setRowCount(0);
     m_statusLabel->setText(tr("Ready"));
@@ -788,7 +870,7 @@ void RegexPage::onLoadPreset(const QString& pattern)
 
 void RegexPage::onSyncFromTester()
 {
-    QString pat = m_patternEdit->text().trimmed();
+    QString pat = m_patternEdit->text();
     if (!pat.isEmpty()) {
         m_explainPatternEdit->setText(pat);
         onExplainPattern();
@@ -797,9 +879,9 @@ void RegexPage::onSyncFromTester()
 
 void RegexPage::onExplainPattern()
 {
-    QString pattern = m_explainPatternEdit->text().trimmed();
+    QString pattern = m_explainPatternEdit->text();
     if (pattern.isEmpty()) {
-        pattern = m_patternEdit->text().trimmed();
+        pattern = m_patternEdit->text();
         m_explainPatternEdit->setText(pattern);
     }
     if (pattern.isEmpty()) return;
@@ -832,7 +914,18 @@ void RegexPage::retranslateUi()
     m_chkCaseInsensitive->setText(tr("Case Insensitive (i)"));
     m_chkMultiline->setText(tr("Multiline (m)"));
     m_chkDotAll->setText(tr("Dot Matches All (s)"));
-    m_statusLabel->setText(tr("Ready"));
+    if (!m_hasResult) {
+        m_statusLabel->setText(tr("Ready"));
+    } else if (!m_lastResult.isValid) {
+        m_statusLabel->setText(tr("Syntax error (offset %1): %2").arg(m_lastResult.errorOffset).arg(m_lastResult.errorString));
+    } else {
+        const int displayRows = m_matchesTable->rowCount();
+        if (m_lastResult.matchCount > displayRows) {
+            m_statusLabel->setText(tr("Total matches: %1 (showing first %2)").arg(m_lastResult.matchCount).arg(displayRows));
+        } else {
+            m_statusLabel->setText(tr("Total matches: %1").arg(m_lastResult.matchCount));
+        }
+    }
 
     m_testTextLabel->setText(tr("Test Text:"));
     m_testText->setPlaceholderText(tr("Paste or enter test text here..."));
@@ -847,35 +940,41 @@ void RegexPage::retranslateUi()
 
     // Tab 2
     m_blockTypeLabel->setText(tr("Match Content:"));
-    int currentType = m_blockTypeCombo->currentIndex();
-    m_blockTypeCombo->clear();
-    m_blockTypeCombo->addItems({
-        tr("Digits (0-9, \\d)"),
-        tr("Letters (a-zA-Z)"),
-        tr("Chinese Characters (CJK)"),
-        tr("Any Character (.)"),
-        tr("Whitespace (\\s)"),
-        tr("Word Character (\\w)"),
-        tr("Custom Text")
-    });
-    if (currentType >= 0 && currentType < m_blockTypeCombo->count()) {
-        m_blockTypeCombo->setCurrentIndex(currentType);
+    {
+        const QSignalBlocker blocker(m_blockTypeCombo);
+        int currentType = m_blockTypeCombo->currentIndex();
+        m_blockTypeCombo->clear();
+        m_blockTypeCombo->addItems({
+            tr("Digits (0-9, \\d)"),
+            tr("Letters (a-zA-Z)"),
+            tr("Chinese Characters (CJK)"),
+            tr("Any Character (.)"),
+            tr("Whitespace (\\s)"),
+            tr("Word Character (\\w)"),
+            tr("Custom Text")
+        });
+        if (currentType >= 0 && currentType < m_blockTypeCombo->count()) {
+            m_blockTypeCombo->setCurrentIndex(currentType);
+        }
     }
     m_blockCustomEdit->setPlaceholderText(tr("Enter specific characters or words..."));
 
     m_quantifierLabel->setText(tr("Occurrence:"));
-    int currentQuant = m_quantifierCombo->currentIndex();
-    m_quantifierCombo->clear();
-    m_quantifierCombo->addItems({
-        tr("Exactly 1 time"),
-        tr("At least 1 time (+)"),
-        tr("0 or more times (*)"),
-        tr("Optional (0 or 1 time, ?)"),
-        tr("Exact N times {n}"),
-        tr("N to M times {n,m}")
-    });
-    if (currentQuant >= 0 && currentQuant < m_quantifierCombo->count()) {
-        m_quantifierCombo->setCurrentIndex(currentQuant);
+    {
+        const QSignalBlocker blocker(m_quantifierCombo);
+        int currentQuant = m_quantifierCombo->currentIndex();
+        m_quantifierCombo->clear();
+        m_quantifierCombo->addItems({
+            tr("Exactly 1 time"),
+            tr("At least 1 time (+)"),
+            tr("0 or more times (*)"),
+            tr("Optional (0 or 1 time, ?)"),
+            tr("Exact N times {n}"),
+            tr("N to M times {n,m}")
+        });
+        if (currentQuant >= 0 && currentQuant < m_quantifierCombo->count()) {
+            m_quantifierCombo->setCurrentIndex(currentQuant);
+        }
     }
 
     m_chkGroup->setText(tr("Capture as group ()"));

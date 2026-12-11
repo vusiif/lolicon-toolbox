@@ -14,6 +14,8 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QHeaderView>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -55,6 +57,7 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     inputCardLayout->setSpacing(10);
 
     auto* inputHeader = ui::label(tr("Input URL or Percent-Encoded String:"), 10, ui::Tone::Primary, inputCard);
+    inputHeader->setObjectName("urlInputHeader");
     inputCardLayout->addWidget(inputHeader);
 
     m_inputEdit = new ElaPlainTextEdit(inputCard);
@@ -105,6 +108,7 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     auto* outHeaderRow = new ElaFlowLayout(0, 8, 6);
     outHeaderRow->setIsAnimation(false);
     auto* outTitle = ui::label(tr("Result"), 11, ui::Tone::Primary, outputCard);
+    outTitle->setObjectName("urlOutTitle");
     m_depthLabel = ui::label(tr("Depth: 0"), 9, ui::Tone::Secondary, outputCard);
     m_copyDecodedBtn = new ElaPushButton(tr("Copy Output"), outputCard);
 
@@ -130,6 +134,7 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     charsetCardLayout->setSpacing(10);
 
     auto* csTitle = ui::label(tr("Text encodings"), 11, ui::Tone::Primary, charsetCard);
+    csTitle->setObjectName("urlCsTitle");
     charsetCardLayout->addWidget(csTitle);
 
     auto* csGrid = new QGridLayout;
@@ -137,22 +142,26 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     csGrid->setVerticalSpacing(8);
 
     auto* utf8Title = ui::label(tr("UTF-8:"), 10, ui::Tone::Secondary, charsetCard);
+    utf8Title->setObjectName("urlUtf8Title");
     m_utf8Label = new QLabel("-", charsetCard);
     m_utf8Label->setObjectName("urlUtf8Candidate");
     m_utf8Label->setFont(QFont("Consolas", 10));
     m_utf8Label->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     auto* gbkTitle = ui::label(tr("GBK / GB18030:"), 10, ui::Tone::Secondary, charsetCard);
+    gbkTitle->setObjectName("urlGbkTitle");
     m_gbkLabel = new QLabel("-", charsetCard);
     m_gbkLabel->setFont(QFont("Consolas", 10));
     m_gbkLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     auto* big5Title = ui::label(tr("Big5:"), 10, ui::Tone::Secondary, charsetCard);
+    big5Title->setObjectName("urlBig5Title");
     m_big5Label = new QLabel("-", charsetCard);
     m_big5Label->setFont(QFont("Consolas", 10));
     m_big5Label->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     auto* sjisTitle = ui::label(tr("Shift-JIS:"), 10, ui::Tone::Secondary, charsetCard);
+    sjisTitle->setObjectName("urlSjisTitle");
     m_shiftJisLabel = new QLabel("-", charsetCard);
     m_shiftJisLabel->setFont(QFont("Consolas", 10));
     m_shiftJisLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -186,7 +195,9 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     auto* paramHeaderRow = new ElaFlowLayout(0, 8, 6);
     paramHeaderRow->setIsAnimation(false);
     auto* paramTitle = ui::label(tr("Query parameters"), 11, ui::Tone::Primary, paramCard);
+    paramTitle->setObjectName("urlParamTitle");
     auto* copyParamBtn = new ElaPushButton(tr("Copy Parameters (JSON)"), paramCard);
+    copyParamBtn->setObjectName("urlCopyParamBtn");
 
     paramHeaderRow->addWidget(paramTitle);
     paramHeaderRow->addWidget(copyParamBtn);
@@ -293,11 +304,11 @@ void UrlPage::onCopyDecodedClicked() {
 }
 
 void UrlPage::onCopyParamClicked() {
-    QStringList jsonPairs;
+    QJsonObject obj;
     for (const auto& qp : m_lastResult.queryParams) {
-        jsonPairs << QString("  \"%1\": \"%2\"").arg(qp.key, qp.value);
+        obj.insert(qp.key, qp.value);
     }
-    const QString json = QString("{\n%1\n}").arg(jsonPairs.join(",\n"));
+    const QString json = QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Indented));
     QApplication::clipboard()->setText(json);
 }
 
@@ -311,11 +322,45 @@ void UrlPage::changeEvent(QEvent* event) {
 void UrlPage::retranslate() {
     m_title->setText(tr("URL Codec"));
     m_hint->setText(tr("Encode, decode, or unwrap nested escapes. Inspect text encodings and query parameters."));
+    if (auto* l = findChild<QLabel*>("urlInputHeader")) {
+        l->setText(tr("Input URL or Percent-Encoded String:"));
+    }
+    m_inputEdit->setPlaceholderText(tr("Paste URL or encoded text here (e.g. %25E4%25BD%25A0 or %C4%E3%BA%C3)..."));
     m_decodeBtn->setText(tr("Decode"));
     m_recursiveBtn->setText(tr("Decode all layers"));
     m_encodeBtn->setText(tr("Encode"));
     m_clearBtn->setText(tr("Clear"));
+    if (auto* l = findChild<QLabel*>("urlOutTitle")) {
+        l->setText(tr("Result"));
+    }
     m_copyDecodedBtn->setText(tr("Copy Output"));
+    if (m_lastResult.decodedResult.isEmpty() && m_outputEdit->toPlainText().isEmpty()) {
+        m_depthLabel->setText(tr("Depth: 0"));
+    } else if (!m_lastResult.decodedResult.isEmpty() || m_lastResult.unescapeDepth > 0) {
+        m_depthLabel->setText(tr("Unescape Depth: %1 levels removed").arg(m_lastResult.unescapeDepth));
+    }
+    if (auto* l = findChild<QLabel*>("urlCsTitle")) {
+        l->setText(tr("Text encodings"));
+    }
+    if (auto* l = findChild<QLabel*>("urlUtf8Title")) {
+        l->setText(tr("UTF-8:"));
+    }
+    if (auto* l = findChild<QLabel*>("urlGbkTitle")) {
+        l->setText(tr("GBK / GB18030:"));
+    }
+    if (auto* l = findChild<QLabel*>("urlBig5Title")) {
+        l->setText(tr("Big5:"));
+    }
+    if (auto* l = findChild<QLabel*>("urlSjisTitle")) {
+        l->setText(tr("Shift-JIS:"));
+    }
+    if (auto* l = findChild<QLabel*>("urlParamTitle")) {
+        l->setText(tr("Query parameters"));
+    }
+    if (auto* btn = findChild<ElaPushButton*>("urlCopyParamBtn")) {
+        btn->setText(tr("Copy Parameters (JSON)"));
+    }
+    m_paramTable->setHorizontalHeaderLabels({tr("Key"), tr("Value")});
     m_samples->setItemText(0, tr("Samples…"));
     m_samples->setAccessibleName(tr("Samples…"));
     m_samples->setItemText(1, tr("Double Encoded (%25E4...)"));

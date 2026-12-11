@@ -55,6 +55,17 @@ void TestRename::testFileNameValidation()
     // Names ending with a dot or space are prohibited by Windows file system
     QVERIFY(!RenameEngine::isValidFileName("badname."));
     QVERIFY(!RenameEngine::isValidFileName("badname "));
+
+    // Extended Windows device names, trailing space before '.', length limit, and UTF-16 validity
+    QVERIFY(!RenameEngine::isValidFileName("CON .txt"));
+    QVERIFY(!RenameEngine::isValidFileName("CONIN$"));
+    QVERIFY(!RenameEngine::isValidFileName("conout$.log"));
+    QVERIFY(!RenameEngine::isValidFileName(QStringLiteral("COM\u00B9")));
+    QVERIFY(!RenameEngine::isValidFileName(QStringLiteral("COM\u00B2.txt")));
+    QVERIFY(!RenameEngine::isValidFileName(QStringLiteral("LPT\u00B3.log")));
+    QVERIFY(RenameEngine::isValidFileName(QString(255, u'a')));
+    QVERIFY(!RenameEngine::isValidFileName(QString(256, u'a')));
+    QVERIFY(!RenameEngine::isValidFileName(QString(1, QChar(0xD800))));
 }
 
 void TestRename::testCaseTransform()
@@ -118,6 +129,22 @@ void TestRename::testRegexMode()
 
     QCOMPARE(RenameEngine::computeNewName("IMG_1024_vacation.jpg", 0, rule), QString("Photo_vacation_1024.jpg"));
     QCOMPARE(RenameEngine::computeNewName("IMG_9999_portrait.png", 0, rule), QString("Photo_portrait_9999.png"));
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString p1 = tempDir.filePath("IMG_1024_vacation.jpg");
+    const QString p2 = tempDir.filePath("IMG_9999_portrait.png");
+    for (const QString& p : {p1, p2}) {
+        QFile f(p);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.close();
+    }
+    const auto preview = RenameEngine::generatePreview({p1, p2}, rule);
+    QCOMPARE(preview.size(), 2);
+    QCOMPARE(preview[0].newName, QString("Photo_vacation_1024.jpg"));
+    QCOMPARE(preview[1].newName, QString("Photo_portrait_9999.png"));
+    QCOMPARE(preview[0].status, RenameItemStatus::Ready);
+    QCOMPARE(preview[1].status, RenameItemStatus::Ready);
 }
 
 void TestRename::testInsertMode()

@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <set>
 #include <map>
@@ -34,15 +35,20 @@ std::string intToBinMask(int val, int bits) {
     return s;
 }
 
-// Branch-and-bound exact minimum set cover
-void searchMinCover(size_t piIdx,
+constexpr size_t kMaxSearchStates = 500000;
+
+// Branch-and-bound exact minimum set cover with lower-bound pruning and state budget
+void searchMinCover(size_t pos,
                     uint64_t uncoveredMask,
+                    const std::vector<size_t>& activePIs,
                     const std::vector<uint64_t>& piCoverMasks,
                     const std::vector<int>& piLiteralCounts,
+                    const std::vector<uint64_t>& suffixCoverMasks,
                     std::vector<size_t>& currentSelection,
                     int currentLiterals,
                     std::vector<size_t>& bestSelection,
-                    int& bestLiterals) {
+                    int& bestLiterals,
+                    size_t& statesVisited) {
     if (uncoveredMask == 0) {
         if (bestSelection.empty() || currentSelection.size() < bestSelection.size() ||
             (currentSelection.size() == bestSelection.size() && currentLiterals < bestLiterals)) {
@@ -52,38 +58,71 @@ void searchMinCover(size_t piIdx,
         return;
     }
 
-    if (piIdx >= piCoverMasks.size()) {
+    if (pos >= activePIs.size() || statesVisited >= kMaxSearchStates) {
+        return;
+    }
+    ++statesVisited;
+
+    // Prune if remaining PIs cannot possibly cover all uncovered minterms
+    if ((suffixCoverMasks[pos] & uncoveredMask) != uncoveredMask) {
         return;
     }
 
-    // Prune if current count already exceeds best
+    // Prune if current selection count already cannot beat best
     if (!bestSelection.empty() && currentSelection.size() >= bestSelection.size()) {
         return;
     }
 
+    // Lower-bound pruning: ceil(remainingCount / maxCover)
+    if (!bestSelection.empty()) {
+        int maxCover = 0;
+        for (size_t j = pos; j < activePIs.size(); ++j) {
+            const int cov = std::popcount(piCoverMasks[activePIs[j]] & uncoveredMask);
+            if (cov > maxCover) {
+                maxCover = cov;
+            }
+        }
+        if (maxCover == 0) {
+            return;
+        }
+        const int remainingCount = std::popcount(uncoveredMask);
+        const size_t minAdditional = static_cast<size_t>((remainingCount + maxCover - 1) / maxCover);
+        if (currentSelection.size() + minAdditional > bestSelection.size()) {
+            return;
+        }
+    }
+
+    const size_t piIdx = activePIs[pos];
+
     // Option 1: Pick piIdx if it covers at least one uncovered minterm
     if ((piCoverMasks[piIdx] & uncoveredMask) != 0) {
         currentSelection.push_back(piIdx);
-        searchMinCover(piIdx + 1,
-                        uncoveredMask & ~piCoverMasks[piIdx],
-                        piCoverMasks,
-                        piLiteralCounts,
-                        currentSelection,
-                        currentLiterals + piLiteralCounts[piIdx],
-                        bestSelection,
-                        bestLiterals);
+        searchMinCover(pos + 1,
+                       uncoveredMask & ~piCoverMasks[piIdx],
+                       activePIs,
+                       piCoverMasks,
+                       piLiteralCounts,
+                       suffixCoverMasks,
+                       currentSelection,
+                       currentLiterals + piLiteralCounts[piIdx],
+                       bestSelection,
+                       bestLiterals,
+                       statesVisited);
         currentSelection.pop_back();
     }
 
     // Option 2: Skip piIdx
-    searchMinCover(piIdx + 1,
-                    uncoveredMask,
-                    piCoverMasks,
-                    piLiteralCounts,
-                    currentSelection,
-                    currentLiterals,
-                    bestSelection,
-                    bestLiterals);
+    searchMinCover(pos + 1,
+                   uncoveredMask,
+                   activePIs,
+                   piCoverMasks,
+                   piLiteralCounts,
+                   suffixCoverMasks,
+                   currentSelection,
+                   currentLiterals,
+                   bestSelection,
+                   bestLiterals,
+                   statesVisited);
 }
 
 const std::vector<QColor> loopPalette = {
@@ -401,11 +440,60 @@ KMapSolution KMapSolver::solve(int varCount,
         }
 
         // Step 2: Branch-and-bound for remaining uncovered minterms
-        std::vector<size_t> currentPick;
-        std::vector<size_t> bestPick;
-        int bestLits = 999999;
+        std::vector<size_t> activePIs;
+        for (size_t p = 0; p < candidatePIs.size(); ++p) {
+            if (!selectedPIIndices.contains(p) && (piCoverMasks[p] & remainingMask) != 0) {
+                activePIs.push_back(p);
+            }
+        }
+        std::sort(activePIs.begin(), activePIs.end(), [&](size_t a, size_t b) {
+            const int covA = std::popcount(piCoverMasks[a] & remainingMask);
+            const int covB = std::popcount(piCoverMasks[b] & remainingMask);
+            if (covA != covB) return covA > covB;
+            return piLiterals[a] < piLiterals[b];
+        });
 
-        searchMinCover(0, remainingMask, piCoverMasks, piLiterals, currentPick, 0, bestPick, bestLits);
+        // Seed bestPick with a fast greedy cover so lower-bound pruning is active immediately
+        // and the state budget always has a valid fallback cover.
+        std::vector<size_t> bestPick;
+        int bestLits = 0;
+        {
+            uint64_t greedyUncovered = remainingMask;
+            std::vector<bool> used(activePIs.size(), false);
+            while (greedyUncovered != 0) {
+                int bestIdx = -1;
+                int bestGain = 0;
+                int bestLit = 999999;
+                for (size_t i = 0; i < activePIs.size(); ++i) {
+                    if (used[i]) continue;
+                    const int gain = std::popcount(piCoverMasks[activePIs[i]] & greedyUncovered);
+                    if (gain > bestGain || (gain == bestGain && gain > 0 && piLiterals[activePIs[i]] < bestLit)) {
+                        bestGain = gain;
+                        bestLit = piLiterals[activePIs[i]];
+                        bestIdx = static_cast<int>(i);
+                    }
+                }
+                if (bestIdx < 0) break;
+                used[bestIdx] = true;
+                const size_t pIdx = activePIs[bestIdx];
+                bestPick.push_back(pIdx);
+                bestLits += piLiterals[pIdx];
+                greedyUncovered &= ~piCoverMasks[pIdx];
+            }
+        }
+        if (bestPick.empty()) {
+            bestLits = 999999;
+        }
+
+        std::vector<uint64_t> suffixCoverMasks(activePIs.size() + 1, 0);
+        for (size_t i = activePIs.size(); i > 0; --i) {
+            suffixCoverMasks[i - 1] = suffixCoverMasks[i] | piCoverMasks[activePIs[i - 1]];
+        }
+
+        std::vector<size_t> currentPick;
+        size_t statesVisited = 0;
+        searchMinCover(0, remainingMask, activePIs, piCoverMasks, piLiterals,
+                       suffixCoverMasks, currentPick, 0, bestPick, bestLits, statesVisited);
 
         for (size_t pIdx : bestPick) {
             if (selectedPIIndices.insert(pIdx).second) {
@@ -511,89 +599,158 @@ bool KMapSolver::parseExpression(int varCount,
                                 const std::vector<QString>& varNames,
                                 std::vector<CellState>& outStates,
                                 QString& error) {
+    varCount = std::clamp(varCount, 2, 6);
     const int total = 1 << varCount;
     outStates.assign(total, CellState::Zero);
 
-    QString clean = expr;
-    clean.replace(" ", "");
+    QString clean;
+    clean.reserve(expr.size());
+    for (const QChar ch : expr) {
+        if (!ch.isSpace()) {
+            clean.append(ch);
+        }
+    }
     if (clean.isEmpty()) {
         return true;
     }
 
-    // Split by '+' or '|'
-    const QStringList terms = clean.split(QRegularExpression("[+|]"), Qt::SkipEmptyParts);
-
-    for (const QString& rawTerm : terms) {
-        // Parse literals in this product term
-        std::map<int, int> varReq; // varIndex -> required state (0 or 1)
-        bool contradictory = false;
-
-        int idx = 0;
-        while (idx < rawTerm.size()) {
-            bool inverted = false;
-            if (rawTerm[idx] == '!' || rawTerm[idx] == '~') {
-                inverted = true;
-                ++idx;
-                if (idx >= rawTerm.size()) {
-                    error = QStringLiteral("Trailing negation operator.");
-                    return false;
-                }
-            }
-
-            // Find matching variable name
-            int matchedVar = -1;
-            int matchedLen = 0;
-            for (int v = 0; v < varCount; ++v) {
-                const QString vName = (v < static_cast<int>(varNames.size())) ? varNames[v] : QString(QChar('A' + v));
-                if (rawTerm.mid(idx).startsWith(vName, Qt::CaseInsensitive)) {
-                    if (vName.length() > matchedLen) {
-                        matchedVar = v;
-                        matchedLen = vName.length();
-                    }
-                }
-            }
-
-            if (matchedVar == -1) {
-                error = QCoreApplication::translate("KMapSolver", "Unrecognized variable token at: %1").arg(rawTerm.mid(idx));
-                return false;
-            }
-
-            idx += matchedLen;
-
-            // Check trailing prime quote (e.g. A')
-            if (idx < rawTerm.size() && (rawTerm[idx] == '\'' || rawTerm[idx] == '`')) {
-                inverted = !inverted;
-                ++idx;
-            }
-
-            const int requiredState = inverted ? 0 : 1;
-            const auto [requirement, inserted] = varReq.emplace(matchedVar, requiredState);
-            contradictory |= !inserted && requirement->second != requiredState;
-
-            // Skip '&' or '*'
-            if (idx < rawTerm.size() && (rawTerm[idx] == '&' || rawTerm[idx] == '*')) {
-                ++idx;
-            }
-        }
-
-        if (contradictory) continue;
-
-        // Mark all minterms that satisfy varReq as One
+    const uint64_t allMask = (total >= 64) ? ~0ULL : ((1ULL << total) - 1ULL);
+    std::vector<QString> resolvedNames(varCount);
+    std::vector<uint64_t> varMasks(varCount, 0);
+    for (int v = 0; v < varCount; ++v) {
+        resolvedNames[v] = (v < static_cast<int>(varNames.size())) ? varNames[v] : QString(QChar('A' + v));
         for (int m = 0; m < total; ++m) {
-            bool matches = true;
-            for (const auto& [vIdx, reqState] : varReq) {
-                const int bit = (m >> (varCount - 1 - vIdx)) & 1;
-                if (bit != reqState) {
-                    matches = false;
-                    break;
-                }
-            }
-            if (matches) {
-                outStates[m] = CellState::One;
+            if (((m >> (varCount - 1 - v)) & 1) != 0) {
+                varMasks[v] |= (1ULL << m);
             }
         }
     }
 
+    struct Parser {
+        const QString& input;
+        const std::vector<QString>& names;
+        const std::vector<uint64_t>& masks;
+        uint64_t allMask;
+        QString& error;
+        qsizetype pos = 0;
+        bool ok = true;
+
+        int matchVarAt(qsizetype at) const {
+            int matchedVar = -1;
+            qsizetype matchedLen = 0;
+            const QStringView tail = QStringView(input).mid(at);
+            for (int v = 0; v < static_cast<int>(names.size()); ++v) {
+                if (!names[v].isEmpty() && tail.startsWith(names[v], Qt::CaseInsensitive)) {
+                    if (names[v].length() > matchedLen) {
+                        matchedVar = v;
+                        matchedLen = names[v].length();
+                    }
+                }
+            }
+            return matchedVar;
+        }
+
+        bool startsUnary() const {
+            if (pos >= input.size()) return false;
+            const QChar c = input[pos];
+            if (c == '(' || c == '!' || c == '~' || c == '0' || c == '1') return true;
+            return matchVarAt(pos) != -1;
+        }
+
+        uint64_t parseOr() {
+            uint64_t val = parseAnd();
+            while (ok && pos < input.size() && (input[pos] == '+' || input[pos] == '|')) {
+                ++pos;
+                val |= parseAnd();
+            }
+            return val;
+        }
+
+        uint64_t parseAnd() {
+            uint64_t val = parseUnary();
+            while (ok && pos < input.size()) {
+                if (input[pos] == '&' || input[pos] == '*') {
+                    ++pos;
+                    val &= parseUnary();
+                } else if (startsUnary()) {
+                    val &= parseUnary();
+                } else {
+                    break;
+                }
+            }
+            return val;
+        }
+
+        uint64_t parseUnary() {
+            if (!ok) return 0;
+            if (pos < input.size() && (input[pos] == '!' || input[pos] == '~')) {
+                ++pos;
+                if (pos >= input.size()) {
+                    error = QCoreApplication::translate("KMapSolver", "Trailing negation operator.");
+                    ok = false;
+                    return 0;
+                }
+                return (~parseUnary()) & allMask;
+            }
+            uint64_t val = parsePrimary();
+            while (ok && pos < input.size() && (input[pos] == '\'' || input[pos] == '`')) {
+                ++pos;
+                val = (~val) & allMask;
+            }
+            return val;
+        }
+
+        uint64_t parsePrimary() {
+            if (!ok) return 0;
+            if (pos >= input.size()) {
+                error = QCoreApplication::translate("KMapSolver", "Unexpected end of expression.");
+                ok = false;
+                return 0;
+            }
+            if (input[pos] == '(') {
+                ++pos;
+                const uint64_t val = parseOr();
+                if (!ok) return 0;
+                if (pos >= input.size() || input[pos] != ')') {
+                    error = QCoreApplication::translate("KMapSolver", "Missing closing parenthesis ')'.");
+                    ok = false;
+                    return 0;
+                }
+                ++pos;
+                return val;
+            }
+            const int matchedVar = matchVarAt(pos);
+            if (matchedVar != -1) {
+                pos += names[matchedVar].length();
+                return masks[matchedVar];
+            }
+            if (input[pos] == '0') {
+                ++pos;
+                return 0ULL;
+            }
+            if (input[pos] == '1') {
+                ++pos;
+                return allMask;
+            }
+            error = QCoreApplication::translate("KMapSolver", "Unrecognized variable token at: %1").arg(input.mid(pos));
+            ok = false;
+            return 0;
+        }
+    };
+
+    Parser parser{clean, resolvedNames, varMasks, allMask, error};
+    const uint64_t resultMask = parser.parseOr();
+    if (!parser.ok) {
+        return false;
+    }
+    if (parser.pos < clean.size()) {
+        error = QCoreApplication::translate("KMapSolver", "Unexpected token at: %1").arg(clean.mid(parser.pos));
+        return false;
+    }
+
+    for (int m = 0; m < total; ++m) {
+        outStates[m] = ((resultMask >> m) & 1ULL) != 0 ? CellState::One : CellState::Zero;
+    }
     return true;
 }
 

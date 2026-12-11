@@ -1,7 +1,10 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "RegexTypes.h"
+#include <QFutureWatcher>
 #include <QList>
+#include <QTimer>
+#include <cstdint>
 
 class ElaLineEdit;
 class ElaPlainTextEdit;
@@ -20,6 +23,7 @@ class RegexPage : public ToolPage {
     Q_OBJECT
 public:
     explicit RegexPage(QWidget* parent = nullptr);
+    ~RegexPage() override;
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -61,6 +65,8 @@ private:
     void updateBlockPreview();
     void refreshBlockList();
     void refreshPresetsTable();
+    void startTestNow();
+    void applyTestResult(const RegexResult& res);
 
     QTabWidget* m_tabWidget = nullptr;
 
@@ -85,6 +91,12 @@ private:
 
     QTableWidget* m_matchesTable = nullptr;
     QList<RegexMatch> m_lastMatches;
+    RegexResult m_lastResult;
+    bool m_hasResult = false;
+    QTimer m_testDebounceTimer;
+    QFutureWatcher<RegexResult> m_testWatcher;
+    uint64_t m_testRevision = 0;
+    uint64_t m_submittedRevision = 0;
 
     ElaPushButton* m_copyPatternBtn = nullptr;
     ElaPushButton* m_copyMatchesBtn = nullptr;

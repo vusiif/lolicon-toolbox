@@ -16,6 +16,9 @@ private slots:
     void testPrefixNumberSuffix();
     void testExplainer();
     void testExplainerLiteralProgress();
+    void testExplainerNestedAndEscaped();
+    void testMatchCap();
+    void testRangeNormalization();
     void testBuiltinTemplates();
 };
 
@@ -194,6 +197,48 @@ void TestRegex::testExplainerLiteralProgress()
         }
         QCOMPARE(parsed, pattern);
     }
+}
+
+void TestRegex::testExplainerNestedAndEscaped()
+{
+    const QString parenPattern = QStringLiteral("(?<=[(（]).*?(?=[)）])");
+    const auto items = RegexEngine::explain(parenPattern);
+    QCOMPARE(items.size(), 4);
+    QCOMPARE(items[0].token, QStringLiteral("(?<=[(（])"));
+    QCOMPARE(items[1].token, QStringLiteral("."));
+    QCOMPARE(items[2].token, QStringLiteral("*?"));
+    QCOMPARE(items[3].token, QStringLiteral("(?=[)）])"));
+
+    for (const QString& pat : {
+             QStringLiteral("(?=a\\)b)"),
+             QStringLiteral("[a\\]b]"),
+             QStringLiteral("[]a]"),
+             QStringLiteral("(?:a(b)c)")
+         }) {
+        const auto explained = RegexEngine::explain(pat);
+        QCOMPARE(explained.size(), 1);
+        QCOMPARE(explained[0].token, pat);
+    }
+}
+
+void TestRegex::testMatchCap()
+{
+    const QString text(6000, u'a');
+    const RegexResult res = RegexEngine::test(QStringLiteral("a"), text);
+    QVERIFY(res.isValid);
+    QCOMPARE(res.matches.size(), 5000);
+    QCOMPARE(res.matchCount, 5000);
+}
+
+void TestRegex::testRangeNormalization()
+{
+    RegexBlock block;
+    block.type = BlockType::Digits;
+    block.quantifier = QuantifierType::RangeCount;
+    block.minCount = 5;
+    block.maxCount = 2;
+    QCOMPARE(RegexEngine::buildFromBlocks({block}), QStringLiteral("\\d{2,5}"));
+    QCOMPARE(RegexEngine::buildPrefixNumberSuffix("ID-", 8, 3, ".log"), QStringLiteral("ID\\-\\d{3,8}\\.log"));
 }
 
 void TestRegex::testBuiltinTemplates()

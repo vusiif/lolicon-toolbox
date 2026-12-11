@@ -19,6 +19,7 @@
 #include <QLabel>
 #include <QRandomGenerator>
 #include <QRegularExpression>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QTextOption>
 #include <QVBoxLayout>
@@ -60,7 +61,7 @@ KMapPage::KMapPage(QWidget* parent) : ToolPage(parent) {
     ctrlCardLayout->setContentsMargins(14, 12, 14, 12);
     ctrlCardLayout->setSpacing(10);
 
-    auto* varLabel = ui::label(tr("Variable Count:"), 10, ui::Tone::Primary, ctrlCard);
+    m_varLabel = ui::label(tr("Variable Count:"), 10, ui::Tone::Primary, ctrlCard);
 
     m_varCountCombo = new ElaComboBox(ctrlCard);
     m_varCountCombo->setObjectName("kmapVariables");
@@ -75,8 +76,8 @@ KMapPage::KMapPage(QWidget* parent) : ToolPage(parent) {
     auto* variables = new QFormLayout;
     variables->setRowWrapPolicy(QFormLayout::WrapLongRows);
     variables->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    varLabel->setBuddy(m_varCountCombo);
-    variables->addRow(varLabel, m_varCountCombo);
+    m_varLabel->setBuddy(m_varCountCombo);
+    variables->addRow(m_varLabel, m_varCountCombo);
     ctrlCardLayout->addLayout(variables);
 
     m_clearBtn = new ElaPushButton(tr("Clear (All 0)"), ctrlCard);
@@ -111,21 +112,21 @@ KMapPage::KMapPage(QWidget* parent) : ToolPage(parent) {
     mintermTabLayout->setHorizontalSpacing(10);
     mintermTabLayout->setVerticalSpacing(8);
 
-    auto* mLabel = ui::label(tr("Minterms (1s):"), 9, ui::Tone::Primary, mintermTab);
+    m_mintermsLabel = ui::label(tr("Minterms (1s):"), 9, ui::Tone::Primary, mintermTab);
     m_mintermsEdit = new ElaLineEdit(mintermTab);
-    mLabel->setBuddy(m_mintermsEdit);
+    m_mintermsLabel->setBuddy(m_mintermsEdit);
     m_mintermsEdit->setPlaceholderText(tr("e.g. 0, 2, 8, 10 or 0 2 8 10"));
 
-    auto* dLabel = ui::label(tr("Don't Cares (X):"), 9, ui::Tone::Secondary, mintermTab);
+    m_dontCaresLabel = ui::label(tr("Don't Cares (X):"), 9, ui::Tone::Secondary, mintermTab);
     m_dontCaresEdit = new ElaLineEdit(mintermTab);
-    dLabel->setBuddy(m_dontCaresEdit);
+    m_dontCaresLabel->setBuddy(m_dontCaresEdit);
     m_dontCaresEdit->setPlaceholderText(tr("e.g. 5, 7, 13, 15"));
 
     m_applyMintermsBtn = new ElaPushButton(tr("Apply List to Grid"), mintermTab);
     ui::primaryButton(m_applyMintermsBtn);
 
-    mintermTabLayout->addRow(mLabel, m_mintermsEdit);
-    mintermTabLayout->addRow(dLabel, m_dontCaresEdit);
+    mintermTabLayout->addRow(m_mintermsLabel, m_mintermsEdit);
+    mintermTabLayout->addRow(m_dontCaresLabel, m_dontCaresEdit);
     mintermTabLayout->addRow(m_applyMintermsBtn);
 
     m_inputTabs->addTab(mintermTab, tr("Minterms"));
@@ -136,15 +137,15 @@ KMapPage::KMapPage(QWidget* parent) : ToolPage(parent) {
     exprTabLayout->setContentsMargins(8, 8, 8, 8);
     exprTabLayout->setSpacing(10);
 
-    auto* exprLabel = ui::label(tr("Boolean Expression:"), 9, ui::Tone::Primary, exprTab);
+    m_exprLabel = ui::label(tr("Boolean Expression:"), 9, ui::Tone::Primary, exprTab);
     m_exprEdit = new ElaLineEdit(exprTab);
-    exprLabel->setBuddy(m_exprEdit);
+    m_exprLabel->setBuddy(m_exprEdit);
     m_exprEdit->setPlaceholderText(tr("e.g. A'B + B C' D + ~A * C"));
 
     m_applyExprBtn = new ElaPushButton(tr("Parse Expression"), exprTab);
     ui::primaryButton(m_applyExprBtn);
 
-    exprTabLayout->addWidget(exprLabel);
+    exprTabLayout->addWidget(m_exprLabel);
     exprTabLayout->addWidget(m_exprEdit);
     exprTabLayout->addWidget(m_applyExprBtn, 0, Qt::AlignLeft);
 
@@ -159,8 +160,8 @@ KMapPage::KMapPage(QWidget* parent) : ToolPage(parent) {
     gridCardLayout->setContentsMargins(14, 14, 14, 14);
     gridCardLayout->setSpacing(10);
 
-    auto* gridHeader = ui::label(tr("Interactive Karnaugh Map Grid (Click cells to toggle: 0 → 1 → X → 0):"), 10, ui::Tone::Primary, gridCard);
-    gridCardLayout->addWidget(gridHeader);
+    m_gridHeader = ui::label(tr("Interactive Karnaugh Map Grid (Click cells to toggle: 0 → 1 → X → 0):"), 10, ui::Tone::Primary, gridCard);
+    gridCardLayout->addWidget(m_gridHeader);
 
     m_kmapView = new KMapView(gridCard);
     m_kmapView->setObjectName("kmapBoard");
@@ -176,13 +177,15 @@ KMapPage::KMapPage(QWidget* parent) : ToolPage(parent) {
     resultCardLayout->setContentsMargins(14, 14, 14, 14);
     resultCardLayout->setSpacing(12);
 
-    auto* resHeader = ui::label(tr("Simplified Boolean Equations & Code Export:"), 11, ui::Tone::Primary, resultCard);
-    resultCardLayout->addWidget(resHeader);
+    m_resHeader = ui::label(tr("Simplified Boolean Equations & Code Export:"), 11, ui::Tone::Primary, resultCard);
+    resultCardLayout->addWidget(m_resHeader);
 
     const auto addResult = [resultCard, resultCardLayout](const QString& title, const QString& copyText,
-                                                        const QString& name, ElaPushButton*& copyButton) {
+                                                        const QString& name, QLabel*& headingLabel,
+                                                        ElaPushButton*& copyButton) {
         auto* heading = new QHBoxLayout;
-        heading->addWidget(ui::label(title, 9, ui::Tone::Secondary, resultCard), 1);
+        headingLabel = ui::label(title, 9, ui::Tone::Secondary, resultCard);
+        heading->addWidget(headingLabel, 1);
         copyButton = new ElaPushButton(copyText, resultCard);
         heading->addWidget(copyButton);
         resultCardLayout->addLayout(heading);
@@ -197,10 +200,10 @@ KMapPage::KMapPage(QWidget* parent) : ToolPage(parent) {
         resultCardLayout->addWidget(value);
         return value;
     };
-    m_sopResult = addResult(tr("Minimal SOP (Sum of Products / 与或式):"), tr("Copy SOP"), "kmapSop", m_copySopBtn);
-    m_posResult = addResult(tr("Minimal POS (Product of Sums / 或与式):"), tr("Copy POS"), "kmapPos", m_copyPosBtn);
-    m_verilogResult = addResult(tr("Verilog HDL (assign statement):"), tr("Copy Verilog"), "kmapVerilog", m_copyVerilogBtn);
-    m_cResult = addResult(tr("C / C++ Expression:"), tr("Copy C++"), "kmapCpp", m_copyCBtn);
+    m_sopResult = addResult(tr("Minimal SOP (Sum of Products / 与或式):"), tr("Copy SOP"), "kmapSop", m_sopHeading, m_copySopBtn);
+    m_posResult = addResult(tr("Minimal POS (Product of Sums / 或与式):"), tr("Copy POS"), "kmapPos", m_posHeading, m_copyPosBtn);
+    m_verilogResult = addResult(tr("Verilog HDL (assign statement):"), tr("Copy Verilog"), "kmapVerilog", m_verilogHeading, m_copyVerilogBtn);
+    m_cResult = addResult(tr("C / C++ Expression:"), tr("Copy C++"), "kmapCpp", m_cHeading, m_copyCBtn);
 
     // Stats bar
     m_statsLabel = ui::label(tr("Ready."), 9, ui::Tone::Secondary, resultCard);
@@ -253,6 +256,14 @@ void KMapPage::solveKMap() {
     m_verilogResult->setPlainText(m_solution.verilogCode);
     m_cResult->setPlainText(m_solution.cCode);
 
+    updateStatsLabel();
+}
+
+void KMapPage::updateStatsLabel() {
+    if (!m_solution.valid) {
+        m_statsLabel->setText(tr("Ready."));
+        return;
+    }
     m_statsLabel->setText(tr("Minterms (1s): %1 | Don't Cares (X): %2 | Prime Implicants: %3 | Essential: %4 | Cost (Literals): %5 | Solve Time: %6 ms")
                               .arg(m_solution.mintermCount)
                               .arg(m_solution.dontCareCount)
@@ -424,8 +435,29 @@ void KMapPage::changeEvent(QEvent* event) {
 void KMapPage::retranslate() {
     m_title->setText(tr("Karnaugh Map"));
     m_hint->setText(tr("Simplify Boolean functions of 2–6 variables and inspect logic groups."));
+    if (m_varLabel) m_varLabel->setText(tr("Variable Count:"));
+    {
+        const QSignalBlocker blocker(m_varCountCombo);
+        m_varCountCombo->setItemText(0, tr("2 Variables (A, B)"));
+        m_varCountCombo->setItemText(1, tr("3 Variables (A, B, C)"));
+        m_varCountCombo->setItemText(2, tr("4 Variables (A, B, C, D)"));
+        m_varCountCombo->setItemText(3, tr("5 Variables (A, B, C, D, E)"));
+        m_varCountCombo->setItemText(4, tr("6 Variables (A, B, C, D, E, F)"));
+    }
     m_inputTabs->setTabText(0, tr("Minterms"));
     m_inputTabs->setTabText(1, tr("Expression"));
+    if (m_mintermsLabel) m_mintermsLabel->setText(tr("Minterms (1s):"));
+    m_mintermsEdit->setPlaceholderText(tr("e.g. 0, 2, 8, 10 or 0 2 8 10"));
+    if (m_dontCaresLabel) m_dontCaresLabel->setText(tr("Don't Cares (X):"));
+    m_dontCaresEdit->setPlaceholderText(tr("e.g. 5, 7, 13, 15"));
+    if (m_exprLabel) m_exprLabel->setText(tr("Boolean Expression:"));
+    m_exprEdit->setPlaceholderText(tr("e.g. A'B + B C' D + ~A * C"));
+    if (m_gridHeader) m_gridHeader->setText(tr("Interactive Karnaugh Map Grid (Click cells to toggle: 0 → 1 → X → 0):"));
+    if (m_resHeader) m_resHeader->setText(tr("Simplified Boolean Equations & Code Export:"));
+    if (m_sopHeading) m_sopHeading->setText(tr("Minimal SOP (Sum of Products / 与或式):"));
+    if (m_posHeading) m_posHeading->setText(tr("Minimal POS (Product of Sums / 或与式):"));
+    if (m_verilogHeading) m_verilogHeading->setText(tr("Verilog HDL (assign statement):"));
+    if (m_cHeading) m_cHeading->setText(tr("C / C++ Expression:"));
     m_clearBtn->setText(tr("Clear (All 0)"));
     m_fillOnesBtn->setText(tr("Fill All 1s"));
     m_cornerExampleBtn->setText(tr("Corner Wrap Preset (B'D')"));
@@ -436,6 +468,7 @@ void KMapPage::retranslate() {
     m_copyPosBtn->setText(tr("Copy POS"));
     m_copyVerilogBtn->setText(tr("Copy Verilog"));
     m_copyCBtn->setText(tr("Copy C++"));
+    updateStatsLabel();
 }
 
 } // namespace kmap

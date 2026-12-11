@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFile>
+#include <QSet>
 #include <QTextStream>
 #include <QRegularExpression>
 #include <QJsonDocument>
@@ -97,7 +98,8 @@ QRegularExpression compileGitignorePattern(QStringView pattern)
 void appendGitignoreRules(const QString& path, qsizetype prefixLength, QList<GitignoreRule>& rules)
 {
     const QString ignorePath = QDir(path).filePath(".gitignore");
-    if (QFileInfo(ignorePath).isSymLink()) return;
+    const QFileInfo ignoreInfo(ignorePath);
+    if (ignoreInfo.isSymLink() || ignoreInfo.isJunction()) return;
     QFile file(ignorePath);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return;
 
@@ -191,14 +193,27 @@ bool shouldExclude(const QString& name,
     return false;
 }
 
+constexpr int kMaxTreeEntries = 50000;
+
+QString canonicalDirKey(const QString& canonicalPath)
+{
+#ifdef Q_OS_WIN
+    return canonicalPath.toCaseFolded();
+#else
+    return canonicalPath;
+#endif
+}
+
 TreeNode scanDirectory(const QString& currentPath,
-                                   const QString& relativePath,
-                                   int currentDepth,
-                                   const TreeOptions& options,
-                                   QList<GitignoreRule>& gitignoreRules,
-                                   int& dirCount,
-                                   int& fileCount,
-                                   qint64& totalSize)
+                       const QString& relativePath,
+                       int currentDepth,
+                       const TreeOptions& options,
+                       QList<GitignoreRule>& gitignoreRules,
+                       QSet<QString>& visitedDirs,
+                       const std::shared_ptr<std::atomic_bool>& cancelled,
+                       int& dirCount,
+                       int& fileCount,
+                       qint64& totalSize)
 {
     QDir dir(currentPath);
     TreeNode node;
@@ -208,6 +223,10 @@ TreeNode scanDirectory(const QString& currentPath,
     }
     node.relativePath = relativePath;
     node.isDir = true;
+
+    if ((cancelled && cancelled->load()) || (dirCount + fileCount >= kMaxTreeEntries)) {
+        return node;
+    }
 
     // Check if we hit max depth limit for children
     if (options.maxDepth > 0 && currentDepth >= options.maxDepth) {
@@ -226,21 +245,37 @@ TreeNode scanDirectory(const QString& currentPath,
         appendGitignoreRules(currentPath, relativePath.isEmpty() ? 0 : relativePath.size() + 1, gitignoreRules);
 
     for (const QFileInfo& info : entries) {
+        if ((cancelled && cancelled->load()) || (dirCount + fileCount >= kMaxTreeEntries)) {
+            break;
+        }
+        if (info.isSymLink() || info.isJunction()) {
+            continue;
+        }
+
         QString childName = info.fileName();
         QString childRel = relativePath.isEmpty() ? childName : (relativePath + "/" + childName);
-        bool childIsDir = info.isDir() && !info.isSymLink();
+        bool childIsDir = info.isDir();
 
         if (shouldExclude(childName, childRel, childIsDir, options, gitignoreRules)) {
             continue;
         }
 
         if (childIsDir) {
+            const QString canon = info.canonicalFilePath();
+            const QString key = canonicalDirKey(canon.isEmpty() ? info.absoluteFilePath() : canon);
+            if (visitedDirs.contains(key)) {
+                continue;
+            }
+            visitedDirs.insert(key);
+
             dirCount++;
             TreeNode childNode = scanDirectory(info.absoluteFilePath(),
                                                childRel,
                                                currentDepth + 1,
                                                options,
                                                gitignoreRules,
+                                               visitedDirs,
+                                               cancelled,
                                                dirCount,
                                                fileCount,
                                                totalSize);
@@ -354,10 +389,18 @@ QString TreeEngine::renderJson(const TreeNode& root, const TreeOptions& options)
     return QString::fromUtf8(doc.toJson(QJsonDocument::Indented));
 }
 
-TreeResult TreeEngine::generate(const QString& rootPath, const TreeOptions& options)
+TreeResult TreeEngine::generate(const QString& rootPath,
+                              const TreeOptions& options,
+                              const std::shared_ptr<std::atomic_bool>& cancelled)
 {
     TreeResult result;
     result.rootPath = rootPath;
+
+    if (cancelled && cancelled->load()) {
+        result.success = false;
+        result.errorMessage = QStringLiteral("Scan cancelled.");
+        return result;
+    }
 
     QFileInfo rootInfo(rootPath);
     if (!rootInfo.exists() || !rootInfo.isDir()) {
@@ -367,6 +410,10 @@ TreeResult TreeEngine::generate(const QString& rootPath, const TreeOptions& opti
     }
 
     QList<GitignoreRule> gitignoreRules;
+    QSet<QString> visitedDirs;
+    const QString rootCanon = rootInfo.canonicalFilePath();
+    visitedDirs.insert(canonicalDirKey(rootCanon.isEmpty() ? rootInfo.absoluteFilePath() : rootCanon));
+
     int dirCount = 0;
     int fileCount = 0;
     qint64 totalSize = 0;
@@ -376,9 +423,17 @@ TreeResult TreeEngine::generate(const QString& rootPath, const TreeOptions& opti
                                       0,
                                       options,
                                       gitignoreRules,
+                                      visitedDirs,
+                                      cancelled,
                                       dirCount,
                                       fileCount,
                                       totalSize);
+
+    if (cancelled && cancelled->load()) {
+        result.success = false;
+        result.errorMessage = QStringLiteral("Scan cancelled.");
+        return result;
+    }
 
     result.dirCount = dirCount;
     result.fileCount = fileCount;

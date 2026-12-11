@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent)
 
 add_library(TreeLogic STATIC
     TreeTypes.h
@@ -17,4 +17,5 @@ target_link_libraries(ToolTree PUBLIC
     TreeLogic
     ToolboxUI
     Qt6::Widgets
+    Qt6::Concurrent
 )

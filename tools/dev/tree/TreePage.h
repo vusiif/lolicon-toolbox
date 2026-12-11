@@ -1,6 +1,10 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "TreeTypes.h"
+#include <QFutureWatcher>
+#include <atomic>
+#include <cstdint>
+#include <memory>
 
 class ElaLineEdit;
 class ElaPushButton;
@@ -16,6 +20,7 @@ class TreePage : public ToolPage {
     Q_OBJECT
 public:
     explicit TreePage(QWidget* parent = nullptr);
+    ~TreePage() override;
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -64,6 +69,12 @@ private:
     ElaPushButton* m_clearBtn = nullptr;
 
     ElaPlainTextEdit* m_resultText = nullptr;
+
+    QFutureWatcher<TreeResult> m_watcher;
+    std::shared_ptr<std::atomic_bool> m_cancelToken;
+    uint64_t m_revision = 0;
+    uint64_t m_submittedRevision = 0;
+    bool m_hasResult = false;
 };
 
 } // namespace tree_generator

@@ -581,9 +581,11 @@ void TimePage::calculateDuration() {
 
     m_durationSummaryLabel->setText(res.detailedSummary);
     m_totalDaysLabel->setText(QString::number(res.totalDays));
+    const qint64 spanDays = res.businessDays + res.weekendDays;
+    const double businessPct = spanDays > 0 ? (res.businessDays * 100.0) / spanDays : 0.0;
     m_businessDaysLabel->setText(tr("%1 days (%2%)")
         .arg(res.businessDays)
-        .arg((res.totalDays > 0) ? QString::number((res.businessDays * 100.0) / (res.totalDays + (incEnd ? 1 : 0)), 'f', 1) : "100.0"));
+        .arg(QString::number(businessPct, 'f', 1)));
     m_weekendDaysLabel->setText(QString::number(res.weekendDays));
     m_totalHoursLabel->setText(QString::number(res.totalHours));
     m_totalMinutesLabel->setText(QString::number(res.totalMinutes));
