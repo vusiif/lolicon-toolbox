@@ -81,17 +81,7 @@ void MojibakePage::requestReadableContext(QWidget* parent, MojibakeAi* ai) {
 namespace {
 QFrame* card(QWidget* parent) { auto* frame = new QFrame(parent); ui::styleCard(frame); return frame; }
 // Mode buttons look like segments: the current one uses the primary colour.
-void styleMode(ElaPushButton* b, bool selected) {
-    for (auto mode : {ElaThemeType::Light, ElaThemeType::Dark}) {
-        const auto base = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryNormal : ElaThemeType::BasicBase);
-        const auto hover = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryHover : ElaThemeType::BasicHover);
-        const auto press = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryPress : ElaThemeType::BasicPress);
-        const auto text = eTheme->getThemeColor(mode, selected ? ElaThemeType::BasicTextInvert : ElaThemeType::BasicText);
-        if (mode == ElaThemeType::Light) { b->setLightDefaultColor(base); b->setLightHoverColor(hover); b->setLightPressColor(press); b->setLightTextColor(text); }
-        else { b->setDarkDefaultColor(base); b->setDarkHoverColor(hover); b->setDarkPressColor(press); b->setDarkTextColor(text); }
-    }
-    b->update();
-}
+void styleMode(ElaPushButton* b, bool selected) { ui::styleSegmentedButton(b, selected); }
 bool lossy(const Candidate& c) { return !c.path.isEmpty() && c.path.last().lossy; }
 }
 WorkspaceCandidate MojibakePage::describe(const Candidate& c, const bool recommended) {

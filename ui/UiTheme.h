@@ -18,6 +18,7 @@ void styleToolScrollArea(QScrollArea* area);
 void styleTabWidget(QTabWidget* tabWidget);
 void styleTableWidget(QTableWidget* tableWidget);
 void primaryButton(ElaPushButton* button);
+void styleSegmentedButton(ElaPushButton* button, bool selected);
 // Tab bars read '&' as a shortcut marker and hide it; this returns the label to
 // pass to setTabText so "A & B" shows as written.
 QString tabText(const QString& text);

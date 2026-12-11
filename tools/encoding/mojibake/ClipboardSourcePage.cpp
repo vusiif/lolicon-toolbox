@@ -79,18 +79,7 @@ void ClipboardSourcePage::refresh() {
     m_read->setEnabled(!busy); m_clear->setEnabled(!busy && m_readOnce);
     m_plain->setEnabled(!busy && m_snapshot.plainUsable()); m_html->setEnabled(!busy && m_snapshot.htmlUsable());
     m_plain->setChecked(m_selected == 0); m_html->setChecked(m_selected == 1); m_use->setEnabled(!busy && m_selected >= 0);
-    for (auto* b : {m_plain, m_html}) {
-        const bool selected = b->isChecked();
-        for (auto mode : {ElaThemeType::Light, ElaThemeType::Dark}) {
-            const auto base = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryNormal : ElaThemeType::BasicBase);
-            const auto hover = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryHover : ElaThemeType::BasicHover);
-            const auto press = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryPress : ElaThemeType::BasicPress);
-            const auto color = eTheme->getThemeColor(mode, selected ? ElaThemeType::BasicTextInvert : ElaThemeType::BasicText);
-            if (mode == ElaThemeType::Light) { b->setLightDefaultColor(base); b->setLightHoverColor(hover); b->setLightPressColor(press); b->setLightTextColor(color); }
-            else { b->setDarkDefaultColor(base); b->setDarkHoverColor(hover); b->setDarkPressColor(press); b->setDarkTextColor(color); }
-        }
-        b->update();
-    }
+    for (auto* b : {m_plain, m_html}) ui::styleSegmentedButton(b, b->isChecked());
     if (busy) m_status->setText(tr("Extracting clipboard text locally…"));
     else if (!m_readOnce) m_status->setText(tr("Read the clipboard explicitly. It is not monitored automatically."));
     else if (m_selected < 0) m_status->setText(tr("No usable text representation. Check the format and limit notes below."));

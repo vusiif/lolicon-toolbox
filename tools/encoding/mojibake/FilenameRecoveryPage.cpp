@@ -166,16 +166,7 @@ void FilenameRecoveryPage::refresh() {
         b->setEnabled(available && !working); b->setChecked(available && entry->selectedName == entry->candidates[i].text);
         b->setText(available ? QString("%1\n%2 / 100").arg(b->fontMetrics().elidedText(entry->candidates[i].text, Qt::ElideMiddle, std::max(60, b->width() - 16))).arg(entry->candidates[i].score, 0, 'f', 1) : tr("Candidate %1\nUnavailable").arg(i + 1));
         b->setToolTip(available ? entry->candidates[i].text : QString());
-        for (auto mode : {ElaThemeType::Light, ElaThemeType::Dark}) {
-            const bool chosen = b->isChecked();
-            const auto base = eTheme->getThemeColor(mode, chosen ? ElaThemeType::PrimaryNormal : ElaThemeType::BasicBase);
-            const auto hover = eTheme->getThemeColor(mode, chosen ? ElaThemeType::PrimaryHover : ElaThemeType::BasicHover);
-            const auto press = eTheme->getThemeColor(mode, chosen ? ElaThemeType::PrimaryPress : ElaThemeType::BasicPress);
-            const auto color = eTheme->getThemeColor(mode, chosen ? ElaThemeType::BasicTextInvert : ElaThemeType::BasicText);
-            if (mode == ElaThemeType::Light) { b->setLightDefaultColor(base); b->setLightHoverColor(hover); b->setLightPressColor(press); b->setLightTextColor(color); }
-            else { b->setDarkDefaultColor(base); b->setDarkHoverColor(hover); b->setDarkPressColor(press); b->setDarkTextColor(color); }
-        }
-        b->update();
+        ui::styleSegmentedButton(b, b->isChecked());
     }
     if (entry) {
         // Do not overwrite an in-progress manual edit on every timer tick.

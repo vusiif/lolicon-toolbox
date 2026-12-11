@@ -313,3 +313,26 @@ void ui::primaryButton(ElaPushButton* button)
     refresh();
     QObject::connect(eTheme, &ElaTheme::themeModeChanged, button, refresh);
 }
+
+void ui::styleSegmentedButton(ElaPushButton* button, const bool selected)
+{
+    if (!button) return;
+    for (const auto mode : {ElaThemeType::Light, ElaThemeType::Dark}) {
+        const auto base = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryNormal : ElaThemeType::BasicBase);
+        const auto hover = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryHover : ElaThemeType::BasicHover);
+        const auto press = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryPress : ElaThemeType::BasicPress);
+        const auto text = eTheme->getThemeColor(mode, selected ? ElaThemeType::BasicTextInvert : ElaThemeType::BasicText);
+        if (mode == ElaThemeType::Light) {
+            button->setLightDefaultColor(base);
+            button->setLightHoverColor(hover);
+            button->setLightPressColor(press);
+            button->setLightTextColor(text);
+        } else {
+            button->setDarkDefaultColor(base);
+            button->setDarkHoverColor(hover);
+            button->setDarkPressColor(press);
+            button->setDarkTextColor(text);
+        }
+    }
+    button->update();
+}

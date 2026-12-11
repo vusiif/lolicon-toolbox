@@ -76,15 +76,7 @@ std::optional<TextStylePage::AiSuggestion> TextStylePage::parseAiReply(const QJs
 namespace {
 void selection(ElaPushButton* button, const bool active) {
     button->setChecked(active);
-    button->setLightDefaultColor(eTheme->getThemeColor(ElaThemeType::Light,active ? ElaThemeType::PrimaryNormal : ElaThemeType::BasicBase));
-    button->setLightHoverColor(eTheme->getThemeColor(ElaThemeType::Light,active ? ElaThemeType::PrimaryHover : ElaThemeType::BasicHover));
-    button->setLightPressColor(eTheme->getThemeColor(ElaThemeType::Light,active ? ElaThemeType::PrimaryPress : ElaThemeType::BasicPress));
-    button->setLightTextColor(eTheme->getThemeColor(ElaThemeType::Light,active ? ElaThemeType::BasicTextInvert : ElaThemeType::BasicText));
-    button->setDarkDefaultColor(eTheme->getThemeColor(ElaThemeType::Dark,active ? ElaThemeType::PrimaryNormal : ElaThemeType::BasicBase));
-    button->setDarkHoverColor(eTheme->getThemeColor(ElaThemeType::Dark,active ? ElaThemeType::PrimaryHover : ElaThemeType::BasicHover));
-    button->setDarkPressColor(eTheme->getThemeColor(ElaThemeType::Dark,active ? ElaThemeType::PrimaryPress : ElaThemeType::BasicPress));
-    button->setDarkTextColor(eTheme->getThemeColor(ElaThemeType::Dark,active ? ElaThemeType::BasicTextInvert : ElaThemeType::BasicText));
-    button->update();
+    ui::styleSegmentedButton(button, active);
 }
 class SeedValidator final : public QValidator {
 public:
