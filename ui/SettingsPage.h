@@ -38,6 +38,8 @@ private:
     void updateFetchButton(Api api);
     void saveApi(Api api);
     void updateReasoningControl();
+    void handleVoiceUrlChanged();
+    void handleVoiceKeyChanged();
     AppSettings& m_settings;
     QLabel* m_title;
     QLabel* m_languageLabel;
@@ -46,5 +48,7 @@ private:
     ElaComboBox* m_language;
     ElaComboBox* m_theme;
     ApiForm m_text, m_voice;
-    ai::Configuration m_voiceMirror; // Inherited values last shown in the unsaved voice form.
+    bool m_voiceUrlEdited = false;
+    bool m_voiceKeyEdited = false;
+    QString m_voiceInheritedOrigin;
 };

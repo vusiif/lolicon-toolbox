@@ -51,12 +51,20 @@ struct ByteArrayWiper {
     }
 };
 
+bool isBidiControl(const char16_t codeUnit)
+{
+    return (codeUnit >= 0x202A && codeUnit <= 0x202E)
+        || (codeUnit >= 0x2066 && codeUnit <= 0x2069)
+        || codeUnit == 0x200E || codeUnit == 0x200F;
+}
+
 bool isSafeFilename(const QString& filename)
 {
-    if (filename.isEmpty() || filename.endsWith('.') || filename.endsWith(' ')) return false;
+    if (filename.isEmpty() || filename.size() > 255 || filename.endsWith('.') || filename.endsWith(' ')) return false;
     const QString forbidden = QStringLiteral("<>:\"/\\|?*");
     for (const QChar character : filename) {
-        if (character.unicode() < 32 || forbidden.contains(character)) return false;
+        const char16_t u = character.unicode();
+        if (u < 32 || u == 0x7F || isBidiControl(u) || forbidden.contains(character)) return false;
     }
     static const QRegularExpression reserved(
         QStringLiteral("^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³]|CONIN\\$|CONOUT\\$)$"),
@@ -296,7 +304,8 @@ QByteArray VaultCore::encryptBytes(const QByteArray& plainData,
                                    const QString& originalFilename,
                                    const QString& password,
                                    int iterations) {
-    if (iterations < MIN_PBKDF2_ITERATIONS || iterations > MAX_PBKDF2_ITERATIONS) return {};
+    if (password.isEmpty()) return {};
+    if (iterations < MIN_ENCRYPT_PBKDF2_ITERATIONS || iterations > MAX_PBKDF2_ITERATIONS) return {};
     if (!isSafeFilename(originalFilename) || originalFilename.toUtf8().size() > 4096) return {};
 
     const qint64 plainSize = plainData.size();
@@ -380,6 +389,10 @@ VaultResult VaultCore::decryptBytes(const QByteArray& rpxBytes,
                                    const QString& password,
                                    QByteArray& outPlainData) {
     VaultResult res;
+    if (password.isEmpty()) {
+        res.errorMessage = "Password cannot be empty.";
+        return res;
+    }
     QBuffer inBuffer;
     inBuffer.setData(rpxBytes);
     inBuffer.open(QIODevice::ReadOnly);

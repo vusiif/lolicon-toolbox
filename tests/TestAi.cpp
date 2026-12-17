@@ -53,6 +53,8 @@ void TestAi::configuration() {
         QVERIFY(!OpenAICompatibleProvider::validate({.baseUrl = url, .model = "model", .apiKey = "fake-key"}).isEmpty());
     QCOMPARE(OpenAICompatibleProvider::endpoint("https://example.com/v1/"), QUrl("https://example.com/v1/chat/completions"));
     QCOMPARE(OpenAICompatibleProvider::endpoint("https://example.com/v1/chat/completions"), QUrl("https://example.com/v1/chat/completions"));
+    QVERIFY(!OpenAICompatibleProvider::endpoint("https://exa mple.com/v1").isValid());
+    QVERIFY(!OpenAICompatibleProvider::modelsEndpoint("https://exa mple.com/v1").isValid());
     QTemporaryDir dir;
     const auto path = dir.filePath("settings.ini");
     const QString fakeKey = "test-only-not-a-real-key";
@@ -92,6 +94,14 @@ void TestAi::configuration() {
       QCOMPARE(reopened.voiceConfiguration().baseUrl, QString("https://voice.example.com/v1")); }
     QVERIFY(file.open(QIODevice::ReadOnly)); const auto stored = file.readAll(); file.close();
     QVERIFY(!stored.contains(voiceKey.toUtf8()) && !stored.contains(fakeKey.toUtf8()));
+    // Pinned tool list is capped at MaxPinnedTools.
+    for (int i = 0; i < AppSettings::MaxPinnedTools + 5; ++i) restored.setToolPinned(QString("tool.%1").arg(i), true);
+    QCOMPARE(restored.pinnedTools().size(), AppSettings::MaxPinnedTools);
+    QVERIFY(!restored.isToolPinned(QString("tool.%1").arg(AppSettings::MaxPinnedTools)));
+    restored.setToolPinned("tool.0", false);
+    restored.setToolPinned(QString("tool.%1").arg(AppSettings::MaxPinnedTools), true);
+    QCOMPARE(restored.pinnedTools().size(), AppSettings::MaxPinnedTools);
+    QVERIFY(restored.isToolPinned(QString("tool.%1").arg(AppSettings::MaxPinnedTools)));
 }
 void TestAi::parsing() {
     const auto parsed = OpenAICompatibleProvider::parse(TestHttpServer::success());
@@ -207,7 +217,7 @@ void TestAi::streaming() {
     auto event = [](const QJsonObject& delta, const QJsonValue& finish = QJsonValue(QJsonValue::Null)) {
         return "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"delta", delta}, {"finish_reason", finish}}}}}).toJson(QJsonDocument::Compact) + "\r\n\r\n";
     };
-    TestHttpServer server; server.contentType = "text/event-stream";
+    TestHttpServer server; server.contentType = "TEXT/EVENT-STREAM; charset=utf-8";
     server.keepOpen = true; server.omitContentLength = true;
     server.response = ": keepalive\r\n\r\n" + event({{"reasoning_content", "private reasoning"}});
     for (int i = 0; i < content.size(); i += 17) server.response += event({{"content", content.mid(i, 17)}});

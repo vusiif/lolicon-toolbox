@@ -217,6 +217,7 @@ void applyPalette()
     palette.setColor(QPalette::Text, color(ElaThemeType::BasicText));
     palette.setColor(QPalette::Button, color(ElaThemeType::BasicBase));
     palette.setColor(QPalette::ButtonText, color(ElaThemeType::BasicText));
+    palette.setColor(QPalette::Mid, color(ElaThemeType::BasicBorder));
     palette.setColor(QPalette::Highlight, color(ElaThemeType::PrimaryNormal));
     palette.setColor(QPalette::HighlightedText, color(ElaThemeType::BasicTextInvert));
     palette.setColor(QPalette::PlaceholderText, color(ElaThemeType::BasicDetailsText));
@@ -237,6 +238,7 @@ void ui::initializeTheme(const QObject* lifetime)
 QLabel* ui::label(const QString& text, const int size, const Tone tone, QWidget* parent)
 {
     auto* result = new QLabel(text, parent);
+    result->setTextFormat(Qt::PlainText);
     QFont font = result->font();
     font.setPointSize(size);
     result->setFont(font);

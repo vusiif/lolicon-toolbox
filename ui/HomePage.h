@@ -4,8 +4,10 @@
 #include "tool/ToolDescriptor.h"
 
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QWidget>
+#include <memory>
 
 class AppSettings;
 class ElaFlowLayout;
@@ -22,6 +24,7 @@ class HomePage : public QWidget {
 
 public:
     HomePage(AppSettings& settings, const ToolRegistry& tools, const NavigationManager& navigationConfig, QWidget* parent = nullptr);
+    ~HomePage() override;
 
 signals:
     void toolSelected(const QString& toolId);
@@ -44,13 +47,24 @@ private:
 
     class ToolCard;
 
+    struct CatalogSection {
+        QWidget* box = nullptr;
+        QLabel* heading = nullptr;
+        QGridLayout* grid = nullptr;
+        QList<ToolCard*> cards;
+        QList<ToolCard*> lastVisible;
+        int lastColumns = 0;
+    };
+
     int columnCountForWidth(int width) const;
-    QList<ToolEntry> matchingTools(const SectionData& section, const QString& query) const;
-    ToolCard* createCard(const ToolEntry& entry, const QString& objectNamePrefix);
-    void populateGrid(QGridLayout* grid, const QList<ToolEntry>& entries, const QString& prefix);
+    ToolCard* createCard(const ToolEntry& entry, bool pinned, const QString& objectNamePrefix, QWidget* parent);
+    void populateGrid(QGridLayout* grid, const QList<ToolEntry>& entries, const QString& prefix, const QSet<QString>& pinnedSet);
+    void initCatalogSections();
     void rebuildQuickAccess();
+    void rebuildQuickAccess(const QStringList& pinnedIds, const QSet<QString>& pinnedSet);
     void rebuildCatalog();
     void rebuildCategoryPills();
+    void updateCategoryPillSelection();
     void refreshThemeStyles();
     void retranslate();
     void updateSubtitle(int visibleCount);
@@ -61,6 +75,10 @@ private:
     QString m_selectedCategory = QStringLiteral("all");
     QString m_firstVisibleToolId;
     int m_columns = 2;
+
+    std::unique_ptr<QWidget> m_cardPool;
+    QList<CatalogSection> m_catalogSections;
+    QList<ToolCard*> m_catalogCards;
 
     ElaScrollArea* m_scroll = nullptr;
     QWidget* m_content = nullptr;

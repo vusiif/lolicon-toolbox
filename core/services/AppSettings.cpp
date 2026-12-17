@@ -189,7 +189,7 @@ void AppSettings::recordRecentTool(const QString& id)
 }
 QStringList AppSettings::pinnedTools() const
 {
-    return sanitizeToolIds(m_store->value("Window/pinnedTools").toStringList());
+    return sanitizeToolIds(m_store->value("Window/pinnedTools").toStringList(), MaxPinnedTools);
 }
 bool AppSettings::isToolPinned(const QString& id) const
 {
@@ -203,8 +203,12 @@ void AppSettings::setToolPinned(const QString& id, const bool pinned)
     auto list = pinnedTools();
     const bool already = list.contains(clean);
     if (pinned == already) return;
-    if (pinned) list.append(clean);
-    else list.removeAll(clean);
+    if (pinned) {
+        if (list.size() >= MaxPinnedTools) return;
+        list.append(clean);
+    } else {
+        list.removeAll(clean);
+    }
     m_store->setValue("Window/pinnedTools", list);
     emit pinnedToolsChanged();
 }

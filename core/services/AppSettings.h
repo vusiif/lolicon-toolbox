@@ -28,6 +28,7 @@ public:
     void setLastPage(const QString& id);
     QStringList recentTools() const;
     void recordRecentTool(const QString& id);
+    static constexpr int MaxPinnedTools = 32;
     QStringList pinnedTools() const;
     bool isToolPinned(const QString& id) const;
     void setToolPinned(const QString& id, bool pinned);

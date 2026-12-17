@@ -363,12 +363,24 @@ void TestUi::modelListingWorkflow()
     auto* voiceModels = page.findChild<ElaComboBox*>("voiceApiModel");
     auto* voiceFetch = page.findChild<ElaPushButton*>("voiceFetchModels");
     auto* voiceSave = page.findChild<ElaPushButton*>("voiceSaveSettings");
-    QVERIFY(voiceUrl && voiceKey && voiceModels && voiceFetch && voiceSave && voiceUrl != url);
+    auto* voiceStatus = page.findChild<QLabel*>("voiceApiStatus");
+    QVERIFY(voiceUrl && voiceKey && voiceModels && voiceFetch && voiceSave && voiceStatus && voiceUrl != url);
     QVERIFY(!settings.hasVoiceConfiguration());
     QCOMPARE(voiceModels->currentText(), AppSettings::defaultVoiceModel()); // Never the text model.
+    QCOMPARE(voiceUrl->text(), server.url());
+    QCOMPARE(voiceKey->text(), QString("test-only-key"));
+    // Editing only the path on the same origin keeps the inherited key; changing host/port clears it.
+    voiceUrl->setText(server.url() + "/alt");
+    QCOMPARE(voiceKey->text(), QString("test-only-key"));
     TestHttpServer voiceServer;
     voiceServer.response = R"({"data":[{"id":"mimo-v2.6-flash"},{"id":"mimo-v2.5-tts"},{"id":"mimo-v2.5-tts-voicedesign"}]})";
-    voiceUrl->setText(voiceServer.url()); voiceKey->setText("voice-test-key");
+    voiceUrl->setText(voiceServer.url());
+    QVERIFY(voiceKey->text().isEmpty());
+    QVERIFY(!voiceStatus->text().isEmpty());
+    // Re-saving text API after voice URL was edited must not re-inject the text key into the new host.
+    QVERIFY(settings.setAiConfiguration(settings.aiConfiguration()));
+    QVERIFY(voiceKey->text().isEmpty());
+    voiceKey->setText("voice-test-key");
     voiceFetch->click(); QTRY_COMPARE_WITH_TIMEOUT(voiceModels->count(), 3, 3000);
     QCOMPARE(voiceModels->itemText(0), QString("mimo-v2.5-tts-voicedesign")); // Voice design models are listed first.
     QCOMPARE(voiceModels->currentText(), QString("mimo-v2.5-tts-voicedesign"));

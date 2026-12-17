@@ -9,15 +9,12 @@ from unittest.mock import patch
 import urllib.error
 
 import api_experiment as api
-import common
 from test_reply_evaluation import fixture
 
 
 class ApiExperimentTests(unittest.TestCase):
     def setUp(self):
-        base = common.ROOT / '.sandbox-test'
-        base.mkdir(exist_ok=True)
-        temp = tempfile.TemporaryDirectory(prefix='api-experiment-', dir=base)
+        temp = tempfile.TemporaryDirectory(prefix='api-experiment-', ignore_cleanup_errors=True)
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         fixture(self.root / 'observed', bytes.fromhex('E4 B8 B0 AE'))

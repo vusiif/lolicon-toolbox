@@ -18,7 +18,9 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QPointer>
 #include <QResizeEvent>
+#include <QSignalBlocker>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -37,19 +39,6 @@ void clearGridLayout(QGridLayout* grid)
         delete item;
     }
     for (int col = 0; col < 6; ++col) grid->setColumnStretch(col, 0);
-}
-
-void clearBoxLayout(QVBoxLayout* layout)
-{
-    if (!layout) return;
-    while (QLayoutItem* item = layout->takeAt(0)) {
-        if (QWidget* widget = item->widget()) {
-            widget->hide();
-            widget->setParent(nullptr);
-            widget->deleteLater();
-        }
-        delete item;
-    }
 }
 
 QString translatedGroup(const QString& name)
@@ -189,8 +178,13 @@ protected:
     {
         const bool trigger = m_pressed && event->button() == Qt::LeftButton && rect().contains(event->pos());
         m_pressed = false;
-        if (trigger && onActivated) onActivated();
         QFrame::mouseReleaseEvent(event);
+        if (trigger && onActivated) {
+            const auto callback = onActivated;
+            const QPointer<ToolCard> guard(this);
+            callback();
+            Q_UNUSED(guard);
+        }
     }
 
 private:
@@ -218,7 +212,7 @@ private:
 };
 
 HomePage::HomePage(AppSettings& settings, const ToolRegistry& tools, const NavigationManager& navigationConfig, QWidget* parent)
-    : QWidget(parent), m_settings(settings)
+    : QWidget(parent), m_settings(settings), m_cardPool(std::make_unique<QWidget>())
 {
     setObjectName(QStringLiteral("homePage"));
 
@@ -328,27 +322,32 @@ HomePage::HomePage(AppSettings& settings, const ToolRegistry& tools, const Navig
         if (!m_firstVisibleToolId.isEmpty()) emit toolSelected(m_firstVisibleToolId);
     });
     connect(m_clearFiltersBtn, &ElaPushButton::clicked, this, [this] {
-        m_searchEdit->clear();
+        {
+            const QSignalBlocker blocker(m_searchEdit);
+            m_searchEdit->clear();
+        }
         m_selectedCategory = QStringLiteral("all");
-        rebuildCategoryPills();
+        updateCategoryPillSelection();
         rebuildQuickAccess();
         rebuildCatalog();
     });
-    connect(&m_settings, &AppSettings::recentToolsChanged, this, &HomePage::rebuildQuickAccess);
+    connect(&m_settings, &AppSettings::recentToolsChanged, this, [this] { rebuildQuickAccess(); });
     connect(&m_settings, &AppSettings::pinnedToolsChanged, this, [this] {
-        rebuildQuickAccess();
-        for (auto* frame : findChildren<QFrame*>()) {
-            if (auto* card = dynamic_cast<ToolCard*>(frame)) {
-                card->setPinned(m_settings.isToolPinned(card->toolId()));
-            }
+        const QStringList pinnedIds = m_settings.pinnedTools();
+        const QSet<QString> pinnedSet(pinnedIds.cbegin(), pinnedIds.cend());
+        rebuildQuickAccess(pinnedIds, pinnedSet);
+        for (auto* card : m_catalogCards) {
+            card->setPinned(pinnedSet.contains(card->toolId()));
         }
     });
     connect(eTheme, &ElaTheme::themeModeChanged, this, &HomePage::refreshThemeStyles);
 
     m_columns = columnCountForWidth(m_scroll->viewport()->width());
-    rebuildCategoryPills();
+    initCatalogSections();
     retranslate();
 }
+
+HomePage::~HomePage() = default;
 
 int HomePage::columnCountForWidth(const int width) const
 {
@@ -358,45 +357,68 @@ int HomePage::columnCountForWidth(const int width) const
     return 1;
 }
 
-QList<HomePage::ToolEntry> HomePage::matchingTools(const SectionData& section, const QString& query) const
+HomePage::ToolCard* HomePage::createCard(const ToolEntry& entry, const bool pinned, const QString& objectNamePrefix, QWidget* parent)
 {
-    QList<ToolEntry> out;
-    if (query.isEmpty()) {
-        return section.tools;
-    }
-    const QString groupTr = translatedGroup(section.group.name);
-    for (const auto& entry : section.tools) {
-        const QString nameTr = translatedToolName(entry.descriptor.name);
-        const QString descTr = translatedToolDescription(entry.descriptor.description);
-        if (nameTr.contains(query, Qt::CaseInsensitive)
-            || entry.descriptor.name.contains(query, Qt::CaseInsensitive)
-            || descTr.contains(query, Qt::CaseInsensitive)
-            || entry.descriptor.description.contains(query, Qt::CaseInsensitive)
-            || groupTr.contains(query, Qt::CaseInsensitive)
-            || entry.groupName.contains(query, Qt::CaseInsensitive)
-            || entry.descriptor.id.contains(query, Qt::CaseInsensitive)) {
-            out.append(entry);
-        }
-    }
-    return out;
-}
-
-HomePage::ToolCard* HomePage::createCard(const ToolEntry& entry, const QString& objectNamePrefix)
-{
-    auto* card = new ToolCard(entry, m_settings.isToolPinned(entry.descriptor.id), objectNamePrefix, m_content);
+    auto* card = new ToolCard(entry, pinned, objectNamePrefix, parent);
     const QString id = entry.descriptor.id;
     card->onActivated = [this, id] { emit toolSelected(id); };
     connect(card->pinButton(), &QToolButton::clicked, this, [this, id] { m_settings.toggleToolPinned(id); });
     return card;
 }
 
-void HomePage::populateGrid(QGridLayout* grid, const QList<ToolEntry>& entries, const QString& prefix)
+void HomePage::populateGrid(QGridLayout* grid, const QList<ToolEntry>& entries, const QString& prefix, const QSet<QString>& pinnedSet)
 {
     clearGridLayout(grid);
     const int cols = std::max(1, m_columns);
     for (int col = 0; col < cols; ++col) grid->setColumnStretch(col, 1);
     for (int idx = 0; idx < entries.size(); ++idx) {
-        grid->addWidget(createCard(entries.at(idx), prefix), idx / cols, idx % cols);
+        const auto& entry = entries.at(idx);
+        grid->addWidget(createCard(entry, pinnedSet.contains(entry.descriptor.id), prefix, m_content), idx / cols, idx % cols);
+    }
+}
+
+void HomePage::initCatalogSections()
+{
+    const QStringList pinnedIds = m_settings.pinnedTools();
+    const QSet<QString> pinnedSet(pinnedIds.cbegin(), pinnedIds.cend());
+
+    m_catalogSections.reserve(m_sections.size());
+    for (const auto& section : m_sections) {
+        CatalogSection uiSection;
+        uiSection.box = new QWidget(m_catalogWidget);
+        auto* sectionLayout = new QVBoxLayout(uiSection.box);
+        sectionLayout->setContentsMargins(0, 0, 0, 0);
+        sectionLayout->setSpacing(10);
+
+        uiSection.heading = ui::label({}, 12, ui::Tone::Primary, uiSection.box);
+        uiSection.heading->setWordWrap(true);
+        sectionLayout->addWidget(uiSection.heading);
+
+        uiSection.grid = new QGridLayout;
+        uiSection.grid->setContentsMargins(0, 0, 0, 0);
+        uiSection.grid->setSpacing(12);
+        sectionLayout->addLayout(uiSection.grid);
+
+        uiSection.cards.reserve(section.tools.size());
+        for (const auto& entry : section.tools) {
+            auto* card = createCard(entry, pinnedSet.contains(entry.descriptor.id), QStringLiteral("homeCard_"), m_cardPool.get());
+            card->hide();
+            uiSection.cards.append(card);
+            m_catalogCards.append(card);
+        }
+
+        uiSection.box->hide();
+        m_catalogLayout->addWidget(uiSection.box);
+        m_catalogSections.append(std::move(uiSection));
+    }
+}
+
+void HomePage::updateCategoryPillSelection()
+{
+    for (auto* candidate : m_categoryButtons) {
+        const bool active = candidate->property("categoryId").toString() == m_selectedCategory;
+        candidate->setChecked(active);
+        ui::styleSegmentedButton(candidate, active);
     }
 }
 
@@ -427,11 +449,7 @@ void HomePage::rebuildCategoryPills()
                 return;
             }
             m_selectedCategory = categoryId;
-            for (auto* candidate : m_categoryButtons) {
-                const bool active = candidate->property("categoryId").toString() == m_selectedCategory;
-                candidate->setChecked(active);
-                ui::styleSegmentedButton(candidate, active);
-            }
+            updateCategoryPillSelection();
             rebuildQuickAccess();
             rebuildCatalog();
         });
@@ -446,6 +464,13 @@ void HomePage::rebuildCategoryPills()
 }
 
 void HomePage::rebuildQuickAccess()
+{
+    const QStringList pinnedIds = m_settings.pinnedTools();
+    const QSet<QString> pinnedSet(pinnedIds.cbegin(), pinnedIds.cend());
+    rebuildQuickAccess(pinnedIds, pinnedSet);
+}
+
+void HomePage::rebuildQuickAccess(const QStringList& pinnedIds, const QSet<QString>& pinnedSet)
 {
     const bool showQuickAccess = m_searchEdit->text().trimmed().isEmpty() && m_selectedCategory == QLatin1String("all");
     if (!showQuickAccess) {
@@ -469,12 +494,12 @@ void HomePage::rebuildQuickAccess()
         return out;
     };
 
-    const QList<ToolEntry> pinned = resolveEntries(m_settings.pinnedTools());
+    const QList<ToolEntry> pinned = resolveEntries(pinnedIds);
     if (pinned.isEmpty()) {
         clearGridLayout(m_pinnedGrid);
         m_pinnedSection->hide();
     } else {
-        populateGrid(m_pinnedGrid, pinned, QStringLiteral("homePinnedCard_"));
+        populateGrid(m_pinnedGrid, pinned, QStringLiteral("homePinnedCard_"), pinnedSet);
         m_pinnedSection->show();
     }
 
@@ -483,46 +508,92 @@ void HomePage::rebuildQuickAccess()
         clearGridLayout(m_recentGrid);
         m_recentSection->hide();
     } else {
-        populateGrid(m_recentGrid, recent, QStringLiteral("homeRecentCard_"));
+        populateGrid(m_recentGrid, recent, QStringLiteral("homeRecentCard_"), pinnedSet);
         m_recentSection->show();
     }
 }
 
 void HomePage::rebuildCatalog()
 {
-    clearBoxLayout(m_catalogLayout);
     m_firstVisibleToolId.clear();
 
     const QString query = m_searchEdit->text().trimmed();
+    const int cols = std::max(1, m_columns);
     int visibleTotal = 0;
 
-    for (const auto& section : m_sections) {
-        if (m_selectedCategory != QLatin1String("all") && section.group.id != m_selectedCategory) continue;
-        const QList<ToolEntry> matches = matchingTools(section, query);
-        if (matches.isEmpty()) continue;
+    const bool updatesWereEnabled = m_catalogWidget->updatesEnabled();
+    m_catalogWidget->setUpdatesEnabled(false);
+    for (int i = 0; i < m_sections.size(); ++i) {
+        const auto& section = m_sections.at(i);
+        auto& uiSection = m_catalogSections[i];
 
-        if (m_firstVisibleToolId.isEmpty()) m_firstVisibleToolId = matches.first().descriptor.id;
-        visibleTotal += matches.size();
+        QList<ToolCard*> visibleCards;
+        if (m_selectedCategory == QLatin1String("all") || section.group.id == m_selectedCategory) {
+            if (query.isEmpty()) {
+                visibleCards = uiSection.cards;
+            } else {
+                const QString groupTr = translatedGroup(section.group.name);
+                for (int j = 0; j < section.tools.size(); ++j) {
+                    const auto& entry = section.tools.at(j);
+                    const QString nameTr = translatedToolName(entry.descriptor.name);
+                    const QString descTr = translatedToolDescription(entry.descriptor.description);
+                    if (nameTr.contains(query, Qt::CaseInsensitive)
+                        || entry.descriptor.name.contains(query, Qt::CaseInsensitive)
+                        || descTr.contains(query, Qt::CaseInsensitive)
+                        || entry.descriptor.description.contains(query, Qt::CaseInsensitive)
+                        || groupTr.contains(query, Qt::CaseInsensitive)
+                        || entry.groupName.contains(query, Qt::CaseInsensitive)
+                        || entry.descriptor.id.contains(query, Qt::CaseInsensitive)) {
+                        visibleCards.append(uiSection.cards.at(j));
+                    }
+                }
+            }
+        }
 
-        auto* sectionBox = new QWidget(m_catalogWidget);
-        auto* sectionLayout = new QVBoxLayout(sectionBox);
-        sectionLayout->setContentsMargins(0, 0, 0, 0);
-        sectionLayout->setSpacing(10);
+        if (visibleCards.isEmpty()) {
+            if (!uiSection.lastVisible.isEmpty() || !uiSection.box->isHidden()) {
+                while (QLayoutItem* item = uiSection.grid->takeAt(0)) delete item;
+                for (auto* card : uiSection.cards) {
+                    if (card->parentWidget() != m_cardPool.get()) {
+                        card->hide();
+                        card->setParent(m_cardPool.get());
+                    }
+                }
+                uiSection.lastVisible.clear();
+                uiSection.lastColumns = 0;
+                uiSection.box->hide();
+            }
+            continue;
+        }
 
-        auto* heading = ui::label(
-            QStringLiteral("%1 (%2)").arg(translatedGroup(section.group.name)).arg(matches.size()),
-            12, ui::Tone::Primary, sectionBox);
-        heading->setWordWrap(true);
-        sectionLayout->addWidget(heading);
+        if (m_firstVisibleToolId.isEmpty()) m_firstVisibleToolId = visibleCards.first()->toolId();
+        visibleTotal += visibleCards.size();
 
-        auto* grid = new QGridLayout;
-        grid->setContentsMargins(0, 0, 0, 0);
-        grid->setSpacing(12);
-        populateGrid(grid, matches, QStringLiteral("homeCard_"));
-        sectionLayout->addLayout(grid);
+        uiSection.heading->setText(
+            QStringLiteral("%1 (%2)").arg(translatedGroup(section.group.name)).arg(visibleCards.size()));
 
-        m_catalogLayout->addWidget(sectionBox);
+        if (uiSection.lastVisible != visibleCards || uiSection.lastColumns != cols) {
+            while (QLayoutItem* item = uiSection.grid->takeAt(0)) delete item;
+            for (int col = 0; col < 6; ++col) uiSection.grid->setColumnStretch(col, col < cols ? 1 : 0);
+
+            const QSet<ToolCard*> visibleSet(visibleCards.cbegin(), visibleCards.cend());
+            for (auto* card : uiSection.cards) {
+                if (!visibleSet.contains(card) && card->parentWidget() != m_cardPool.get()) {
+                    card->hide();
+                    card->setParent(m_cardPool.get());
+                }
+            }
+            for (int idx = 0; idx < visibleCards.size(); ++idx) {
+                auto* card = visibleCards.at(idx);
+                uiSection.grid->addWidget(card, idx / cols, idx % cols);
+                card->show();
+            }
+            uiSection.lastVisible = visibleCards;
+            uiSection.lastColumns = cols;
+        }
+        uiSection.box->show();
     }
+    m_catalogWidget->setUpdatesEnabled(updatesWereEnabled);
 
     m_catalogWidget->setVisible(visibleTotal > 0);
     m_emptyWidget->setVisible(visibleTotal == 0);
@@ -534,9 +605,14 @@ void HomePage::refreshThemeStyles()
     for (auto* btn : m_categoryButtons) {
         ui::styleSegmentedButton(btn, btn->isChecked());
     }
-    for (auto* frame : findChildren<QFrame*>()) {
-        if (auto* card = dynamic_cast<ToolCard*>(frame)) {
-            card->refreshTheme();
+    for (auto* card : m_catalogCards) {
+        card->refreshTheme();
+    }
+    for (auto* section : {m_pinnedSection, m_recentSection}) {
+        for (auto* frame : section->findChildren<QFrame*>()) {
+            if (auto* card = dynamic_cast<ToolCard*>(frame)) {
+                card->refreshTheme();
+            }
         }
     }
 }
@@ -559,6 +635,9 @@ void HomePage::retranslate()
     m_emptyLabel->setText(tr("No matching tools found."));
     ui::setButtonText(m_clearFiltersBtn, tr("Clear filters"));
 
+    for (auto* card : m_catalogCards) {
+        card->retranslate();
+    }
     rebuildCategoryPills();
     rebuildQuickAccess();
     rebuildCatalog();

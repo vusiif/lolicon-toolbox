@@ -51,7 +51,10 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     });
 #ifdef Q_OS_WIN
     connect(eTheme, &ElaTheme::themeModeChanged, this, [this](const ElaThemeType::ThemeMode mode) {
-        if (const auto hwnd = effectiveWinId()) ElaWinShadowHelper::getInstance()->setWindowThemeMode(hwnd, mode == ElaThemeType::Light);
+        if (testAttribute(Qt::WA_WState_Created) && internalWinId()) {
+            if (const auto hwnd = effectiveWinId())
+                ElaWinShadowHelper::getInstance()->setWindowThemeMode(hwnd, mode == ElaThemeType::Light);
+        }
     });
 #endif
     m_homePage = new HomePage(settings, tools, navigationConfig, this);

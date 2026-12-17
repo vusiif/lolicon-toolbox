@@ -22,6 +22,7 @@ private slots:
     void testPayloadTamperDetection();
     void testFileEncryptionRoundTrip();
     void testRejectsNonPortableFilename();
+    void testRejectsEmptyPassword();
     void testRejectsInvalidIterations();
     void testRejectsPlainLengthMismatch();
     void testRejectsOversizedPlainLength();
@@ -191,7 +192,34 @@ void TestVault::testFileEncryptionRoundTrip() {
 }
 
 void TestVault::testRejectsNonPortableFilename() {
-    QVERIFY(VaultCore::encryptBytes("contents", "bad:name.txt", "test-password").isEmpty());
+    QVERIFY(VaultCore::encryptBytes("contents", "bad:name.txt", "test-password", MIN_ENCRYPT_PBKDF2_ITERATIONS).isEmpty());
+    // Reject Unicode Bidi override / isolate / mark characters (Trojan Source / extension spoofing).
+    for (const char16_t bidi : {u'\u202A', u'\u202E', u'\u2066', u'\u2069', u'\u200E', u'\u200F'}) {
+        const QString spoofed = QStringLiteral("invoice_") + QChar(bidi) + QStringLiteral("fdp.exe");
+        QVERIFY(VaultCore::encryptBytes("contents", spoofed, "test-password", MIN_ENCRYPT_PBKDF2_ITERATIONS).isEmpty());
+    }
+    // Enforce 255 UTF-16 code unit filename cap.
+    QVERIFY(VaultCore::encryptBytes("contents", QString(256, QChar('a')), "test-password", MIN_ENCRYPT_PBKDF2_ITERATIONS).isEmpty());
+    const QString maxName = QString(255, QChar('a'));
+    const QByteArray encrypted = VaultCore::encryptBytes("contents", maxName, "test-password", MIN_ENCRYPT_PBKDF2_ITERATIONS);
+    QVERIFY(!encrypted.isEmpty());
+    QByteArray out;
+    const auto dec = VaultCore::decryptBytes(encrypted, "test-password", out);
+    QVERIFY2(dec.success, qPrintable(dec.errorMessage));
+    QCOMPARE(dec.originalFilename, maxName);
+}
+
+void TestVault::testRejectsEmptyPassword() {
+    const QByteArray plain = "Empty password guard";
+    QVERIFY(VaultCore::encryptBytes(plain, "ok.txt", QString(), MIN_ENCRYPT_PBKDF2_ITERATIONS).isEmpty());
+
+    const QByteArray rpx = VaultCore::encryptBytes(plain, "ok.txt", "valid-password", MIN_ENCRYPT_PBKDF2_ITERATIONS);
+    QVERIFY(!rpx.isEmpty());
+    QByteArray out;
+    const auto dec = VaultCore::decryptBytes(rpx, QString(), out);
+    QVERIFY(!dec.success);
+    QVERIFY(out.isEmpty());
+    QVERIFY(!dec.errorMessage.isEmpty());
 }
 
 void TestVault::testRejectsInvalidIterations() {
@@ -199,13 +227,34 @@ void TestVault::testRejectsInvalidIterations() {
     QVERIFY(VaultCore::encryptBytes(plain, "ok.txt", "password", 999).isEmpty());
     QVERIFY(VaultCore::encryptBytes(plain, "ok.txt", "password", 0).isEmpty());
     QVERIFY(VaultCore::encryptBytes(plain, "ok.txt", "password", -100).isEmpty());
+    QVERIFY(VaultCore::encryptBytes(plain, "ok.txt", "password", MIN_PBKDF2_ITERATIONS).isEmpty());
+    QVERIFY(VaultCore::encryptBytes(plain, "ok.txt", "password", MIN_ENCRYPT_PBKDF2_ITERATIONS - 1).isEmpty());
     QVERIFY(VaultCore::encryptBytes(plain, "ok.txt", "password", MAX_PBKDF2_ITERATIONS + 1).isEmpty());
 
-    const QByteArray valid = VaultCore::encryptBytes(plain, "ok.txt", "password", MIN_PBKDF2_ITERATIONS);
+    const QByteArray valid = VaultCore::encryptBytes(plain, "ok.txt", "password", MIN_ENCRYPT_PBKDF2_ITERATIONS);
     QVERIFY(!valid.isEmpty());
     QByteArray out;
     QVERIFY(VaultCore::decryptBytes(valid, "password", out).success);
     QCOMPARE(out, plain);
+
+    // Legacy RPX v2 container created with MIN_PBKDF2_ITERATIONS (1000) must still decrypt.
+    const QByteArray legacyRpx = QByteArray::fromHex(
+        "525058310201000003e80102030405060708090a0b0c0d0e0f102122232425262728292a2b2c"
+        "000a6c65676163792e74787400000000000000174aeac68922ea0050e6918007b6b94bcaec08"
+        "f649e56c756138f43f9ce86606d121dfad31677ea0");
+    QBuffer legacyBuf;
+    legacyBuf.setData(legacyRpx);
+    QVERIFY(legacyBuf.open(QIODevice::ReadOnly));
+    const auto legacyHeader = VaultCore::inspectHeader(legacyBuf);
+    QVERIFY2(legacyHeader.valid, qPrintable(legacyHeader.errorMessage));
+    QCOMPARE(legacyHeader.iterations, MIN_PBKDF2_ITERATIONS);
+    QCOMPARE(legacyHeader.originalFilename, QStringLiteral("legacy.txt"));
+
+    QByteArray legacyPlain;
+    const auto legacyDec = VaultCore::decryptBytes(legacyRpx, QStringLiteral("legacy-pass"), legacyPlain);
+    QVERIFY2(legacyDec.success, qPrintable(legacyDec.errorMessage));
+    QCOMPARE(legacyPlain, QByteArray("Legacy RPX v2 container"));
+    QCOMPARE(legacyDec.originalFilename, QStringLiteral("legacy.txt"));
 }
 
 void TestVault::testRejectsPlainLengthMismatch() {

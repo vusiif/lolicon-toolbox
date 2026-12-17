@@ -12,12 +12,25 @@
 #include <QLabel>
 #include <QEvent>
 #include <QSignalBlocker>
+#include <QUrl>
 #include <algorithm>
 namespace {
 // Provider model IDs vary ("mimo-v2.5-tts-voicedesign", "...-voice-design"); match the concept, not one ID.
 bool looksLikeVoiceDesign(const QString& id) {
     auto folded = id.toLower(); folded.remove('-'); folded.remove('_');
     return folded.contains("voicedesign");
+}
+QString originKey(const QString& urlText) {
+    const QUrl url(urlText.trimmed(), QUrl::StrictMode);
+    if (!url.isValid() || url.scheme().isEmpty() || url.host().isEmpty()) return {};
+    const QString scheme = url.scheme().toLower();
+    const QString host = url.host().toLower();
+    int port = url.port(-1);
+    if ((scheme == QLatin1String("https") && port == 443) || (scheme == QLatin1String("http") && port == 80)) {
+        port = -1;
+    }
+    return port >= 0 ? QStringLiteral("%1://%2:%3").arg(scheme, host).arg(port)
+                     : QStringLiteral("%1://%2").arg(scheme, host);
 }
 }
 ai::Configuration SettingsPage::ApiForm::input() const {
@@ -85,12 +98,20 @@ SettingsPage::SettingsPage(AppSettings& settings, QWidget* parent) : QWidget(par
     connect(&settings, &AppSettings::themeChanged, this, &SettingsPage::synchronize);
     // While the voice API is unsaved it mirrors the text API. Follow that in the voice
     // fields unless the user has already started editing them.
-    m_voiceMirror = settings.voiceConfiguration();
+    if (!m_settings.hasVoiceConfiguration()) {
+        m_voiceInheritedOrigin = originKey(m_voice.url->text());
+    }
     connect(&settings, &AppSettings::aiConfigurationChanged, this, [this] {
-        if (m_settings.hasVoiceConfiguration()) return;
-        if (m_voice.url->text() != m_voiceMirror.baseUrl || m_voice.key->text() != m_voiceMirror.apiKey) return;
-        m_voiceMirror = m_settings.voiceConfiguration();
-        m_voice.url->setText(m_voiceMirror.baseUrl); m_voice.key->setText(m_voiceMirror.apiKey);
+        if (m_settings.hasVoiceConfiguration() || m_voiceUrlEdited || m_voiceKeyEdited) return;
+        const auto voice = m_settings.voiceConfiguration();
+        m_voiceInheritedOrigin = originKey(voice.baseUrl);
+        {
+            const QSignalBlocker urlBlocker(m_voice.url);
+            const QSignalBlocker keyBlocker(m_voice.key);
+            m_voice.url->setText(voice.baseUrl);
+            m_voice.key->setText(voice.apiKey);
+        }
+        invalidateModels(Api::Voice);
     });
 }
 QWidget* SettingsPage::buildApiForm(ApiForm& apiForm, Api api, const char* prefix, const ai::Configuration& config)
@@ -132,13 +153,19 @@ QWidget* SettingsPage::buildApiForm(ApiForm& apiForm, Api api, const char* prefi
     }
     box->addLayout(layout);
     apiForm.save = new ElaPushButton(card); apiForm.save->setObjectName(name("SaveSettings")); ui::primaryButton(apiForm.save);
-    apiForm.status = ui::label({}, 10, ui::Tone::Secondary, card); apiForm.status->setWordWrap(true);
+    apiForm.status = ui::label({}, 10, ui::Tone::Secondary, card); apiForm.status->setObjectName(name("ApiStatus")); apiForm.status->setWordWrap(true);
     box->addWidget(apiForm.save, 0, Qt::AlignLeft); box->addWidget(apiForm.status);
     apiForm.models = new ai::AiService(this);
     connect(apiForm.save, &ElaPushButton::clicked, this, [this, api] { saveApi(api); });
     connect(apiForm.fetch, &ElaPushButton::clicked, this, [this, api] { fetchModels(api); });
-    connect(apiForm.url, &QLineEdit::textChanged, this, [this, api] { invalidateModels(api); });
-    connect(apiForm.key, &QLineEdit::textChanged, this, [this, api] { invalidateModels(api); });
+    connect(apiForm.url, &QLineEdit::textChanged, this, [this, api] {
+        invalidateModels(api);
+        if (api == Api::Voice) handleVoiceUrlChanged();
+    });
+    connect(apiForm.key, &QLineEdit::textChanged, this, [this, api] {
+        invalidateModels(api);
+        if (api == Api::Voice) handleVoiceKeyChanged();
+    });
     connect(apiForm.models, &ai::AiService::modelsListed, this, [this, api](const QStringList& models) { modelsListed(api, models); });
     connect(apiForm.models, &ai::AiService::failed, this, [this, api](const QString& error) {
         if (!form(api).stale) form(api).status->setText(error);
@@ -157,7 +184,27 @@ void SettingsPage::saveApi(const Api api)
     if (const auto error = ai::AiService::validate(config); !error.isEmpty()) { apiForm.status->setText(error); return; }
     const bool saved = api == Api::Text ? m_settings.setAiConfiguration(config) : m_settings.setVoiceConfiguration(config);
     apiForm.status->setText(saved ? tr("API settings saved. No network request was sent.") : tr("Could not securely save the API settings."));
-    if (saved && api == Api::Voice) retranslate(); // The "not saved yet" note no longer applies.
+    if (saved && api == Api::Voice) {
+        m_voiceInheritedOrigin.clear();
+        retranslate(); // The "not saved yet" note no longer applies.
+    }
+}
+void SettingsPage::handleVoiceUrlChanged()
+{
+    m_voiceUrlEdited = true;
+    if (m_settings.hasVoiceConfiguration() || m_voiceKeyEdited || m_voice.key->text().isEmpty()) return;
+    const QString currentOrigin = originKey(m_voice.url->text());
+    if (m_voiceInheritedOrigin.isEmpty() || currentOrigin != m_voiceInheritedOrigin) {
+        {
+            const QSignalBlocker blocker(m_voice.key);
+            m_voice.key->clear();
+        }
+        m_voice.status->setText(tr("Inherited text API key was cleared because the Voice API host changed. Enter a Voice API key if required."));
+    }
+}
+void SettingsPage::handleVoiceKeyChanged()
+{
+    m_voiceKeyEdited = true;
 }
 void SettingsPage::modelsListed(const Api api, const QStringList& listed)
 {
