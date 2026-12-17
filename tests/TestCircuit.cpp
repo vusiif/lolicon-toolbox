@@ -170,6 +170,32 @@ void TestCircuit::testFemtoUnitAndOverflowGuards() {
     QVERIFY(tinyRes.frequencyHz > 0.0);
     QVERIFY(std::isfinite(tinyRes.characteristicImpedanceZ0));
     QCOMPARE(tinyRes.characteristicImpedanceZ0, 1.0);
+
+    // Very small parallel resistors must not overflow 1/r to inf and collapse to 0
+    auto tinyPar = CircuitCalculator::calculateParallel({1e-310, 1e-310});
+    QVERIFY(std::isfinite(tinyPar.equivalentResistance));
+    QVERIFY(tinyPar.equivalentResistance > 0.0);
+    QVERIFY(std::abs(tinyPar.equivalentResistance - 5e-311) <= 1e-315);
+
+    // Relative tolerance for net reactance: tiny capacitive/inductive imbalance is not falsely Resonant
+    auto tinyReact = CircuitCalculator::calculateReactance(1.0, 1e12, 1e-13);
+    QVERIFY(tinyReact.nature != CircuitNature::Resonant);
+
+    // Invalid RLC resonance inputs (missing, zero, negative, non-finite) are explicitly rejected
+    for (const auto& invalidRes : {
+             CircuitCalculator::calculateResonance(std::nullopt, std::nullopt, 1e-7),
+             CircuitCalculator::calculateResonance(std::nullopt, 0.0, 1e-7),
+             CircuitCalculator::calculateResonance(std::nullopt, -0.01, 1e-7),
+             CircuitCalculator::calculateResonance(std::nullopt, nan, 1e-7),
+             CircuitCalculator::calculateResonance(std::nullopt, inf, 1e-7),
+             CircuitCalculator::calculateResonance(-100.0, 0.01, 1e-7)
+         }) {
+        QCOMPARE(invalidRes.frequencyHz, 0.0);
+        QCOMPARE(invalidRes.characteristicImpedanceZ0, 0.0);
+        QVERIFY(invalidRes.formattedFrequency.isEmpty());
+        QVERIFY(invalidRes.formattedZ0.isEmpty());
+        QVERIFY(invalidRes.summary.contains("Invalid"));
+    }
 }
 
 QTEST_MAIN(TestCircuit)

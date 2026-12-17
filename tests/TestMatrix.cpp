@@ -256,6 +256,57 @@ void TestMatrix::testGuardsAndNumericalStability() {
     Matrix m3(3, 3);
     m3.at(2, 2) = std::numeric_limits<double>::infinity();
     QVERIFY(MatrixMath::eigenvalues(m3).isEmpty());
+
+    // Scale-relative tolerance: tiny matrix 1e-11 * I has valid inverse, determinant, and product
+    const Matrix tinyId4 = MatrixMath::scalarMultiply(Matrix::identity(4), 1e-11);
+    const double tinyDet4 = MatrixMath::determinant(tinyId4);
+    QVERIFY(std::abs(tinyDet4 - 1e-44) <= 1e-54);
+
+    const auto tinyInvOpt = MatrixMath::inverse(tinyId4);
+    QVERIFY(tinyInvOpt.has_value());
+    for (int i = 0; i < 4; ++i) {
+        QVERIFY(std::abs(tinyInvOpt->at(i, i) - 1e11) <= 1.0);
+    }
+    const Matrix tinyProd = MatrixMath::multiply(tinyId4, *tinyInvOpt);
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 4; ++c) {
+            QVERIFY(std::abs(tinyProd.at(r, c) - (r == c ? 1.0 : 0.0)) < 1e-9);
+        }
+    }
+
+    // Tiny multiplication (1e-6 * 1e-6 = 1e-12) must not be zeroed out
+    const Matrix tinyA = MatrixMath::scalarMultiply(Matrix::identity(2), 1e-11);
+    const Matrix tinyB = MatrixMath::scalarMultiply(Matrix::identity(2), 1e-11);
+    const Matrix tinyAB = MatrixMath::multiply(tinyA, tinyB);
+    QVERIFY(std::abs(tinyAB.at(0, 0) - 1e-22) <= 1e-34);
+
+    // Eigenvalue scaling for n=3: 1e160 * I_3 (avoid overflow) and 1e-110 * I_3 (avoid underflow)
+    const Matrix hugeId3 = MatrixMath::scalarMultiply(Matrix::identity(3), 1e160);
+    const auto hugeEvs = MatrixMath::eigenvalues(hugeId3);
+    QCOMPARE(hugeEvs.size(), 3);
+    for (const auto& ev : hugeEvs) {
+        QVERIFY(std::isfinite(ev.real()) && std::isfinite(ev.imag()));
+        QVERIFY(std::abs(ev.real() - 1e160) <= 1e150);
+        QVERIFY(std::abs(ev.imag()) <= 1e150);
+    }
+
+    const Matrix smallId3 = MatrixMath::scalarMultiply(Matrix::identity(3), 1e-110);
+    const auto smallEvs = MatrixMath::eigenvalues(smallId3);
+    QCOMPARE(smallEvs.size(), 3);
+    for (const auto& ev : smallEvs) {
+        QVERIFY(std::isfinite(ev.real()) && std::isfinite(ev.imag()));
+        QVERIFY(std::abs(ev.real() - 1e-110) <= 1e-120);
+        QVERIFY(std::abs(ev.imag()) <= 1e-120);
+    }
+
+    // solveLinearSystem must explicitly reject NaN/Inf instead of reporting InfiniteSolutions
+    Matrix nanA = Matrix::identity(2);
+    nanA.at(0, 0) = nan;
+    const auto nanSol = MatrixMath::solveLinearSystem(nanA, {1.0, 2.0});
+    QCOMPARE(nanSol.status, LinearSystemStatus::NoSolution);
+
+    const auto infSol = MatrixMath::solveLinearSystem(Matrix::identity(2), {1.0, std::numeric_limits<double>::infinity()});
+    QCOMPARE(infSol.status, LinearSystemStatus::NoSolution);
 }
 
 QTEST_MAIN(TestMatrix)

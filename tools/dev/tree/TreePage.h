@@ -35,7 +35,18 @@ private slots:
     void onClear();
 
 private:
+    enum class StatsState {
+        Empty,
+        SelectFolder,
+        Scanning,
+        Error,
+        Ready,
+        ExportOpenError,
+        ExportWriteError
+    };
+
     void retranslateUi();
+    void updateStatsLabel();
     TreeOptions buildOptions() const;
 
     QLabel* m_title = nullptr;
@@ -75,6 +86,9 @@ private:
     uint64_t m_revision = 0;
     uint64_t m_submittedRevision = 0;
     bool m_hasResult = false;
+    StatsState m_statsState = StatsState::Empty;
+    TreeResult m_lastResult;
+    QString m_lastErrorMessage;
 };
 
 } // namespace tree_generator

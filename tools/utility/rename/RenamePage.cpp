@@ -746,6 +746,10 @@ void RenamePage::onExecuteClicked() {
     m_previewTable->setRowCount(m_previewItems.size());
     for (int i = 0; i < m_previewItems.size(); ++i) {
         const auto& item = m_previewItems.at(i);
+        if (auto* origItem = m_previewTable->item(i, 1)) {
+            origItem->setText(item.originalName);
+            origItem->setToolTip(QDir::toNativeSeparators(item.originalPath));
+        }
         auto* statusItem = m_previewTable->item(i, 3);
         if (statusItem) {
             if (item.status == RenameItemStatus::Success) {

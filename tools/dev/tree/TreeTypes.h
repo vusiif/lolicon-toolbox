@@ -13,6 +13,7 @@ enum class TreeFormat {
 
 struct TreeOptions {
     int maxDepth = 4;                 // 0 means unlimited
+    int maxEntries = 50000;           // Hard upper bound on scanned entries
     bool directoriesOnly = false;
     bool showHidden = false;
     bool showSize = false;
@@ -39,6 +40,7 @@ struct TreeResult {
     qint64 totalSize = 0;
     QString rootPath;
     bool success = false;
+    bool truncated = false;
     QString errorMessage;
 };
 

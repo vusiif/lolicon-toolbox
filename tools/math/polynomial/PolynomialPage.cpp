@@ -14,6 +14,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -271,29 +272,40 @@ void PolynomialPage::onDegreeChanged(int) {
 }
 
 void PolynomialPage::applyPreset(int degree, const QList<double>& coeffs) {
-    int idx = m_degreeCombo->findData(degree);
-    if (idx >= 0) {
-        m_degreeCombo->setCurrentIndex(idx);
-    }
+    {
+        const QSignalBlocker bDeg(m_degreeCombo);
+        const QSignalBlocker bA(m_coeffA);
+        const QSignalBlocker bB(m_coeffB);
+        const QSignalBlocker bC(m_coeffC);
+        const QSignalBlocker bD(m_coeffD);
+        const QSignalBlocker bE(m_coeffE);
 
-    if (degree == 1 && coeffs.size() >= 2) {
-        m_coeffA->setText(QString::number(coeffs[0]));
-        m_coeffB->setText(QString::number(coeffs[1]));
-    } else if (degree == 2 && coeffs.size() >= 3) {
-        m_coeffA->setText(QString::number(coeffs[0]));
-        m_coeffB->setText(QString::number(coeffs[1]));
-        m_coeffC->setText(QString::number(coeffs[2]));
-    } else if (degree == 3 && coeffs.size() >= 4) {
-        m_coeffA->setText(QString::number(coeffs[0]));
-        m_coeffB->setText(QString::number(coeffs[1]));
-        m_coeffC->setText(QString::number(coeffs[2]));
-        m_coeffD->setText(QString::number(coeffs[3]));
-    } else if (degree == 4 && coeffs.size() >= 5) {
-        m_coeffA->setText(QString::number(coeffs[0]));
-        m_coeffB->setText(QString::number(coeffs[1]));
-        m_coeffC->setText(QString::number(coeffs[2]));
-        m_coeffD->setText(QString::number(coeffs[3]));
-        m_coeffE->setText(QString::number(coeffs[4]));
+        int idx = m_degreeCombo->findData(degree);
+        if (idx >= 0) {
+            m_degreeCombo->setCurrentIndex(idx);
+            m_degreeCombo->setToolTip(m_degreeCombo->currentText());
+        }
+        updateInputVisibility(degree);
+
+        if (degree == 1 && coeffs.size() >= 2) {
+            m_coeffA->setText(QString::number(coeffs[0]));
+            m_coeffB->setText(QString::number(coeffs[1]));
+        } else if (degree == 2 && coeffs.size() >= 3) {
+            m_coeffA->setText(QString::number(coeffs[0]));
+            m_coeffB->setText(QString::number(coeffs[1]));
+            m_coeffC->setText(QString::number(coeffs[2]));
+        } else if (degree == 3 && coeffs.size() >= 4) {
+            m_coeffA->setText(QString::number(coeffs[0]));
+            m_coeffB->setText(QString::number(coeffs[1]));
+            m_coeffC->setText(QString::number(coeffs[2]));
+            m_coeffD->setText(QString::number(coeffs[3]));
+        } else if (degree == 4 && coeffs.size() >= 5) {
+            m_coeffA->setText(QString::number(coeffs[0]));
+            m_coeffB->setText(QString::number(coeffs[1]));
+            m_coeffC->setText(QString::number(coeffs[2]));
+            m_coeffD->setText(QString::number(coeffs[3]));
+            m_coeffE->setText(QString::number(coeffs[4]));
+        }
     }
 
     solvePolynomial();

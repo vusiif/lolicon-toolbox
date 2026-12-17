@@ -196,6 +196,34 @@ void TestPolynomial::testQuarticMultiplicityAndScaling() {
     auto largeQuartic = PolynomialSolver::solve({1e30, 0.0, -5e30, 0.0, 4e30});
     QCOMPARE(largeQuartic.degree, 4);
     QCOMPARE(largeQuartic.realRootCount, 4);
+
+    // Quartic where positive resolvent root m_+ is tiny (< 1e-12) while q != 0:
+    // y^4 + 1000 y^2 + 0.01 y - 1 = 0 must NOT discard q into biquadratic form
+    const QList<double> smallSQuarticCoeffs = {1.0, 0.0, 1000.0, 0.01, -1.0};
+    auto smallSQuartic = PolynomialSolver::solve(smallSQuarticCoeffs);
+    QCOMPARE(smallSQuartic.degree, 4);
+    int totalMult = 0;
+    for (const auto& r : smallSQuartic.roots) {
+        totalMult += r.multiplicity;
+        const std::complex<double> x = r.value;
+        const std::complex<double> pVal = (((x * x + 1000.0) * x) + 0.01) * x - 1.0;
+        QVERIFY2(std::abs(pVal) < 1e-9, qPrintable(QString("Residual too large: %1").arg(std::abs(pVal))));
+    }
+    QCOMPARE(totalMult, 4);
+
+    // Genuinely tiny root (1e-11) must not be snapped to 0 by polishRoot or formatRoot
+    // (x - 1)(x + 1)(x - 1e-11) = x^3 - 1e-11 x^2 - x + 1e-11
+    auto tinyRootCubic = PolynomialSolver::solve({1.0, -1e-11, -1.0, 1e-11});
+    QCOMPARE(tinyRootCubic.realRootCount, 3);
+    bool foundTinyRoot = false;
+    for (const auto& r : tinyRootCubic.roots) {
+        if (std::abs(r.value.real() - 1e-11) < 1e-15) {
+            foundTinyRoot = true;
+            QVERIFY(r.formatted != QStringLiteral("0.000000"));
+            QVERIFY(r.formatted != QStringLiteral("0"));
+        }
+    }
+    QVERIFY(foundTinyRoot);
 }
 
 void TestPolynomial::testNonFiniteCoefficients() {

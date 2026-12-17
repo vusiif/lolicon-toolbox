@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -39,45 +40,84 @@ static std::complex<double> evalPolyDeriv(const QList<double>& coeffs, const std
 }
 
 static void polishRoot(const QList<double>& coeffs, std::complex<double>& root) {
-    for (int iter = 0; iter < 4; ++iter) {
+    double coeffScale = 0.0;
+    for (double c : coeffs) {
+        coeffScale = std::max(coeffScale, std::abs(c));
+    }
+    const double derivTol = std::max(std::numeric_limits<double>::min(), coeffScale * 1e-14);
+    const double valTol = std::max(std::numeric_limits<double>::min(), coeffScale * 1e-15);
+
+    for (int iter = 0; iter < 6; ++iter) {
         auto val = evalPoly(coeffs, root);
         auto deriv = evalPolyDeriv(coeffs, root);
-        if (std::abs(deriv) < 1e-12 || std::abs(val) < 1e-14) {
+        if (!std::isfinite(val.real()) || !std::isfinite(val.imag())
+            || !std::isfinite(deriv.real()) || !std::isfinite(deriv.imag())) {
+            break;
+        }
+        if (std::abs(deriv) <= derivTol || std::abs(val) <= valTol) {
             break;
         }
         auto delta = val / deriv;
-        root -= delta;
-        if (std::abs(delta) < 1e-15) {
+        const auto candidate = root - delta;
+        if (!std::isfinite(candidate.real()) || !std::isfinite(candidate.imag())) {
+            break;
+        }
+        root = candidate;
+        if (std::abs(delta) <= std::max(std::numeric_limits<double>::min(), 1e-14 * std::abs(root))) {
             break;
         }
     }
-    // Snap small values to exact zero
-    if (std::abs(root.imag()) < 1e-10) {
-        root.imag(0.0);
+
+    // Scale-relative & residual-checked zero snapping so genuinely tiny roots are not zeroed out
+    if (root.imag() != 0.0 && std::abs(root.imag()) <= 1e-10 * std::abs(root.real())) {
+        const std::complex<double> snapped(root.real(), 0.0);
+        if (std::abs(evalPoly(coeffs, snapped)) <= std::abs(evalPoly(coeffs, root)) * 10.0 + valTol) {
+            root.imag(0.0);
+        }
     }
-    if (std::abs(root.real()) < 1e-10) {
-        root.real(0.0);
+    if (root.real() != 0.0 && std::abs(root.real()) <= 1e-10 * std::abs(root.imag())) {
+        const std::complex<double> snapped(0.0, root.imag());
+        if (std::abs(evalPoly(coeffs, snapped)) <= std::abs(evalPoly(coeffs, root)) * 10.0 + valTol) {
+            root.real(0.0);
+        }
     }
+    if (!coeffs.isEmpty() && std::abs(root) <= 1e-14 &&
+        std::abs(evalPoly(coeffs, std::complex<double>(0.0, 0.0))) <= std::abs(evalPoly(coeffs, root))) {
+        root = std::complex<double>(0.0, 0.0);
+    }
+}
+
+static QString formatComponent(double v, int precision) {
+    if (v == 0.0) {
+        return QString::number(0.0, 'f', precision);
+    }
+    const double absV = std::abs(v);
+    if (absV < 1e-4 || absV >= 1e9) {
+        return QString::number(v, 'g', precision);
+    }
+    return QString::number(v, 'f', precision);
 }
 
 QString PolynomialSolver::formatRoot(const std::complex<double>& root, int precision) {
     double r = root.real();
     double i = root.imag();
+    const double mag = std::abs(root);
+    const double relTol = 1e-9 * mag;
 
-    if (std::abs(i) < 1e-9) {
-        return QString::number(r, 'f', precision);
+    if (i == 0.0 || std::abs(i) <= relTol) {
+        return formatComponent(r, precision);
     }
-    if (std::abs(r) < 1e-9) {
+    if (r == 0.0 || std::abs(r) <= relTol) {
         if (std::abs(i - 1.0) < 1e-9) return "i";
         if (std::abs(i + 1.0) < 1e-9) return "-i";
-        return QString("%1 i").arg(QString::number(i, 'f', precision));
+        return QString("%1 i").arg(formatComponent(i, precision));
     }
 
     QString sign = (i >= 0.0) ? "+" : "-";
     double absI = std::abs(i);
-    QString iStr = (std::abs(absI - 1.0) < 1e-9) ? "i" : QString("%1 i").arg(QString::number(absI, 'f', precision));
+    QString iStr = (std::abs(absI - 1.0) < 1e-9) ? "i" : QString("%1 i").arg(formatComponent(absI, precision));
 
-    return QString("%1 %2 %3").arg(QString::number(r, 'f', precision), sign, iStr);
+    return QString("%1 %2 %3").arg(formatComponent(r, precision), sign, iStr);
 }
 
 QString PolynomialSolver::formatEquation(const QList<double>& coeffs) {
@@ -445,8 +485,8 @@ PolynomialResult PolynomialSolver::solveQuartic(double a, double b, double c, do
             ComplexRoot r2{y2 - A / 4.0, zRoot.multiplicity, false, ""};
             polishRoot(scaledCoeffs, r1.value);
             polishRoot(scaledCoeffs, r2.value);
-            r1.isReal = (std::abs(r1.value.imag()) < 1e-9);
-            r2.isReal = (std::abs(r2.value.imag()) < 1e-9);
+            r1.isReal = (r1.value.imag() == 0.0 || std::abs(r1.value.imag()) <= 1e-9 * std::abs(r1.value));
+            r2.isReal = (r2.value.imag() == 0.0 || std::abs(r2.value.imag()) <= 1e-9 * std::abs(r2.value));
             r1.value = std::complex<double>(std::ldexp(r1.value.real(), scaleExp), std::ldexp(r1.value.imag(), scaleExp));
             r2.value = std::complex<double>(std::ldexp(r2.value.real(), scaleExp), std::ldexp(r2.value.imag(), scaleExp));
             r1.formatted = formatRoot(r1.value);
@@ -467,11 +507,18 @@ PolynomialResult PolynomialSolver::solveQuartic(double a, double b, double c, do
         double c0 = -(q * q) / 8.0;
 
         auto cubicRes = solveCubic(1.0, c2, c1, c0);
-        // Find largest real root m > 0
+        // Any nonzero root m of the resolvent cubic yields a valid factorization.
+        // Prefer a well-conditioned real root m > 0, otherwise fall back to the root with largest |m|
+        // (guaranteed |S| = sqrt(2|m|) >= |q|^(1/3) by Vieta's formulas).
+        double maxMag = 0.0;
+        for (const auto& cr : cubicRes.roots) {
+            maxMag = std::max(maxMag, std::abs(cr.value));
+        }
+
         std::complex<double> m(0.0, 0.0);
         bool foundM = false;
         for (const auto& cr : cubicRes.roots) {
-            if (cr.isReal && cr.value.real() > 1e-12) {
+            if (cr.isReal && cr.value.real() > 0.0 && cr.value.real() >= 1e-4 * maxMag) {
                 if (!foundM || cr.value.real() > m.real()) {
                     m = std::complex<double>(cr.value.real(), 0.0);
                     foundM = true;
@@ -480,12 +527,8 @@ PolynomialResult PolynomialSolver::solveQuartic(double a, double b, double c, do
         }
 
         if (!foundM) {
-            // Safe fallback: select root with smallest imaginary magnitude (tie-break by largest |m|)
-            double bestImag = std::numeric_limits<double>::infinity();
             for (const auto& cr : cubicRes.roots) {
-                const double imagAbs = std::abs(cr.value.imag());
-                if (imagAbs < bestImag || (imagAbs == bestImag && std::abs(cr.value) > std::abs(m))) {
-                    bestImag = imagAbs;
+                if (!foundM || std::abs(cr.value) > std::abs(m)) {
                     m = cr.value;
                     foundM = true;
                 }
@@ -493,39 +536,60 @@ PolynomialResult PolynomialSolver::solveQuartic(double a, double b, double c, do
         }
 
         const std::complex<double> S = foundM ? std::sqrt(2.0 * m) : std::complex<double>(0.0, 0.0);
+        QList<std::complex<double>> yList;
         if (!foundM || std::abs(S) < 1e-12) {
-            solveBiquadratic();
-        } else {
-            // Quadratic 1: y^2 - S y + (p/2 + m + q/(2S)) = 0
-            std::complex<double> B1 = -S;
-            std::complex<double> C1 = p / 2.0 + m + q / (2.0 * S);
-            std::complex<double> disc1 = B1 * B1 - 4.0 * C1;
-            std::complex<double> sqrtD1 = std::sqrt(disc1);
-            std::complex<double> y1 = (-B1 + sqrtD1) / 2.0;
-            std::complex<double> y2 = (-B1 - sqrtD1) / 2.0;
-
-            // Quadratic 2: y^2 + S y + (p/2 + m - q/(2S)) = 0
-            std::complex<double> B2 = S;
-            std::complex<double> C2 = p / 2.0 + m - q / (2.0 * S);
-            std::complex<double> disc2 = B2 * B2 - 4.0 * C2;
-            std::complex<double> sqrtD2 = std::sqrt(disc2);
-            std::complex<double> y3 = (-B2 + sqrtD2) / 2.0;
-            std::complex<double> y4 = (-B2 - sqrtD2) / 2.0;
-
-            std::complex<double> shift(A / 4.0, 0.0);
-            QList<std::complex<double>> yList = {y1 - shift, y2 - shift, y3 - shift, y4 - shift};
-
-            for (auto val : yList) {
-                polishRoot(scaledCoeffs, val);
-                ComplexRoot cr;
-                cr.isReal = (std::abs(val.imag()) < 1e-9);
-                cr.value = std::complex<double>(std::ldexp(val.real(), scaleExp), std::ldexp(val.imag(), scaleExp));
-                cr.multiplicity = 1;
-                cr.formatted = formatRoot(cr.value);
-                rawRoots.append(cr);
+            // Defensive Durand-Kerner fallback so nonzero q is never discarded into biquadratic form
+            QList<std::complex<double>> z = {
+                std::complex<double>(1.0, 0.0),
+                std::complex<double>(0.4, 0.9),
+                std::complex<double>(-0.65, 0.72),
+                std::complex<double>(-0.91, -0.3)
+            };
+            for (int iter = 0; iter < 100; ++iter) {
+                double maxDelta = 0.0;
+                for (int i = 0; i < 4; ++i) {
+                    std::complex<double> denom(1.0, 0.0);
+                    for (int j = 0; j < 4; ++j) {
+                        if (i != j) denom *= (z[i] - z[j]);
+                    }
+                    if (std::abs(denom) <= 1e-30) continue;
+                    const std::complex<double> delta = evalPoly(scaledCoeffs, z[i]) / denom;
+                    z[i] -= delta;
+                    maxDelta = std::max(maxDelta, std::abs(delta));
+                }
+                if (maxDelta < 1e-14) break;
             }
-            res.summary = "Quartic resolved via Ferrari's method (Resolvent Cubic reduction)";
+            yList = z;
+        } else {
+            auto solveMonicQuadratic = [](const std::complex<double>& B, const std::complex<double>& C) {
+                const std::complex<double> disc = B * B - 4.0 * C;
+                const std::complex<double> sqrtD = std::sqrt(disc);
+                const std::complex<double> rPlus = (-B + sqrtD) / 2.0;
+                const std::complex<double> rMinus = (-B - sqrtD) / 2.0;
+                const std::complex<double> bigRoot = (std::abs(rPlus) >= std::abs(rMinus)) ? rPlus : rMinus;
+                const std::complex<double> smallRoot = (std::abs(bigRoot) > 0.0) ? (C / bigRoot) : std::complex<double>(0.0, 0.0);
+                return std::pair<std::complex<double>, std::complex<double>>{bigRoot, smallRoot};
+            };
+
+            // Quadratic 1: y^2 - S y + (p/2 + m + q/(2S)) = 0
+            const auto [y1, y2] = solveMonicQuadratic(-S, p / 2.0 + m + q / (2.0 * S));
+            // Quadratic 2: y^2 + S y + (p/2 + m - q/(2S)) = 0
+            const auto [y3, y4] = solveMonicQuadratic(S, p / 2.0 + m - q / (2.0 * S));
+
+            const std::complex<double> shift(A / 4.0, 0.0);
+            yList = {y1 - shift, y2 - shift, y3 - shift, y4 - shift};
         }
+
+        for (auto val : yList) {
+            polishRoot(scaledCoeffs, val);
+            ComplexRoot cr;
+            cr.isReal = (val.imag() == 0.0 || std::abs(val.imag()) <= 1e-9 * std::abs(val));
+            cr.value = std::complex<double>(std::ldexp(val.real(), scaleExp), std::ldexp(val.imag(), scaleExp));
+            cr.multiplicity = 1;
+            cr.formatted = formatRoot(cr.value);
+            rawRoots.append(cr);
+        }
+        res.summary = "Quartic resolved via Ferrari's method (Resolvent Cubic reduction)";
     }
 
     const double groupTol = (rootScale > 0.0) ? std::ldexp(1e-6, scaleExp) : 1e-6;

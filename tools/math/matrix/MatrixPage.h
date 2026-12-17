@@ -3,6 +3,8 @@
 #include "tool/ToolPage.h"
 #include "MatrixMath.h"
 #include <QFutureWatcher>
+#include <atomic>
+#include <memory>
 
 class ElaComboBox;
 class ElaPushButton;
@@ -99,10 +101,15 @@ private:
     QLabel* m_solverStatusLabel{nullptr};
     QLabel* m_solverResultLabel{nullptr};
 
+    struct AnalysisRunResult {
+        quint64 revision{0};
+        MatrixAnalysis analysis;
+    };
+
     QTimer* m_analyzeDebounceTimer{nullptr};
-    QFutureWatcher<MatrixAnalysis>* m_analyzeWatcher{nullptr};
+    QFutureWatcher<AnalysisRunResult>* m_analyzeWatcher{nullptr};
+    std::shared_ptr<std::atomic<quint64>> m_analyzeGeneration{std::make_shared<std::atomic<quint64>>(0)};
     quint64 m_analyzeRevision{0};
-    quint64 m_pendingRevision{0};
     QString m_lastArithmeticOp{QStringLiteral("add")};
 };
 

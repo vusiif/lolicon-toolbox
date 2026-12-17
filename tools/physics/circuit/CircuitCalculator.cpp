@@ -1,6 +1,8 @@
 #include "CircuitCalculator.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <QRegularExpression>
 #include <QStringList>
 
@@ -171,18 +173,26 @@ ParallelResistorResult CircuitCalculator::calculateParallel(const QList<double>&
         return result;
     }
 
-    double totalConductance = 0.0;
+    double minR = std::numeric_limits<double>::infinity();
     for (double r : resistors) {
         if (std::isfinite(r) && r > 0.0) {
-            totalConductance += (1.0 / r);
+            minR = std::min(minR, r);
         }
     }
 
-    result.conductance = std::isfinite(totalConductance) ? totalConductance : 0.0;
-    if (std::isfinite(totalConductance) && totalConductance > 0.0) {
-        result.equivalentResistance = 1.0 / totalConductance;
-    } else {
-        result.equivalentResistance = 0.0;
+    if (std::isfinite(minR) && minR > 0.0) {
+        double scaledSum = 0.0;
+        for (double r : resistors) {
+            if (std::isfinite(r) && r > 0.0) {
+                scaledSum += (minR / r);
+            }
+        }
+        if (std::isfinite(scaledSum) && scaledSum > 0.0) {
+            const double eqR = minR / scaledSum;
+            result.equivalentResistance = std::isfinite(eqR) ? eqR : 0.0;
+            const double cond = scaledSum / minR;
+            result.conductance = std::isfinite(cond) ? cond : 0.0;
+        }
     }
 
     result.formattedEquivalentResistance = formatEngineeringValue(result.equivalentResistance, "Ω");
@@ -283,7 +293,9 @@ ReactanceResult CircuitCalculator::calculateReactance(double frequencyHz,
     result.formattedNetReactance = formatEngineeringValue(std::abs(result.netReactance), "Ω");
 
     if (capacitanceF > 0.0 && inductanceH > 0.0) {
-        if (std::abs(result.netReactance) < 1e-9) {
+        const double scale = std::max(result.inductiveReactanceXl, result.capacitiveReactanceXc);
+        const double tol = scale * 1e-9;
+        if (std::abs(result.netReactance) <= tol) {
             result.nature = CircuitNature::Resonant;
             result.natureDescription = "Resonant (谐振状态, X_L = X_C)";
         } else if (result.netReactance > 0.0) {
@@ -314,48 +326,60 @@ ResonanceResult CircuitCalculator::calculateResonance(std::optional<double> freq
                                                      std::optional<double> indH,
                                                      std::optional<double> capF) {
     ResonanceResult result;
+    const auto isValidPositive = [](const std::optional<double>& v) {
+        return v.has_value() && std::isfinite(*v) && *v > 0.0;
+    };
 
-    if (indH && capF && (!freqHz || *freqHz <= 0.0)) {
+    bool valid = false;
+    if (!freqHz.has_value() && isValidPositive(indH) && isValidPositive(capF)) {
         // Solve for f_0 = 1 / (2 * pi * sqrt(L) * sqrt(C))
         double l = *indH;
         double c = *capF;
-        if (std::isfinite(l) && std::isfinite(c) && l > 0.0 && c > 0.0) {
-            const double sqrtL = std::sqrt(l);
-            const double sqrtC = std::sqrt(c);
-            const double denom = 2.0 * M_PI * sqrtL * sqrtC;
-            const double f0 = (denom > 0.0 && std::isfinite(denom)) ? (1.0 / denom) : 0.0;
-            const double z0 = (sqrtC > 0.0) ? (sqrtL / sqrtC) : 0.0;
-            result.frequencyHz = std::isfinite(f0) ? f0 : 0.0;
+        const double sqrtL = std::sqrt(l);
+        const double sqrtC = std::sqrt(c);
+        const double denom = 2.0 * M_PI * sqrtL * sqrtC;
+        const double f0 = (denom > 0.0 && std::isfinite(denom)) ? (1.0 / denom) : 0.0;
+        const double z0 = (sqrtC > 0.0) ? (sqrtL / sqrtC) : 0.0;
+        if (std::isfinite(f0) && f0 > 0.0 && std::isfinite(z0) && z0 > 0.0) {
+            result.frequencyHz = f0;
             result.inductanceH = l;
             result.capacitanceF = c;
-            result.characteristicImpedanceZ0 = std::isfinite(z0) ? z0 : 0.0;
+            result.characteristicImpedanceZ0 = z0;
+            valid = true;
         }
-    } else if (freqHz && capF && (!indH || *indH <= 0.0)) {
+    } else if (!indH.has_value() && isValidPositive(freqHz) && isValidPositive(capF)) {
         // Solve for L = 1 / ((2 * pi * f_0)^2 * C)
         double f = *freqHz;
         double c = *capF;
-        if (std::isfinite(f) && std::isfinite(c) && f > 0.0 && c > 0.0) {
-            double omega = 2.0 * M_PI * f;
-            const double lVal = (std::isfinite(omega) && omega > 0.0) ? ((1.0 / omega) / (omega * c)) : 0.0;
-            result.inductanceH = std::isfinite(lVal) ? lVal : 0.0;
+        double omega = 2.0 * M_PI * f;
+        const double lVal = (std::isfinite(omega) && omega > 0.0) ? ((1.0 / omega) / (omega * c)) : 0.0;
+        const double z0 = (std::isfinite(lVal) && lVal > 0.0) ? (std::sqrt(lVal) / std::sqrt(c)) : 0.0;
+        if (std::isfinite(lVal) && lVal > 0.0 && std::isfinite(z0) && z0 > 0.0) {
+            result.inductanceH = lVal;
             result.frequencyHz = f;
             result.capacitanceF = c;
-            const double z0 = (result.inductanceH > 0.0) ? (std::sqrt(result.inductanceH) / std::sqrt(c)) : 0.0;
-            result.characteristicImpedanceZ0 = std::isfinite(z0) ? z0 : 0.0;
+            result.characteristicImpedanceZ0 = z0;
+            valid = true;
         }
-    } else if (freqHz && indH && (!capF || *capF <= 0.0)) {
+    } else if (!capF.has_value() && isValidPositive(freqHz) && isValidPositive(indH)) {
         // Solve for C = 1 / ((2 * pi * f_0)^2 * L)
         double f = *freqHz;
         double l = *indH;
-        if (std::isfinite(f) && std::isfinite(l) && f > 0.0 && l > 0.0) {
-            double omega = 2.0 * M_PI * f;
-            const double cVal = (std::isfinite(omega) && omega > 0.0) ? ((1.0 / omega) / (omega * l)) : 0.0;
-            result.capacitanceF = std::isfinite(cVal) ? cVal : 0.0;
+        double omega = 2.0 * M_PI * f;
+        const double cVal = (std::isfinite(omega) && omega > 0.0) ? ((1.0 / omega) / (omega * l)) : 0.0;
+        const double z0 = (std::isfinite(cVal) && cVal > 0.0) ? (std::sqrt(l) / std::sqrt(cVal)) : 0.0;
+        if (std::isfinite(cVal) && cVal > 0.0 && std::isfinite(z0) && z0 > 0.0) {
+            result.capacitanceF = cVal;
             result.frequencyHz = f;
             result.inductanceH = l;
-            const double z0 = (result.capacitanceF > 0.0) ? (std::sqrt(l) / std::sqrt(result.capacitanceF)) : 0.0;
-            result.characteristicImpedanceZ0 = std::isfinite(z0) ? z0 : 0.0;
+            result.characteristicImpedanceZ0 = z0;
+            valid = true;
         }
+    }
+
+    if (!valid) {
+        result.summary = "Invalid input: two positive finite parameters are required";
+        return result;
     }
 
     result.formattedFrequency = formatEngineeringValue(result.frequencyHz, "Hz");

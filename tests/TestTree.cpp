@@ -24,6 +24,8 @@ private slots:
     void testNonExistentPath();
     void testCancellation();
     void testJunctionSkipped();
+    void testGitignoreEdgeCasesAndDriveRoot();
+    void testTruncationFlag();
 };
 
 void TestTree::testFormatSize()
@@ -325,6 +327,76 @@ void TestTree::testJunctionSkipped()
         QVERIFY(!res.renderedText.contains("loop_junction"));
     }
 #endif
+}
+
+void TestTree::testGitignoreEdgeCasesAndDriveRoot()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QDir root(tempDir.path());
+    QVERIFY(root.mkpath("sub/deep"));
+
+    // Empty negated class [!], repeated **/ ReDoS pattern, and negated closing bracket [!]]
+    QFile gi(root.filePath(".gitignore"));
+    QVERIFY(gi.open(QIODevice::WriteOnly));
+    gi.write("[!]\n[!]]\n**/**/**/**/dropped.log\n");
+    gi.close();
+
+    for (const auto& rel : {"keep.txt", "sub/deep/dropped.log", "sub/deep/kept.txt"}) {
+        QFile f(root.filePath(rel));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.close();
+    }
+
+    TreeOptions opt;
+    opt.ignoreCommon = false;
+    opt.useGitignore = true;
+    const TreeResult res = TreeEngine::generate(root.path(), opt);
+    QVERIFY(res.success);
+    QVERIFY(!res.truncated);
+    QVERIFY(res.renderedText.contains("keep.txt"));
+    QVERIFY(res.renderedText.contains("kept.txt"));
+    QVERIFY(!res.renderedText.contains("dropped.log"));
+
+    // Root drive name "C:/" must not render as "C://"
+    TreeNode driveRoot;
+    driveRoot.name = QStringLiteral("C:/");
+    driveRoot.isDir = true;
+    TreeOptions renderOpt;
+    const QString ascii = TreeEngine::renderAscii(driveRoot, renderOpt);
+    const QString md = TreeEngine::renderMarkdown(driveRoot, renderOpt);
+    QCOMPARE(ascii, QStringLiteral("C:/"));
+    QVERIFY(!ascii.contains(QStringLiteral("C://")));
+    QCOMPARE(md, QStringLiteral("- **C:/**"));
+    QVERIFY(!md.contains(QStringLiteral("C://")));
+}
+
+void TestTree::testTruncationFlag()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QDir root(tempDir.path());
+    for (int i = 0; i < 5; ++i) {
+        QFile f(root.filePath(QString("file_%1.txt").arg(i)));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.close();
+    }
+
+    TreeOptions exactOpt;
+    exactOpt.ignoreCommon = false;
+    exactOpt.maxEntries = 5;
+    const TreeResult exactRes = TreeEngine::generate(root.path(), exactOpt);
+    QVERIFY(exactRes.success);
+    QVERIFY(!exactRes.truncated);
+    QCOMPARE(exactRes.fileCount, 5);
+
+    TreeOptions truncOpt;
+    truncOpt.ignoreCommon = false;
+    truncOpt.maxEntries = 3;
+    const TreeResult truncRes = TreeEngine::generate(root.path(), truncOpt);
+    QVERIFY(truncRes.success);
+    QVERIFY(truncRes.truncated);
+    QCOMPARE(truncRes.fileCount, 3);
 }
 
 QTEST_MAIN(TestTree)

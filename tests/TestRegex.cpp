@@ -65,6 +65,25 @@ void TestRegex::testReplacement()
     QCOMPARE(RegexEngine::test(groups, phone, "[$1] $2").replacedText, QString("Office: [010] 88888888"));
     QCOMPARE(RegexEngine::test(groups, phone, "$$1").replacedText, QString("Office: $1"));
     QCOMPARE(RegexEngine::test(groups, phone, "\\2").replacedText, QString("Office: 88888888"));
+
+    // Zero matches with empty replacement must preserve original text
+    const RegexResult noMatch = RegexEngine::test(QStringLiteral("zzz"), QStringLiteral("unchanged text"), QString());
+    QVERIFY(noMatch.isValid);
+    QCOMPARE(noMatch.matchCount, 0);
+    QCOMPARE(noMatch.replacedText, QStringLiteral("unchanged text"));
+
+    // Two-digit capture groups ($10), $0 full match, and $$ escaping
+    const QString tenGroupPattern = QStringLiteral("(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)");
+    QCOMPARE(RegexEngine::test(tenGroupPattern, QStringLiteral("abcdefghij"), QStringLiteral("$10-$1-$0-$$10")).replacedText,
+             QStringLiteral("j-a-abcdefghij-$10"));
+
+    // Bounded replacement matches kMaxMatches cap (5000) without unbounded second scan
+    const QString many(6000, u'a');
+    const RegexResult capped = RegexEngine::test(QStringLiteral("a"), many, QStringLiteral("b"));
+    QCOMPARE(capped.matchCount, 5000);
+    QCOMPARE(capped.replacedText.size(), 6000);
+    QCOMPARE(capped.replacedText.count(u'b'), 5000);
+    QCOMPARE(capped.replacedText.count(u'a'), 1000);
 }
 
 void TestRegex::testPatternOptions()

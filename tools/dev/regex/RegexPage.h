@@ -4,7 +4,9 @@
 #include <QFutureWatcher>
 #include <QList>
 #include <QTimer>
+#include <atomic>
 #include <cstdint>
+#include <memory>
 
 class ElaLineEdit;
 class ElaPlainTextEdit;
@@ -93,10 +95,15 @@ private:
     QList<RegexMatch> m_lastMatches;
     RegexResult m_lastResult;
     bool m_hasResult = false;
+    struct TestRunResult {
+        uint64_t revision = 0;
+        RegexResult result;
+    };
+
     QTimer m_testDebounceTimer;
-    QFutureWatcher<RegexResult> m_testWatcher;
+    QFutureWatcher<TestRunResult> m_testWatcher;
+    std::shared_ptr<std::atomic_uint64_t> m_generation = std::make_shared<std::atomic_uint64_t>(0);
     uint64_t m_testRevision = 0;
-    uint64_t m_submittedRevision = 0;
 
     ElaPushButton* m_copyPatternBtn = nullptr;
     ElaPushButton* m_copyMatchesBtn = nullptr;

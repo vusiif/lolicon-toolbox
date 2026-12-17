@@ -66,6 +66,11 @@ void TestRename::testFileNameValidation()
     QVERIFY(RenameEngine::isValidFileName(QString(255, u'a')));
     QVERIFY(!RenameEngine::isValidFileName(QString(256, u'a')));
     QVERIFY(!RenameEngine::isValidFileName(QString(1, QChar(0xD800))));
+
+    // Unicode Bidi control characters must be rejected to prevent filename spoofing
+    for (const char16_t bidi : {u'\u202A', u'\u202E', u'\u2066', u'\u2069', u'\u200E', u'\u200F'}) {
+        QVERIFY(!RenameEngine::isValidFileName(QStringLiteral("safe_") + QChar(bidi) + QStringLiteral("gpj.exe")));
+    }
 }
 
 void TestRename::testCaseTransform()
@@ -145,6 +150,15 @@ void TestRename::testRegexMode()
     QCOMPARE(preview[1].newName, QString("Photo_portrait_9999.png"));
     QCOMPARE(preview[0].status, RenameItemStatus::Ready);
     QCOMPARE(preview[1].status, RenameItemStatus::Ready);
+
+    // $10 two-digit capture group, $0 full match, and $$ literal dollar escaping
+    RenameRule tenGroupsRule;
+    tenGroupsRule.mode = RenameMode::Regex;
+    tenGroupsRule.isRegex = true;
+    tenGroupsRule.findText = QStringLiteral("(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)");
+    tenGroupsRule.replaceText = QStringLiteral("$10_$1_$0_$$10");
+    QCOMPARE(RenameEngine::computeNewName(QStringLiteral("abcdefghij.txt"), 0, tenGroupsRule),
+             QStringLiteral("j_a_abcdefghij_$10.txt"));
 }
 
 void TestRename::testInsertMode()

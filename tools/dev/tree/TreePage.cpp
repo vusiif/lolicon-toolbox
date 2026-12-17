@@ -206,12 +206,15 @@ TreePage::TreePage(QWidget* parent) : ToolPage(parent)
             return;
         }
         const TreeResult res = m_watcher.result();
+        m_lastResult = res;
         if (!res.success) {
             m_resultText->clear();
             m_hasResult = false;
             m_copyBtn->setEnabled(false);
             m_saveBtn->setEnabled(false);
-            m_statsLabel->setText(tr("Could not generate the tree: %1").arg(res.errorMessage));
+            m_statsState = StatsState::Error;
+            m_lastErrorMessage = res.errorMessage;
+            updateStatsLabel();
             return;
         }
 
@@ -219,10 +222,9 @@ TreePage::TreePage(QWidget* parent) : ToolPage(parent)
         m_copyBtn->setEnabled(true);
         m_saveBtn->setEnabled(true);
         m_resultText->setPlainText(res.renderedText);
-        m_statsLabel->setText(tr("%1 folders · %2 files · %3")
-            .arg(res.dirCount)
-            .arg(res.fileCount)
-            .arg(TreeEngine::formatSize(res.totalSize)));
+        m_statsState = StatsState::Ready;
+        m_lastErrorMessage.clear();
+        updateStatsLabel();
     });
 
     m_copyBtn->setEnabled(false);
@@ -236,7 +238,9 @@ TreePage::~TreePage()
         m_cancelToken->store(true);
     }
     m_watcher.disconnect(this);
-    m_watcher.waitForFinished();
+    if (m_watcher.isRunning()) {
+        m_watcher.waitForFinished();
+    }
 }
 
 void TreePage::changeEvent(QEvent* event)
@@ -318,14 +322,16 @@ void TreePage::onGenerateTree()
         m_hasResult = false;
         m_copyBtn->setEnabled(false);
         m_saveBtn->setEnabled(false);
-        m_statsLabel->setText(tr("Select a folder to generate its tree."));
+        m_statsState = StatsState::SelectFolder;
+        updateStatsLabel();
         return;
     }
 
     m_hasResult = false;
     m_copyBtn->setEnabled(false);
     m_saveBtn->setEnabled(false);
-    m_statsLabel->setText(tr("Scanning folder…"));
+    m_statsState = StatsState::Scanning;
+    updateStatsLabel();
 
     const TreeOptions opt = buildOptions();
     m_cancelToken = std::make_shared<std::atomic_bool>(false);
@@ -375,7 +381,9 @@ void TreePage::onSaveToFile()
     if (!savePath.isEmpty()) {
         QFile file(savePath);
         if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-            m_statsLabel->setText(tr("Failed to open file for export: %1").arg(file.errorString()));
+            m_statsState = StatsState::ExportOpenError;
+            m_lastErrorMessage = file.errorString();
+            updateStatsLabel();
             return;
         }
         QTextStream out(&file);
@@ -384,7 +392,9 @@ void TreePage::onSaveToFile()
         const bool ok = (out.status() == QTextStream::Ok && file.error() == QFileDevice::NoError);
         file.close();
         if (!ok || file.error() != QFileDevice::NoError) {
-            m_statsLabel->setText(tr("Failed to write export file: %1").arg(file.errorString()));
+            m_statsState = StatsState::ExportWriteError;
+            m_lastErrorMessage = file.errorString();
+            updateStatsLabel();
             return;
         }
         m_saveBtn->setText(tr("Saved"));
@@ -405,7 +415,55 @@ void TreePage::onClear()
     m_saveBtn->setEnabled(false);
     m_pathEdit->clear();
     m_resultText->clear();
-    m_statsLabel->setText(tr("0 folders · 0 files · 0 B"));
+    m_lastResult = {};
+    m_lastErrorMessage.clear();
+    m_statsState = StatsState::Empty;
+    updateStatsLabel();
+}
+
+void TreePage::updateStatsLabel()
+{
+    switch (m_statsState) {
+    case StatsState::Empty:
+        ui::setTone(m_statsLabel, ui::Tone::Secondary);
+        m_statsLabel->setText(tr("0 folders · 0 files · 0 B"));
+        break;
+    case StatsState::SelectFolder:
+        ui::setTone(m_statsLabel, ui::Tone::Secondary);
+        m_statsLabel->setText(tr("Select a folder to generate its tree."));
+        break;
+    case StatsState::Scanning:
+        ui::setTone(m_statsLabel, ui::Tone::Secondary);
+        m_statsLabel->setText(tr("Scanning folder…"));
+        break;
+    case StatsState::Error:
+        ui::setTone(m_statsLabel, ui::Tone::Danger);
+        m_statsLabel->setText(tr("Could not generate the tree: %1").arg(m_lastErrorMessage));
+        break;
+    case StatsState::Ready:
+        if (m_lastResult.truncated) {
+            ui::setTone(m_statsLabel, ui::Tone::Danger);
+            m_statsLabel->setText(tr("%1 folders · %2 files · %3 (truncated at entry limit)")
+                .arg(m_lastResult.dirCount)
+                .arg(m_lastResult.fileCount)
+                .arg(TreeEngine::formatSize(m_lastResult.totalSize)));
+        } else {
+            ui::setTone(m_statsLabel, ui::Tone::Secondary);
+            m_statsLabel->setText(tr("%1 folders · %2 files · %3")
+                .arg(m_lastResult.dirCount)
+                .arg(m_lastResult.fileCount)
+                .arg(TreeEngine::formatSize(m_lastResult.totalSize)));
+        }
+        break;
+    case StatsState::ExportOpenError:
+        ui::setTone(m_statsLabel, ui::Tone::Danger);
+        m_statsLabel->setText(tr("Failed to open file for export: %1").arg(m_lastErrorMessage));
+        break;
+    case StatsState::ExportWriteError:
+        ui::setTone(m_statsLabel, ui::Tone::Danger);
+        m_statsLabel->setText(tr("Failed to write export file: %1").arg(m_lastErrorMessage));
+        break;
+    }
 }
 
 void TreePage::retranslateUi()
@@ -439,8 +497,7 @@ void TreePage::retranslateUi()
     m_saveBtn->setText(tr("Export…"));
     m_clearBtn->setText(tr("Clear"));
 
-    if (m_resultText->toPlainText().isEmpty())
-        m_statsLabel->setText(tr("0 folders · 0 files · 0 B"));
+    updateStatsLabel();
 }
 
 } // namespace tree_generator

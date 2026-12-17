@@ -3,12 +3,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <QRegularExpression>
 #include <QStringList>
 
 namespace matrix {
-
-static const double EPS = 1e-10;
 
 Matrix MatrixMath::add(const Matrix& a, const Matrix& b) {
     if (a.rows != b.rows || a.cols != b.cols) {
@@ -40,7 +39,7 @@ Matrix MatrixMath::multiply(const Matrix& a, const Matrix& b) {
     for (int r = 0; r < a.rows; ++r) {
         for (int k = 0; k < a.cols; ++k) {
             double aik = a.at(r, k);
-            if (std::abs(aik) < EPS) continue;
+            if (aik == 0.0) continue;
             for (int c = 0; c < b.cols; ++c) {
                 result.at(r, c) += aik * b.at(k, c);
             }
@@ -101,6 +100,18 @@ double MatrixMath::determinant(const Matrix& a) {
     }
 
     // General n x n Gaussian elimination
+    double maxAbs = 0.0;
+    for (double v : a.data) {
+        if (!std::isfinite(v)) return 0.0;
+        maxAbs = std::max(maxAbs, std::abs(v));
+    }
+    if (maxAbs == 0.0) {
+        return 0.0;
+    }
+    const double pivotTol = std::max(
+        std::numeric_limits<double>::min(),
+        maxAbs * std::max(1e-12, std::numeric_limits<double>::epsilon() * static_cast<double>(n)));
+
     Matrix U = a;
     double det = 1.0;
     for (int col = 0; col < n; ++col) {
@@ -113,7 +124,7 @@ double MatrixMath::determinant(const Matrix& a) {
                 pivotRow = r;
             }
         }
-        if (maxVal < EPS) {
+        if (maxVal <= pivotTol) {
             return 0.0;
         }
         if (pivotRow != col) {
@@ -250,6 +261,18 @@ std::optional<Matrix> MatrixMath::inverse(const Matrix& a) {
         return std::nullopt;
     }
     int n = a.rows;
+    double maxAbs = 0.0;
+    for (double v : a.data) {
+        if (!std::isfinite(v)) return std::nullopt;
+        maxAbs = std::max(maxAbs, std::abs(v));
+    }
+    if (maxAbs == 0.0) {
+        return std::nullopt;
+    }
+    const double pivotTol = std::max(
+        std::numeric_limits<double>::min(),
+        maxAbs * std::max(1e-12, std::numeric_limits<double>::epsilon() * static_cast<double>(n)));
+
     // Augmented matrix [A | I]
     Matrix aug(n, 2 * n, 0.0);
     for (int r = 0; r < n; ++r) {
@@ -270,7 +293,7 @@ std::optional<Matrix> MatrixMath::inverse(const Matrix& a) {
                 pivotRow = r;
             }
         }
-        if (maxVal < EPS) {
+        if (maxVal <= pivotTol) {
             return std::nullopt; // Singular matrix
         }
         if (pivotRow != col) {
@@ -296,9 +319,18 @@ std::optional<Matrix> MatrixMath::inverse(const Matrix& a) {
 
     Matrix inv(n, n);
     for (int r = 0; r < n; ++r) {
+        double rowMax = 0.0;
         for (int c = 0; c < n; ++c) {
-            double val = aug.at(r, n + c);
-            inv.at(r, c) = (std::abs(val) < EPS) ? 0.0 : val;
+            const double val = aug.at(r, n + c);
+            if (!std::isfinite(val)) {
+                return std::nullopt;
+            }
+            rowMax = std::max(rowMax, std::abs(val));
+        }
+        const double cleanTol = std::numeric_limits<double>::epsilon() * static_cast<double>(n) * 64.0 * rowMax;
+        for (int c = 0; c < n; ++c) {
+            const double val = aug.at(r, n + c);
+            inv.at(r, c) = (std::abs(val) <= cleanTol) ? 0.0 : val;
         }
     }
     return inv;
@@ -333,37 +365,47 @@ QList<std::complex<double>> MatrixMath::eigenvalues(const Matrix& a) {
         result.append(std::complex<double>(a.at(0, 0), 0.0));
         return result;
     }
+    if (scale == 0.0) return QList<std::complex<double>>(n);
+
     if (n == 2) {
-        // lambda^2 - tr(A) lambda + det(A) = 0
-        double tr = trace(a);
-        double det = determinant(a);
+        // Normalize by scale to avoid overflow/underflow in trace/determinant
+        Matrix s(2, 2);
+        for (size_t i = 0; i < a.data.size(); ++i) {
+            s.data[i] = a.data[i] / scale;
+        }
+        // lambda^2 - tr(S) lambda + det(S) = 0
+        double tr = trace(s);
+        double det = determinant(s);
         auto polyRes = poly::PolynomialSolver::solveQuadratic(1.0, -tr, det);
         for (const auto& r : polyRes.roots) {
             for (int k = 0; k < r.multiplicity; ++k) {
-                result.append(r.value);
+                result.append(r.value * scale);
             }
         }
         return result;
     }
     if (n == 3) {
-        // lambda^3 - tr(A) lambda^2 + M lambda - det(A) = 0
-        double tr = trace(a);
-        double det = determinant(a);
-        double m11 = a.at(0, 0) * a.at(1, 1) - a.at(0, 1) * a.at(1, 0);
-        double m22 = a.at(0, 0) * a.at(2, 2) - a.at(0, 2) * a.at(2, 0);
-        double m33 = a.at(1, 1) * a.at(2, 2) - a.at(1, 2) * a.at(2, 1);
+        // Normalize by scale to avoid overflow/underflow in characteristic polynomial
+        Matrix s(3, 3);
+        for (size_t i = 0; i < a.data.size(); ++i) {
+            s.data[i] = a.data[i] / scale;
+        }
+        // lambda^3 - tr(S) lambda^2 + M lambda - det(S) = 0
+        double tr = trace(s);
+        double det = determinant(s);
+        double m11 = s.at(0, 0) * s.at(1, 1) - s.at(0, 1) * s.at(1, 0);
+        double m22 = s.at(0, 0) * s.at(2, 2) - s.at(0, 2) * s.at(2, 0);
+        double m33 = s.at(1, 1) * s.at(2, 2) - s.at(1, 2) * s.at(2, 1);
         double M = m11 + m22 + m33;
 
         auto polyRes = poly::PolynomialSolver::solveCubic(1.0, -tr, M, -det);
         for (const auto& r : polyRes.roots) {
             for (int k = 0; k < r.multiplicity; ++k) {
-                result.append(r.value);
+                result.append(r.value * scale);
             }
         }
         return result;
     }
-
-    if (scale == 0.0) return QList<std::complex<double>>(n);
 
     // A complex shift lets conjugate pairs converge to separate diagonal entries.
     using Complex = std::complex<double>;
@@ -484,6 +526,17 @@ LinearSystemResult MatrixMath::solveLinearSystem(const Matrix& A, const std::vec
         return res;
     }
 
+    const bool hasNonFiniteA = std::any_of(A.data.cbegin(), A.data.cend(),
+                                           [](double v) { return !std::isfinite(v); });
+    const bool hasNonFiniteB = std::any_of(b.cbegin(), b.cend(),
+                                           [](double v) { return !std::isfinite(v); });
+    if (hasNonFiniteA || hasNonFiniteB) {
+        res.status = LinearSystemStatus::NoSolution;
+        res.statusMessage = "Invalid non-finite value (NaN or Inf) in linear system";
+        res.summary = res.statusMessage;
+        return res;
+    }
+
     int m = A.rows;
     int n = A.cols;
 
@@ -498,6 +551,12 @@ LinearSystemResult MatrixMath::solveLinearSystem(const Matrix& A, const std::vec
 
     int rankAug = 0;
     Matrix red = rref(aug, &rankAug);
+    if (red.rows == 0 || red.cols == 0) {
+        res.status = LinearSystemStatus::NoSolution;
+        res.statusMessage = "Failed to reduce linear system";
+        res.summary = res.statusMessage;
+        return res;
+    }
 
     // Compute rank of A alone
     int rankA = rank(A);
@@ -522,7 +581,7 @@ LinearSystemResult MatrixMath::solveLinearSystem(const Matrix& A, const std::vec
     QStringList solTerms;
     for (int i = 0; i < n; ++i) {
         double val = red.at(i, n);
-        res.solution[i] = (std::abs(val) < EPS) ? 0.0 : val;
+        res.solution[i] = (val == 0.0) ? 0.0 : val;
         solTerms.append(QString("x_%1 = %2").arg(i + 1).arg(QString::number(res.solution[i], 'g', 6)));
     }
     res.statusMessage = "Unique solution found";

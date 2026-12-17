@@ -11,17 +11,62 @@ namespace batch_rename {
 
 namespace {
 
-QString translateReplacementGroups(const QString& format)
+QString expandReplacement(const QRegularExpressionMatch& match, int captureCount, const QString& format)
 {
-    QString res = format;
-    const QString placeholder = QStringLiteral("__DOLLAR_ESCAPE_PLACEHOLDER__");
-    res.replace(QStringLiteral("$$"), placeholder);
-
-    for (int i = 9; i >= 1; --i) {
-        res.replace(QString("$%1").arg(i), QString("\\%1").arg(i));
+    QString out;
+    out.reserve(format.size());
+    const auto isAsciiDigit = [](const QChar ch) { return ch >= u'0' && ch <= u'9'; };
+    const qsizetype size = format.size();
+    for (qsizetype i = 0; i < size; ++i) {
+        const QChar ch = format.at(i);
+        if ((ch == u'$' || ch == u'\\') && i + 1 < size) {
+            const QChar next = format.at(i + 1);
+            if (next == ch) {
+                out += ch;
+                ++i;
+                continue;
+            }
+            if (isAsciiDigit(next)) {
+                int group = next.unicode() - u'0';
+                qsizetype advance = 1;
+                if (next != u'0' && i + 2 < size && isAsciiDigit(format.at(i + 2))) {
+                    const int twoDigit = group * 10 + (format.at(i + 2).unicode() - u'0');
+                    if (twoDigit <= captureCount) {
+                        group = twoDigit;
+                        advance = 2;
+                    }
+                }
+                if (group <= captureCount) {
+                    out += match.captured(group);
+                }
+                i += advance;
+                continue;
+            }
+        }
+        out += ch;
     }
-    res.replace(placeholder, QStringLiteral("$"));
-    return res;
+    return out;
+}
+
+QString applyRegexReplacement(const QString& input, const QRegularExpression& re, const QString& format)
+{
+    const int captureCount = re.captureCount();
+    QString out;
+    out.reserve(input.size());
+    qsizetype lastPos = 0;
+    QRegularExpressionMatchIterator it = re.globalMatch(input);
+    while (it.hasNext()) {
+        const QRegularExpressionMatch match = it.next();
+        const qsizetype start = match.capturedStart(0);
+        const qsizetype length = match.capturedLength(0);
+        if (start >= lastPos) {
+            out.append(QStringView(input).mid(lastPos, start - lastPos));
+            out.append(expandReplacement(match, captureCount, format));
+            lastPos = start + length;
+        }
+    }
+    out.append(QStringView(input).mid(lastPos));
+    return out;
 }
 
 QStringList splitWords(const QString& text)
@@ -74,7 +119,13 @@ bool RenameEngine::isValidFileName(const QString& name)
 
     static const QString forbidden = "\\/:*?\"<>|";
     for (const QChar& c : name) {
-        if (forbidden.contains(c) || c.unicode() < 32) return false;
+        const char16_t u = c.unicode();
+        if (forbidden.contains(c) || u < 32 || u == 0x007F) return false;
+        if ((u >= 0x202A && u <= 0x202E) ||
+            (u >= 0x2066 && u <= 0x2069) ||
+            u == 0x200E || u == 0x200F) {
+            return false;
+        }
     }
 
     static const QStringList reserved = {
@@ -171,12 +222,9 @@ QString computeNewNameImpl(const QString& originalFullName,
     case RenameMode::Regex: {
         if (!compiledRegex || !compiledRegex->isValid()) return originalFullName;
         if (rule.applyToExtension) {
-            QString replaced = originalFullName;
-            replaced.replace(*compiledRegex, compiledReplacement);
-            return replaced;
+            return applyRegexReplacement(originalFullName, *compiledRegex, compiledReplacement);
         } else {
-            QString replaced = baseName;
-            replaced.replace(*compiledRegex, compiledReplacement);
+            const QString replaced = applyRegexReplacement(baseName, *compiledRegex, compiledReplacement);
             return extension.isEmpty() ? replaced : QString("%1.%2").arg(replaced, extension);
         }
     }
@@ -231,8 +279,7 @@ QString RenameEngine::computeNewName(const QString& originalFullName, int index,
             opts |= QRegularExpression::CaseInsensitiveOption;
         }
         const QRegularExpression re(rule.findText, opts);
-        const QString replacement = translateReplacementGroups(rule.replaceText);
-        return computeNewNameImpl(originalFullName, index, rule, &re, replacement);
+        return computeNewNameImpl(originalFullName, index, rule, &re, rule.replaceText);
     }
     return computeNewNameImpl(originalFullName, index, rule, nullptr, QString());
 }
@@ -251,7 +298,7 @@ QList<FileRenameItem> RenameEngine::generatePreview(const QStringList& filePaths
             opts |= QRegularExpression::CaseInsensitiveOption;
         }
         compiledRegex = QRegularExpression(rule.findText, opts);
-        compiledReplacement = translateReplacementGroups(rule.replaceText);
+        compiledReplacement = rule.replaceText;
         regexPtr = &compiledRegex;
     }
 
@@ -341,6 +388,7 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items)
         QString targetPath;
     };
     QList<TempRename> tempOps;
+    QSet<QString> blockedTargetKeys;
 
     // Stage 1: Rename changed items to temporary names
     for (int i = 0; i < items.size(); ++i) {
@@ -359,16 +407,36 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items)
         if (QDir().rename(item.originalPath, tempPath)) {
             tempOps.append(TempRename{i, item.originalPath, tempPath, item.targetPath});
         } else {
+            blockedTargetKeys.insert(pathKey(item.originalPath));
             item.status = RenameItemStatus::Error;
             item.statusMessage = "Failed to create temporary file";
             result.failCount++;
         }
     }
 
+    // Propagate blocked targets across any chains/cycles so Stage 2 never collides with
+    // an unmoved file from Stage 1 or overwrites a path needed for rollback.
+    QList<bool> opBlocked(tempOps.size(), false);
+    if (!blockedTargetKeys.isEmpty()) {
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (qsizetype k = 0; k < tempOps.size(); ++k) {
+                if (!opBlocked[k] && blockedTargetKeys.contains(pathKey(tempOps[k].targetPath))) {
+                    opBlocked[k] = true;
+                    blockedTargetKeys.insert(pathKey(tempOps[k].origPath));
+                    changed = true;
+                }
+            }
+        }
+    }
+
     // Stage 2: Move from temporary name to targetPath
-    for (const auto& op : tempOps) {
+    for (qsizetype k = 0; k < tempOps.size(); ++k) {
+        const auto& op = tempOps[k];
         auto& item = items[op.itemIndex];
-        if (QDir().rename(op.tempPath, op.targetPath)) {
+        const bool targetBlocked = opBlocked[k] || pathOccupied(op.targetPath);
+        if (!targetBlocked && QDir().rename(op.tempPath, op.targetPath)) {
             item.status = RenameItemStatus::Success;
             item.statusMessage = "Renamed successfully";
             item.originalPath = op.targetPath;
@@ -378,10 +446,11 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items)
         } else {
             if (!QDir().rename(op.tempPath, op.origPath)) {
                 item.originalPath = op.tempPath;
+                item.originalName = QFileInfo(op.tempPath).fileName();
                 result.history.append({op.origPath, op.tempPath});
             }
             item.status = RenameItemStatus::Error;
-            item.statusMessage = "Failed to commit target name";
+            item.statusMessage = targetBlocked ? "Target path occupied by unmoved file" : "Failed to commit target name";
             result.failCount++;
         }
     }

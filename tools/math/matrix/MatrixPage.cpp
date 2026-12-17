@@ -77,12 +77,13 @@ MatrixPage::MatrixPage(QWidget* parent) : ToolPage(parent) {
     m_analyzeDebounceTimer->setInterval(120);
     connect(m_analyzeDebounceTimer, &QTimer::timeout, this, &MatrixPage::analyzeMatrixA);
 
-    m_analyzeWatcher = new QFutureWatcher<MatrixAnalysis>(this);
-    connect(m_analyzeWatcher, &QFutureWatcher<MatrixAnalysis>::finished, this, [this] {
-        if (m_pendingRevision != m_analyzeRevision) {
+    m_analyzeWatcher = new QFutureWatcher<AnalysisRunResult>(this);
+    connect(m_analyzeWatcher, &QFutureWatcher<AnalysisRunResult>::finished, this, [this] {
+        const auto runRes = m_analyzeWatcher->result();
+        if (runRes.revision != m_analyzeRevision) {
             return;
         }
-        applyAnalysisResult(m_analyzeWatcher->result());
+        applyAnalysisResult(runRes.analysis);
     });
 
     retranslate();
@@ -93,8 +94,18 @@ MatrixPage::MatrixPage(QWidget* parent) : ToolPage(parent) {
 }
 
 MatrixPage::~MatrixPage() {
-    if (m_analyzeWatcher && m_analyzeWatcher->isRunning()) {
-        m_analyzeWatcher->waitForFinished();
+    if (m_analyzeDebounceTimer) {
+        m_analyzeDebounceTimer->stop();
+    }
+    ++m_analyzeRevision;
+    if (m_analyzeGeneration) {
+        m_analyzeGeneration->store(m_analyzeRevision, std::memory_order_relaxed);
+    }
+    if (m_analyzeWatcher) {
+        m_analyzeWatcher->disconnect(this);
+        if (m_analyzeWatcher->isRunning()) {
+            m_analyzeWatcher->waitForFinished();
+        }
     }
 }
 
@@ -485,7 +496,11 @@ void MatrixPage::setupSolverTab(QWidget* tab) {
     m_solverResHeader->setWordWrap(true);
     resHeader->addWidget(m_solverResHeader, 1);
     m_solverStatusLabel = ui::label("-", 10, ui::Tone::Success, resCard);
-    m_solverStatusLabel->setStyleSheet("font-weight: bold;");
+    {
+        QFont f = m_solverStatusLabel->font();
+        f.setBold(true);
+        m_solverStatusLabel->setFont(f);
+    }
     m_solverStatusLabel->setWordWrap(true);
 
     m_solverCopyBtn = new ElaPushButton({}, resCard);
@@ -512,6 +527,9 @@ void MatrixPage::analyzeMatrixA() {
     if (!m_matrixAEdit || !m_detLabel) return;
 
     const quint64 rev = ++m_analyzeRevision;
+    if (m_analyzeGeneration) {
+        m_analyzeGeneration->store(rev, std::memory_order_relaxed);
+    }
     Matrix A = MatrixMath::parseMatrix(m_matrixAEdit->toPlainText());
     if (A.rows == 0 || A.cols == 0) {
         m_detLabel->setText("-");
@@ -530,10 +548,16 @@ void MatrixPage::analyzeMatrixA() {
         return;
     }
 
-    m_pendingRevision = rev;
     m_eigenLabel->setText(tr("Computing..."));
-    m_analyzeWatcher->setFuture(QtConcurrent::run([A]() {
-        return MatrixMath::analyze(A);
+    const auto generation = m_analyzeGeneration;
+    m_analyzeWatcher->setFuture(QtConcurrent::run([A, rev, generation]() {
+        AnalysisRunResult runRes;
+        runRes.revision = rev;
+        if (generation && generation->load(std::memory_order_relaxed) != rev) {
+            return runRes;
+        }
+        runRes.analysis = MatrixMath::analyze(A);
+        return runRes;
     }));
 }
 
@@ -636,13 +660,13 @@ void MatrixPage::solveSystem() {
 
     if (sol.status == LinearSystemStatus::UniqueSolution) {
         m_solverStatusLabel->setText(tr("✔ Unique Solution"));
-        m_solverStatusLabel->setStyleSheet("color: #66BB6A; font-weight: bold;");
+        ui::setTone(m_solverStatusLabel, ui::Tone::Success);
     } else if (sol.status == LinearSystemStatus::InfiniteSolutions) {
         m_solverStatusLabel->setText(tr("♾ Infinitely Many Solutions"));
-        m_solverStatusLabel->setStyleSheet("color: #FFA726; font-weight: bold;");
+        ui::setTone(m_solverStatusLabel, ui::Tone::Primary);
     } else {
         m_solverStatusLabel->setText(tr("✖ Inconsistent: No Solution"));
-        m_solverStatusLabel->setStyleSheet("color: #EF5350; font-weight: bold;");
+        ui::setTone(m_solverStatusLabel, ui::Tone::Danger);
     }
 
     m_solverResultLabel->setText(sol.summary);

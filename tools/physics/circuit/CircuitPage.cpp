@@ -7,6 +7,7 @@
 #include <ElaScrollArea.h>
 #include <ElaFlowLayout.h>
 
+#include <cmath>
 #include <QApplication>
 #include <QClipboard>
 #include <QEvent>
@@ -595,7 +596,19 @@ void CircuitPage::calculateReactance() {
     auto cOpt = CircuitCalculator::parseEngineeringValue(m_reactCapEdit->text());
     auto lOpt = CircuitCalculator::parseEngineeringValue(m_reactIndEdit->text());
 
-    double f = fOpt.value_or(0.0);
+    const bool fValid = fOpt && std::isfinite(*fOpt) && *fOpt > 0.0;
+    const bool cValid = m_reactCapEdit->text().trimmed().isEmpty() || (cOpt && std::isfinite(*cOpt) && *cOpt >= 0.0);
+    const bool lValid = m_reactIndEdit->text().trimmed().isEmpty() || (lOpt && std::isfinite(*lOpt) && *lOpt >= 0.0);
+
+    if (!fValid || !cValid || !lValid) {
+        m_xcLabel->setText("-");
+        m_xlLabel->setText("-");
+        m_netXLabel->setText("-");
+        m_natureLabel->setText(tr("Invalid input"));
+        return;
+    }
+
+    double f = *fOpt;
     double c = cOpt.value_or(0.0);
     double l = lOpt.value_or(0.0);
 
@@ -625,7 +638,28 @@ void CircuitPage::calculateResonance() {
     std::optional<double> l = target == 1 ? std::nullopt : CircuitCalculator::parseEngineeringValue(m_resIndEdit->text());
     std::optional<double> c = target == 2 ? std::nullopt : CircuitCalculator::parseEngineeringValue(m_resCapEdit->text());
 
+    const auto isValidPositive = [](const std::optional<double>& v) {
+        return v.has_value() && std::isfinite(*v) && *v > 0.0;
+    };
+    const bool inputsValid =
+        (target == 0 && isValidPositive(l) && isValidPositive(c)) ||
+        (target == 1 && isValidPositive(f) && isValidPositive(c)) ||
+        (target == 2 && isValidPositive(f) && isValidPositive(l));
+
+    if (!inputsValid) {
+        m_resTargetResultLabel->setText(tr("Invalid input"));
+        m_resZ0Label->setText("-");
+        m_resSummaryLabel->setText(tr("Enter positive finite values for the two known parameters."));
+        return;
+    }
+
     auto res = CircuitCalculator::calculateResonance(f, l, c);
+    if (res.frequencyHz <= 0.0 || res.inductanceH <= 0.0 || res.capacitanceF <= 0.0) {
+        m_resTargetResultLabel->setText(tr("Invalid input"));
+        m_resZ0Label->setText("-");
+        m_resSummaryLabel->setText(tr("Calculation out of range."));
+        return;
+    }
 
     if (target == 0) {
         m_resTargetResultLabel->setText(QString("f_0 = %1").arg(res.formattedFrequency));

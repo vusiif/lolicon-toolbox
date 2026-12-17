@@ -75,11 +75,12 @@ RegexPage::RegexPage(QWidget* parent) : ToolPage(parent)
     m_testDebounceTimer.setSingleShot(true);
     m_testDebounceTimer.setInterval(120);
     connect(&m_testDebounceTimer, &QTimer::timeout, this, &RegexPage::startTestNow);
-    connect(&m_testWatcher, &QFutureWatcher<RegexResult>::finished, this, [this]() {
-        if (m_submittedRevision != m_testRevision) {
+    connect(&m_testWatcher, &QFutureWatcher<TestRunResult>::finished, this, [this]() {
+        const TestRunResult runResult = m_testWatcher.result();
+        if (runResult.revision != m_testRevision) {
             return;
         }
-        applyTestResult(m_testWatcher.result());
+        applyTestResult(runResult.result);
     });
 
     // Default sample pattern and text
@@ -97,8 +98,14 @@ RegexPage::RegexPage(QWidget* parent) : ToolPage(parent)
 RegexPage::~RegexPage()
 {
     m_testDebounceTimer.stop();
+    ++m_testRevision;
+    if (m_generation) {
+        m_generation->store(m_testRevision, std::memory_order_relaxed);
+    }
     m_testWatcher.disconnect(this);
-    m_testWatcher.waitForFinished();
+    if (m_testWatcher.isRunning()) {
+        m_testWatcher.waitForFinished();
+    }
 }
 
 void RegexPage::setupTesterTab()
@@ -573,10 +580,19 @@ void RegexPage::startTestNow()
     const bool ml = m_chkMultiline->isChecked();
     const bool dotAll = m_chkDotAll->isChecked();
 
-    ++m_testRevision;
-    m_submittedRevision = m_testRevision;
-    m_testWatcher.setFuture(QtConcurrent::run([pattern, text, replacement, ci, ml, dotAll]() {
-        return RegexEngine::test(pattern, text, replacement, ci, ml, dotAll);
+    const uint64_t rev = ++m_testRevision;
+    if (m_generation) {
+        m_generation->store(rev, std::memory_order_relaxed);
+    }
+    const auto generation = m_generation;
+    m_testWatcher.setFuture(QtConcurrent::run([pattern, text, replacement, ci, ml, dotAll, rev, generation]() {
+        TestRunResult runResult;
+        runResult.revision = rev;
+        if (generation && generation->load(std::memory_order_relaxed) != rev) {
+            return runResult;
+        }
+        runResult.result = RegexEngine::test(pattern, text, replacement, ci, ml, dotAll);
+        return runResult;
     }));
 }
 
@@ -676,6 +692,9 @@ void RegexPage::onClearTest()
 {
     m_testDebounceTimer.stop();
     ++m_testRevision;
+    if (m_generation) {
+        m_generation->store(m_testRevision, std::memory_order_relaxed);
+    }
     m_hasResult = false;
     m_lastResult = {};
     {
