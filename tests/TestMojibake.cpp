@@ -24,6 +24,7 @@ private slots:
     void performance();
     void commonCharacterScoring();
     void questionMarkLoss();
+    void noBomCjkUtf16NotBinary();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -66,6 +67,19 @@ void TestMojibake::questionMarkLoss() {
         QVERIFY2(MojibakeAnalyzer::lossyQuestionMarks(text), qPrintable(text));
     for (const auto& text : {QString("What??"), QString("真的吗??"), QString("Really?! Yes?? OK"), QString("单个?问号")})
         QVERIFY2(!MojibakeAnalyzer::lossyQuestionMarks(text), qPrintable(text));
+}
+void TestMojibake::noBomCjkUtf16NotBinary() {
+    // Pure CJK text whose UTF-16 code units have many low bytes in 0x01..0x1F and zero 0x00 high bytes.
+    const QString text = QStringLiteral("丁七上下不与世业东中，丁七上下不与世业东中，你好世界，这是一个没有字节顺序标记的纯中文文本。");
+    for (const Encoding enc : {Encoding::Utf16LE, Encoding::Utf16BE}) {
+        const auto bytes = EncodingConverter::encode(text, enc);
+        QVERIFY(bytes.has_value());
+        const auto result = ByteEncodingAnalyzer::analyze(*bytes);
+        QVERIFY2(!result.probablyBinary, qPrintable(EncodingConverter::name(enc)));
+        QVERIFY2(!result.candidates.isEmpty(), qPrintable(EncodingConverter::name(enc)));
+        QCOMPARE(result.candidates.first().encoding, enc);
+        QCOMPARE(result.candidates.first().text, text);
+    }
 }
 void TestMojibake::converters() {
     qInfo() << "Qt native codecs:" << QStringConverter::availableCodecs();

@@ -289,7 +289,15 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
         m_aiTimer.stop(); if(m_aiRevision!=m_revision) { refresh(); return; }
         const auto parsed = parseAiReply(reply.json, std::max<int>(1, restoring() && m_success ? m_restored.candidates.size() : 1));
         if (!parsed) { m_aiMessage = tr("The AI response was empty or did not match the required JSON format. Try another model."); refresh(); return; }
-        m_aiReply=*parsed; m_showAi=!parsed->text.isEmpty(); m_aiMessage=parsed->reason.left(1600);
+        m_aiReply = *parsed;
+        if (parsed->selectedCandidate >= 0 && restoring() && m_success && parsed->selectedCandidate < m_restored.candidates.size()) {
+            m_selectedRestore = parsed->selectedCandidate;
+        }
+        m_showAi = !parsed->text.isEmpty();
+        m_aiMessage = parsed->reason.left(1600);
+        if (parsed->selectedCandidate >= 0) {
+            m_aiMessage += "\n" + tr("AI preferred local candidate %1.").arg(parsed->selectedCandidate + 1);
+        }
         if(!parsed->guesses.isEmpty()) m_aiMessage += "\n"+parsed->guesses.mid(0,8).join('\n').left(1600);
         showOutput(); refresh();
     });
@@ -301,7 +309,29 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     syncGroupCheckboxes();
     retranslate();
 }
-TextStylePage::~TextStylePage() { m_liveTimer.stop(); if (m_cancelToken) m_cancelToken->store(true); static_cast<void>(m_aiService->disconnect(this)); m_aiService->cancel(); }
+TextStylePage::~TextStylePage() {
+    m_liveTimer.stop();
+    m_aiTimer.stop();
+    if (m_cancelToken) m_cancelToken->store(true);
+    static_cast<void>(m_worker.disconnect(this));
+    static_cast<void>(m_variantWorker.disconnect(this));
+    static_cast<void>(m_restoreWorker.disconnect(this));
+    static_cast<void>(m_aiService->disconnect(this));
+    m_aiService->cancel();
+    const bool builtinRunner = m_runner.target<decltype(&Engine::transform)>() != nullptr;
+    if (m_worker.isRunning()) {
+        m_worker.cancel();
+        if (builtinRunner) m_worker.waitForFinished();
+    }
+    if (m_variantWorker.isRunning()) {
+        m_variantWorker.cancel();
+        if (builtinRunner) m_variantWorker.waitForFinished();
+    }
+    if (m_restoreWorker.isRunning()) {
+        m_restoreWorker.cancel();
+        m_restoreWorker.waitForFinished();
+    }
+}
 bool TextStylePage::restoring() const { return m_restoreMode->isChecked(); }
 bool TextStylePage::busy() const { return m_worker.isRunning() || m_variantWorker.isRunning() || m_restoreWorker.isRunning() || m_aiService->isBusy(); }
 QString TextStylePage::inputText() const { return m_input->document()->toRawText(); }
@@ -384,7 +414,7 @@ void TextStylePage::scheduleVariants(const QString& input, uint64_t baseSeed) {
 }
 void TextStylePage::savePreferences() { if (m_settings) m_settings->setTextStylePreset(m_presets->currentData().toString()); }
 void TextStylePage::invalidate() {
-    ++m_revision; if (m_cancelToken) m_cancelToken->store(true); m_success = false; m_result = {}; m_error = Error::None; m_copied = false; m_clipboardFailed = false; m_variants.clear(); m_output->clear(); refresh();
+    ++m_revision; if (m_cancelToken) m_cancelToken->store(true); m_success = false; m_result = {}; m_error = Error::None; m_copied = false; m_clipboardFailed = false; m_variants.clear(); m_output->clear();
     m_aiRevision=UINT64_MAX; m_aiTimer.stop(); m_aiService->cancel(); m_aiReply={}; m_showAi=false; m_aiMessage.clear(); m_restored={}; m_selectedRestore=0; refresh();
 }
 void TextStylePage::randomizeSeed() {

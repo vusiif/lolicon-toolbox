@@ -73,7 +73,7 @@ QString UrlCodec::recursiveDecode(const QString& input,
     return current;
 }
 
-QByteArray UrlCodec::extractPercentBytes(const QString& input) {
+QByteArray UrlCodec::extractPercentBytes(const QString& input, bool plusAsSpace) {
     const QByteArray utf8 = input.toUtf8();
     QByteArray bytes;
     bytes.reserve(utf8.size());
@@ -89,19 +89,21 @@ QByteArray UrlCodec::extractPercentBytes(const QString& input) {
                 continue;
             }
         }
-        bytes.append(utf8[i] == '+' ? ' ' : utf8[i]);
+        bytes.append((plusAsSpace && utf8[i] == '+') ? ' ' : utf8[i]);
         ++i;
     }
 
     return bytes;
 }
 
-QString UrlCodec::decodeWithCharset(const QString& input, const QString& charsetName) {
-    const QByteArray rawBytes = extractPercentBytes(input);
+QString UrlCodec::decodeWithCharset(const QString& input, const QString& charsetName, bool plusAsSpace) {
+    const QByteArray rawBytes = extractPercentBytes(input, plusAsSpace);
     if (rawBytes.isEmpty()) return QString();
 
     if (charsetName.compare("UTF-8", Qt::CaseInsensitive) == 0) {
-        return QString::fromUtf8(rawBytes);
+        QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
+        const QString decoded = decoder(rawBytes);
+        return decoder.hasError() ? QString() : decoded;
     }
 
 #ifdef _WIN32
@@ -162,9 +164,16 @@ UrlAnalysisResult UrlCodec::analyze(const QString& input) {
     res.shiftJisDecoded = decodeWithCharset(input, "Shift-JIS");
 
     // Step 4: URL structure breakdown
-    QUrl url = QUrl::fromUserInput(input);
-    if (!url.isValid() || url.scheme().isEmpty()) {
-        url = QUrl(input);
+    const QString trimmed = input.trimmed();
+    static const QRegularExpression schemeRegex(QStringLiteral("^[a-zA-Z][a-zA-Z0-9+.-]*://"));
+    static const QRegularExpression bareHostRegex(QStringLiteral("^(?:localhost|[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+)(?::\\d+)?(?:[/?#].*)?$"));
+    QUrl url;
+    if (schemeRegex.match(trimmed).hasMatch()) {
+        url = QUrl(trimmed);
+    } else if (bareHostRegex.match(trimmed).hasMatch()) {
+        url = QUrl::fromUserInput(trimmed);
+    } else {
+        url = QUrl(trimmed);
     }
 
     res.scheme = url.scheme();

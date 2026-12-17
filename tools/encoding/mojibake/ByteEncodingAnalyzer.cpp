@@ -19,6 +19,47 @@ bool wideEvidence(const QByteArray& bytes, const Encoding e) {
     }
     return total && static_cast<double>(zeros) / total >= 0.65;
 }
+bool utf16TextEvidence(const QByteArray& payload, const QByteArray& sample, const Encoding e) {
+    if ((e != Encoding::Utf16LE && e != Encoding::Utf16BE) || payload.size() < 4 || (payload.size() & 1) != 0) return false;
+    const bool little = e == Encoding::Utf16LE;
+    const qsizetype limit = sample.size() & ~qsizetype{1};
+    const auto* raw = reinterpret_cast<const quint8*>(sample.constData());
+    qsizetype units = 0, controls = 0, plausible = 0, cjk = 0, weird = 0;
+    for (qsizetype i = 0; i < limit; i += 2) {
+        const char16_t u = little
+            ? static_cast<char16_t>(raw[i] | (static_cast<quint16>(raw[i + 1]) << 8))
+            : static_cast<char16_t>((static_cast<quint16>(raw[i]) << 8) | raw[i + 1]);
+        if (QChar::isHighSurrogate(u)) {
+            if (i + 2 >= limit) {
+                if (payload.size() > limit) break;
+                return false;
+            }
+            const char16_t low = little
+                ? static_cast<char16_t>(raw[i + 2] | (static_cast<quint16>(raw[i + 3]) << 8))
+                : static_cast<char16_t>((static_cast<quint16>(raw[i + 2]) << 8) | raw[i + 3]);
+            if (!QChar::isLowSurrogate(low)) return false;
+            ++units;
+            ++plausible;
+            i += 2;
+            continue;
+        }
+        if (QChar::isLowSurrogate(u) || u == 0) return false;
+        ++units;
+        if ((u < 32 && u != '\r' && u != '\n' && u != '\t') || (u >= 0x7f && u < 0xa0)) {
+            ++controls;
+        } else if (u >= 0xe000 && u <= 0xf8ff) {
+            ++weird;
+        } else if ((u >= 0x3000 && u <= 0x30ff) || (u >= 0x3400 && u <= 0x9fff) ||
+                   (u >= 0xac00 && u <= 0xd7af) || (u >= 0xff00 && u <= 0xffef)) {
+            ++plausible;
+            ++cjk;
+        } else if (u == '\r' || u == '\n' || u == '\t' || (u >= 0x20 && u <= 0x7e) ||
+                   (u >= 0x2000 && u <= 0x206f)) {
+            ++plausible;
+        }
+    }
+    return units >= 2 && cjk >= 2 && controls <= units / 100 && weird == 0 && plausible * 100 >= units * 90;
+}
 // A single-byte decode turns bytes 0x80-0x9f into C1 controls, a sign of the
 // wrong codec. Valid UTF-8 encodes them only on purpose, and almost always
 // because UTF-8 text was once read as Latin-1 (ç»§æ¿...): that is mojibake to
@@ -82,7 +123,9 @@ FileResult ByteEncodingAnalyzer::analyze(const QByteArray& bytes, const std::opt
     int rawControls = 0;
     const auto sample = payload.left(65536);
     for (unsigned char c : sample) if (c < 32 && c != 0 && c != '\r' && c != '\n' && c != '\t') ++rawControls;
-    if (const bool hasWideEvidence = std::ranges::any_of(encodings, [&](auto e) { return wideEvidence(payload, e); });
+    if (const bool hasWideEvidence = std::ranges::any_of(encodings, [&](auto e) {
+            return wideEvidence(payload, e) || utf16TextEvidence(payload, sample, e);
+        });
         !result.bomEncoding && !forced && rawControls > std::max<qsizetype>(4, sample.size() / 20) && !hasWideEvidence) {
         result.probablyBinary = true; return result;
     }

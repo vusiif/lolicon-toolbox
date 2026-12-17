@@ -8,6 +8,7 @@
 #include <QStringConverter>
 #include <QtConcurrentRun>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 using namespace mojibake;
@@ -55,6 +56,23 @@ QString resolveLanguage(const QString& localeOrLanguage) {
     if (localeOrLanguage == "zh_CN" || localeOrLanguage == "zh_TW" || localeOrLanguage == "en")
         return ai::AiService::languageName(localeOrLanguage);
     return localeOrLanguage.isEmpty() ? QStringLiteral("English") : localeOrLanguage;
+}
+QHash<const MojibakeAi*, mojibake::Cancellation>& guidedCancellations() {
+    static QHash<const MojibakeAi*, mojibake::Cancellation> map;
+    return map;
+}
+mojibake::Cancellation currentGuidedCancel(const MojibakeAi* self) {
+    auto& slot = guidedCancellations()[self];
+    if (!slot) slot = std::make_shared<std::atomic_bool>(false);
+    return slot;
+}
+void cancelGuided(const MojibakeAi* self, const bool erase = false) {
+    auto& map = guidedCancellations();
+    if (const auto it = map.find(self); it != map.end()) {
+        if (it.value()) it.value()->store(true);
+        if (erase) map.erase(it);
+        else it.value() = std::make_shared<std::atomic_bool>(false);
+    }
 }
 }
 QString MojibakeAi::promptForContext(const QJsonObject& context, const QString& localeOrLanguage) {
@@ -204,7 +222,7 @@ ai::Request MojibakeAi::buildUnitsRequest(const QJsonObject& context, const QStr
         .boundedThinking = true,
         .allowOutputLimited = true,
         .acceptsReply = [](const QJsonObject& json, const bool limited) {
-            if (const auto fills = parseFills(json)) return !limited || !fills->isEmpty();
+            if (const auto fills = parseFills(json)) return !fills->isEmpty();
             return !limited && parseSuggestion(json, std::numeric_limits<int>::max()).has_value();
         }
     };
@@ -257,6 +275,7 @@ MojibakeAi::MojibakeAi(AppSettings* settings, QObject* parent) : QObject(parent)
     if (m_settings) connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] { m_estimateCache = {}; });
 }
 MojibakeAi::~MojibakeAi() {
+    cancelGuided(this, true);
     for (auto* service : m_services) { static_cast<void>(service->disconnect(this)); service->cancel(); }
 }
 bool MojibakeAi::configured() const { return m_settings && ai::AiService::validate(m_settings->aiConfiguration()).isEmpty(); }
@@ -368,6 +387,7 @@ QString MojibakeAi::heavyDamageWarning(const LossyRecovery& local) {
 }
 void MojibakeAi::reset() {
     ++m_generation;
+    cancelGuided(this);
     m_verifying = 0;
     m_busy = m_reviewing = false;
     for (int i = 0; i < Parallel; ++i) { m_running[i] = -1; m_services[i]->cancel(); }
@@ -389,6 +409,7 @@ void MojibakeAi::cancel() {
         return;
     }
     ++m_generation;
+    cancelGuided(this);
     m_verifying = 0;
     m_cancelled = true;
     for (int i = 0; i < Parallel; ++i) {
@@ -433,6 +454,7 @@ void MojibakeAi::refine(const std::shared_ptr<const LossyRecovery>& local) {
     if (m_refining && m_local == local) {
         // Continue: keep verified chunks, retry the rest.
         ++m_generation;
+        cancelGuided(this);
         m_verifying = 0;
         for (auto& chunk : m_chunks) {
             if (chunk.state == Chunk::Failed) { chunk.state = Chunk::Pending; --m_failed; }
@@ -686,6 +708,7 @@ void MojibakeAi::finishChunk(const int service, const ai::Reply& reply) {
     const auto generation = m_generation;
     ++m_verifying;
     auto* watcher = new QFutureWatcher<LossyRecovery>(this);
+    const auto cancel = currentGuidedCancel(this);
     connect(watcher, &QFutureWatcher<LossyRecovery>::finished, this, [this, watcher, index, generation] {
         watcher->deleteLater();
         if (generation != m_generation) return;
@@ -705,7 +728,7 @@ void MojibakeAi::finishChunk(const int service, const ai::Reply& reply) {
         }
         rebuild(); finish(); updateStatus(); emit changed();
     });
-    watcher->setFuture(QtConcurrent::run([damaged, guide, replacement] { return LossyGbkRecovery::guided(damaged, guide, replacement); }));
+    watcher->setFuture(QtConcurrent::run([damaged, guide, replacement, cancel] { return LossyGbkRecovery::guided(damaged, guide, replacement, cancel); }));
     QMetaObject::invokeMethod(this, [this, generation] { if (generation == m_generation) dispatch(); }, Qt::QueuedConnection);
 }
 void MojibakeAi::stopOnRepeatedFailures(const QString& error) {

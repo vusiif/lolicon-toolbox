@@ -12,6 +12,7 @@ private slots:
     void testRecursiveDoubleUnescape();
     void testGbkPercentDecoding();
     void testQueryParamParsing();
+    void testStrictUtf8AndPathPlusAndNonUrlAnalysis();
     void testEdgeCases();
 };
 
@@ -76,6 +77,30 @@ void TestUrlCodec::testQueryParamParsing() {
     QCOMPARE(res.queryParams[0].value, QStringLiteral("test"));
     QCOMPARE(res.queryParams[1].key, QStringLiteral("lang"));
     QCOMPARE(res.queryParams[1].value, QStringLiteral("zh_CN"));
+}
+
+void TestUrlCodec::testStrictUtf8AndPathPlusAndNonUrlAnalysis() {
+    // Invalid UTF-8 bytes must return empty string rather than U+FFFD replacement characters.
+    const QString gbkPct = QStringLiteral("%C4%E3%BA%C3");
+    QVERIFY(UrlCodec::decodeWithCharset(gbkPct, QStringLiteral("UTF-8")).isEmpty());
+    QCOMPARE(UrlCodec::decodeWithCharset(gbkPct, QStringLiteral("GB18030")), QStringLiteral("你好"));
+
+    // Literal '+' is preserved when plusAsSpace is false (paths/raw text), and converted when true (queries).
+    QCOMPARE(UrlCodec::extractPercentBytes(QStringLiteral("/c++%20guide"), false), QByteArray("/c++ guide"));
+    QCOMPARE(UrlCodec::extractPercentBytes(QStringLiteral("a+b"), true), QByteArray("a b"));
+
+    const auto pathRes = UrlCodec::analyze(QStringLiteral("https://example.com/c++%20guide?q=1+2"));
+    QVERIFY(pathRes.success);
+    QCOMPARE(pathRes.path, QStringLiteral("/c++ guide"));
+    QVERIFY(pathRes.utf8Decoded.contains(QStringLiteral("/c++ guide")));
+
+    // Pure percent-encoded non-URL strings must not be mangled into fake http:// URLs.
+    const auto nonUrl = UrlCodec::analyze(gbkPct);
+    QVERIFY(nonUrl.success);
+    QVERIFY(nonUrl.scheme.isEmpty());
+    QVERIFY(nonUrl.host.isEmpty());
+    QVERIFY(nonUrl.utf8Decoded.isEmpty());
+    QCOMPARE(nonUrl.gbkDecoded, QStringLiteral("你好"));
 }
 
 void TestUrlCodec::testEdgeCases() {

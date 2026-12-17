@@ -83,7 +83,14 @@ FilenameRecoveryPage::FilenameRecoveryPage(QWidget* parent) : QWidget(parent) {
     connect(eTheme, &ElaTheme::themeModeChanged, this, [this] { refresh(); });
     retranslate();
 }
-FilenameRecoveryPage::~FilenameRecoveryPage() { if (m_cancelToken) m_cancelToken->store(true); }
+FilenameRecoveryPage::~FilenameRecoveryPage() {
+    m_timer.stop();
+    if (m_cancelToken) m_cancelToken->store(true);
+    static_cast<void>(m_scan.disconnect(this));
+    static_cast<void>(m_copy.disconnect(this));
+    if (m_scan.isRunning()) { m_scan.cancel(); m_scan.waitForFinished(); }
+    if (m_copy.isRunning()) { m_copy.cancel(); m_copy.waitForFinished(); }
+}
 // The flags last until the finished handlers ran: a task that fails at once can
 // stop running before refresh() looks, while its result is not shown yet.
 bool FilenameRecoveryPage::busy() const { return m_scanning || m_copying; }

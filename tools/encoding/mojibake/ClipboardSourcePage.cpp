@@ -1,12 +1,12 @@
 #include "ClipboardSourcePage.h"
 #include "DiagnosticReportWidget.h"
-#include "CandidateScorer.h"
 #include "UiTheme.h"
 #include <ElaScrollArea.h>
 #include <ElaPushButton.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaTheme.h>
 #include <QHBoxLayout>
+#include <QJsonObject>
 #include <QLabel>
 #include <QApplication>
 #include <QClipboard>
@@ -75,7 +75,8 @@ void ClipboardSourcePage::inspect(const QMimeData& mime) {
 }
 void ClipboardSourcePage::refresh() {
     const bool busy = m_extracting; const auto& capture = m_snapshot.capture;
-    m_report->setReport(busy || !m_readOnce ? DiagnosticReport{} : DiagnosticReport::clipboard(m_snapshot, m_selected));
+    const auto report = busy || !m_readOnce ? DiagnosticReport{} : DiagnosticReport::clipboard(m_snapshot, m_selected);
+    m_report->setReport(report);
     m_read->setEnabled(!busy); m_clear->setEnabled(!busy && m_readOnce);
     m_plain->setEnabled(!busy && m_snapshot.plainUsable()); m_html->setEnabled(!busy && m_snapshot.htmlUsable());
     m_plain->setChecked(m_selected == 0); m_html->setChecked(m_selected == 1); m_use->setEnabled(!busy && m_selected >= 0);
@@ -90,14 +91,15 @@ void ClipboardSourcePage::refresh() {
     m_plainPreview->setPlainText(preview(capture.plain)); m_htmlPreview->setPlainText(preview(m_snapshot.htmlText));
     QStringList details;
     if (m_readOnce && !busy) {
-        auto describe = [&details](const QString& label, const QString& text, const bool present, const bool oversized, const bool invalid) {
+        const auto metrics = report.data.value("metrics").toObject();
+        auto describe = [&details](const QString& label, const QString& text, const int anomalies, const int replacements, const bool present, const bool oversized, const bool invalid) {
             if (!present) details << tr("%1: not provided.").arg(label);
             else if (oversized) details << tr("%1: exceeds the 1 MiB limit; not loaded.").arg(label);
             else if (invalid) details << tr("%1: invalid Unicode; not loaded.").arg(label);
-            else details << tr("%1: %2 UTF-16 units, %3 anomalies, %4 replacement characters.").arg(label).arg(text.size()).arg(CandidateScorer::anomalies(text)).arg(text.count(QChar(0xfffd)));
+            else details << tr("%1: %2 UTF-16 units, %3 anomalies, %4 replacement characters.").arg(label).arg(text.size()).arg(anomalies).arg(replacements);
         };
-        describe(tr("Plain text"), capture.plain, capture.hasPlain, capture.plainTooLarge, capture.plainInvalid);
-        describe(tr("HTML-extracted text"), m_snapshot.htmlText, capture.hasHtml, capture.htmlTooLarge || m_snapshot.htmlTextTooLarge, capture.htmlInvalid || m_snapshot.htmlTextInvalid);
+        describe(tr("Plain text"), capture.plain, metrics.value("plain_anomalies").toInt(), metrics.value("plain_replacement_characters").toInt(), capture.hasPlain, capture.plainTooLarge, capture.plainInvalid);
+        describe(tr("HTML-extracted text"), m_snapshot.htmlText, metrics.value("html_anomalies").toInt(), metrics.value("html_replacement_characters").toInt(), capture.hasHtml, capture.htmlTooLarge || m_snapshot.htmlTextTooLarge, capture.htmlInvalid || m_snapshot.htmlTextInvalid);
         if (m_snapshot.plainUsable() && m_snapshot.htmlUsable() && capture.plain == m_snapshot.htmlText) details << tr("Both representations contain identical Unicode text.");
         if (capture.hasRtf) details << tr("RTF is advertised but is not parsed in this stage.");
         if (capture.plain.contains(QChar(0xfffd)) || m_snapshot.htmlText.contains(QChar(0xfffd))) details << tr("Possible information loss. A replacement character does not identify the missing original bytes.");

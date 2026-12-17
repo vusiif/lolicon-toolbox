@@ -17,6 +17,8 @@ private slots:
     void testStats();
     void testOptionsToggle();
     void testAngleBrackets();
+    void testSingleQuoteFollowedByLetter();
+    void testAutoCloseMismatchedInner();
 };
 
 void TestDelimiter::testBalancedCodeBrackets()
@@ -161,6 +163,27 @@ void TestDelimiter::testAngleBrackets()
     QVERIFY(!res.issues.isEmpty());
     QCOMPARE(res.issues.first().type, DelimiterIssueType::Unclosed);
     QCOMPARE(res.issues.first().foundChar, QString("<"));
+}
+
+void TestDelimiter::testSingleQuoteFollowedByLetter()
+{
+    for (const QString& sample : {QStringLiteral("'a'b"), QStringLiteral("'foo's")}) {
+        const DelimiterCheckResult res = DelimiterEngine::analyze(sample);
+        QVERIFY2(res.isBalanced, qPrintable(sample));
+        QVERIFY(res.issues.isEmpty());
+        QCOMPARE(DelimiterEngine::autoClose(sample), sample);
+    }
+}
+
+void TestDelimiter::testAutoCloseMismatchedInner()
+{
+    const QString fixed = DelimiterEngine::autoClose(QStringLiteral("([)"));
+    QCOMPARE(fixed, QStringLiteral("([])"));
+    QVERIFY(DelimiterEngine::analyze(fixed).isBalanced);
+
+    const QString nested = DelimiterEngine::autoClose(QStringLiteral("{([)"));
+    QCOMPARE(nested, QStringLiteral("{([])}"));
+    QVERIFY(DelimiterEngine::analyze(nested).isBalanced);
 }
 
 QTEST_MAIN(TestDelimiter)

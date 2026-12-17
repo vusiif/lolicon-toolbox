@@ -31,7 +31,6 @@ private slots:
 
 private:
     void retranslateUi();
-    void highlightIssue(int position, int length = 1);
 
     QLabel* m_title = nullptr;
     QLabel* m_description = nullptr;

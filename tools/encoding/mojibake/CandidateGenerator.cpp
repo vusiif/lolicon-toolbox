@@ -9,13 +9,22 @@ namespace {
 // Reconstruct bytes up to each damaged character. A decoder must never carry
 // an incomplete UTF-8 sequence across a hole in the original byte stream.
 std::optional<QString> partialUtf8(const QString& text, const Encoding from, const Cancellation& cancel = {}) {
+    const QString fromCodec = from == Encoding::Latin1 ? QStringLiteral("ISO-8859-1")
+        : from == Encoding::ShiftJis ? QStringLiteral("Shift_JIS")
+        : EncodingConverter::name(from);
+    QStringEncoder fromEncoder(fromCodec, QStringConverter::Flag::Stateless);
+    QStringDecoder fromDecoder(fromCodec, QStringConverter::Flag::Stateless | QStringConverter::Flag::ConvertInitialBom);
+    if (!fromEncoder.isValid() || !fromDecoder.isValid()) return {};
+    QStringDecoder utf8Decoder(QStringConverter::Utf8, QStringConverter::Flag::Stateless);
+
     QString result;
+    result.reserve(text.size());
     QByteArray run;
     qsizetype decodedCount = 0, invalidCount = 0, recoveredNonAscii = 0;
     auto flush = [&] {
         if (run.isEmpty()) return;
-        QStringDecoder decoder(QStringConverter::Utf8, QStringConverter::Flag::Stateless);
-        const QString decoded = decoder(run);
+        utf8Decoder.resetState();
+        const QString decoded = utf8Decoder(run);
         decodedCount += decoded.size();
         for (auto c : decoded) {
             if (c == QChar(0xfffd)) ++invalidCount;
@@ -27,10 +36,22 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
     for (qsizetype i = 0; i < text.size(); ++i) {
         if (i % 256 == 0 && cancel && cancel->load()) return {};
         const auto length = text[i].isHighSurrogate() && i + 1 < text.size() && text[i + 1].isLowSurrogate() ? 2 : 1;
-        const auto character = text.mid(i, length);
+        const QStringView character(text.constData() + i, length);
         i += length - 1;
-        if (const auto bytes = character.contains(QChar(0xfffd)) ? std::nullopt : EncodingConverter::encode(character, from)) run += *bytes;
-        else { flush(); result += character; }
+        bool encoded = false;
+        if (!character.contains(QChar(0xfffd)) && character.isValidUtf16()) {
+            fromEncoder.resetState();
+            const QByteArray bytes = fromEncoder(character);
+            if (!fromEncoder.hasError()) {
+                fromDecoder.resetState();
+                const QString restored = fromDecoder(bytes);
+                if (!fromDecoder.hasError() && restored == character) {
+                    run += bytes;
+                    encoded = true;
+                }
+            }
+        }
+        if (!encoded) { flush(); result += character; }
     }
     flush();
     // Collapsing unknown regions alone is not evidence of recovery. Require

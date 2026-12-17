@@ -249,7 +249,7 @@ void DelimiterPage::onAnalyze()
 
         m_issuesTable->setItem(r, 3, new QTableWidgetItem(issue.foundChar));
         auto* description = new QTableWidgetItem(suggestion);
-        description->setToolTip(suggestion.toHtmlEscaped());
+        description->setToolTip(suggestion);
         m_issuesTable->setItem(r, 4, description);
     }
 

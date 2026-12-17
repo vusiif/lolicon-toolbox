@@ -19,6 +19,7 @@ private slots:
 
     void decodeInvalid_data();
     void decodeInvalid();
+    void decodeIgnoresAsciiWhitespace();
 
     void encodeDecodeRoundtrip();
 };
@@ -92,6 +93,21 @@ void TestBase64Codec::decodeInvalid()
 
     const auto result = Base64Codec::decode(input.toStdString());
     QVERIFY(!result.has_value());
+}
+
+void TestBase64Codec::decodeIgnoresAsciiWhitespace()
+{
+    const auto wrapped = Base64Codec::decode("SGVs\r\nbG8=\n");
+    QVERIFY(wrapped.has_value());
+    QCOMPARE(wrapped.value(), "Hello");
+
+    const auto spaced = Base64Codec::decode(" aGVs bG8g\td29y\r\nbGQ= ");
+    QVERIFY(spaced.has_value());
+    QCOMPARE(spaced.value(), "hello world");
+
+    const auto onlyWhitespace = Base64Codec::decode(" \t\r\n ");
+    QVERIFY(onlyWhitespace.has_value());
+    QCOMPARE(onlyWhitespace.value(), "");
 }
 
 void TestBase64Codec::encodeDecodeRoundtrip()

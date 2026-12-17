@@ -19,6 +19,7 @@ private slots:
     void testDotCase();
     void testMultiLineCodeStyle();
     void testAnalyzeStats();
+    void testNonBmpAndSurrogatePairs();
     void testEdgeCases();
 };
 
@@ -134,6 +135,28 @@ void TestCaseConverter::testAnalyzeStats()
     QCOMPARE(stats.lowercaseCount, 17); // "ello", "orld", "econd", "line"
     QCOMPARE(stats.digitCount, 3); // '1', '2', '3'
     QCOMPARE(stats.lineCount, 2);
+}
+
+void TestCaseConverter::testNonBmpAndSurrogatePairs()
+{
+    const QString emoji = QString::fromUcs4(U"\U0001F600");
+
+    const QString titleOut = CaseConverter::toTitleCase(emoji + QStringLiteral("hello ") + emoji + QStringLiteral("world"));
+    QVERIFY(titleOut.isValidUtf16());
+    QCOMPARE(titleOut, emoji + QStringLiteral("Hello ") + emoji + QStringLiteral("World"));
+
+    const QString camelOut = CaseConverter::toCamelCase(QStringLiteral("hello ") + emoji + QStringLiteral("world"));
+    QVERIFY(camelOut.isValidUtf16());
+    QCOMPARE(camelOut, QStringLiteral("hello") + emoji + QStringLiteral("world"));
+
+    const QString pascalOut = CaseConverter::toPascalCase(emoji + QStringLiteral("hello world"));
+    QVERIFY(pascalOut.isValidUtf16());
+    QCOMPARE(pascalOut, emoji + QStringLiteral("helloWorld"));
+
+    // Multi-character uppercase expansion (ß -> SS) must not truncate.
+    QCOMPARE(CaseConverter::toPascalCase(QStringLiteral("\u00dfeta")), QStringLiteral("SSeta"));
+    QCOMPARE(CaseConverter::toCamelCase(QStringLiteral("hello \u00dfeta")), QStringLiteral("helloSSeta"));
+    QCOMPARE(CaseConverter::toTitleCase(QStringLiteral("\u00dfeta")), QStringLiteral("SSeta"));
 }
 
 void TestCaseConverter::testEdgeCases()

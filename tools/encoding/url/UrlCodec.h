@@ -22,10 +22,10 @@ public:
                                   std::vector<QString>* steps = nullptr);
 
     // Extract percent-encoded bytes (\x.. from %..) and decode with specified charset (UTF-8, GBK, Big5, Shift-JIS)
-    static QString decodeWithCharset(const QString& input, const QString& charsetName);
+    static QString decodeWithCharset(const QString& input, const QString& charsetName, bool plusAsSpace = false);
 
     // Extract raw bytes by replacing each %XX with byte XX, and converting raw characters to their byte values
-    static QByteArray extractPercentBytes(const QString& input);
+    static QByteArray extractPercentBytes(const QString& input, bool plusAsSpace = true);
 
     // Comprehensive URL analysis: breakdown, unescape, parameter table, charset recovery
     static UrlAnalysisResult analyze(const QString& input);

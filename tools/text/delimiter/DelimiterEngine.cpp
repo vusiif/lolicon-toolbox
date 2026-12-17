@@ -1,4 +1,5 @@
 #include "DelimiterEngine.h"
+#include <QCoreApplication>
 #include <QStack>
 #include <QMap>
 
@@ -16,30 +17,30 @@ static QList<InternalDelimiterDef> getActiveDefs(const DelimiterCheckOptions& op
     QList<InternalDelimiterDef> defs;
 
     if (options.checkCodeBrackets) {
-        defs.append(InternalDelimiterDef{'(', ')', "圆括号 ()", false});
-        defs.append(InternalDelimiterDef{'[', ']', "中括号 []", false});
-        defs.append(InternalDelimiterDef{'{', '}', "大括号 {}", false});
+        defs.append(InternalDelimiterDef{'(', ')', QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Parentheses ()"), false});
+        defs.append(InternalDelimiterDef{'[', ']', QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Square brackets []"), false});
+        defs.append(InternalDelimiterDef{'{', '}', QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Curly braces {}"), false});
     }
 
     if (options.checkAngleBrackets) {
-        defs.append(InternalDelimiterDef{'<', '>', "尖括号 <>", false});
+        defs.append(InternalDelimiterDef{'<', '>', QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Angle brackets <>"), false});
     }
 
     if (options.checkQuotes) {
-        defs.append(InternalDelimiterDef{'"', '"', "双引号 \"\"", true});
-        defs.append(InternalDelimiterDef{'\'', '\'', "单引号 ''", true});
-        defs.append(InternalDelimiterDef{'`', '`', "反引号 ``", true});
+        defs.append(InternalDelimiterDef{'"', '"', QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Double quotes \"\""), true});
+        defs.append(InternalDelimiterDef{'\'', '\'', QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Single quotes ''"), true});
+        defs.append(InternalDelimiterDef{'`', '`', QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Backticks ``"), true});
     }
 
     if (options.checkChinese) {
-        defs.append(InternalDelimiterDef{QChar(0xFF08), QChar(0xFF09), "中文圆括号 （）", false});
-        defs.append(InternalDelimiterDef{QChar(0x3010), QChar(0x3011), "方头括号 【】", false});
-        defs.append(InternalDelimiterDef{QChar(0x300A), QChar(0x300B), "书名号 《》", false});
-        defs.append(InternalDelimiterDef{QChar(0x300C), QChar(0x300D), "直角引号 「」", false});
-        defs.append(InternalDelimiterDef{QChar(0x300E), QChar(0x300F), "双直角引号 『』", false});
-        defs.append(InternalDelimiterDef{QChar(0x3014), QChar(0x3015), "六角括号 〔〕", false});
-        defs.append(InternalDelimiterDef{QChar(0x201C), QChar(0x201D), "中文双引号 “”", false});
-        defs.append(InternalDelimiterDef{QChar(0x2018), QChar(0x2019), "中文单引号 ‘’", false});
+        defs.append(InternalDelimiterDef{QChar(0xFF08), QChar(0xFF09), QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Full-width parentheses （）"), false});
+        defs.append(InternalDelimiterDef{QChar(0x3010), QChar(0x3011), QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Lenticular brackets 【】"), false});
+        defs.append(InternalDelimiterDef{QChar(0x300A), QChar(0x300B), QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Book title marks 《》"), false});
+        defs.append(InternalDelimiterDef{QChar(0x300C), QChar(0x300D), QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Corner brackets 「」"), false});
+        defs.append(InternalDelimiterDef{QChar(0x300E), QChar(0x300F), QCoreApplication::translate("delimiter_tool::DelimiterEngine", "White corner brackets 『』"), false});
+        defs.append(InternalDelimiterDef{QChar(0x3014), QChar(0x3015), QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Tortoise shell brackets 〔〕"), false});
+        defs.append(InternalDelimiterDef{QChar(0x201C), QChar(0x201D), QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Chinese double quotes “”"), false});
+        defs.append(InternalDelimiterDef{QChar(0x2018), QChar(0x2019), QCoreApplication::translate("delimiter_tool::DelimiterEngine", "Chinese single quotes ‘’"), false});
     }
 
     return defs;
@@ -117,14 +118,7 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
             continue;
         }
 
-        // 3. English apostrophe contraction detection (don't, it's, we'll)
-        if (c == '\'' && i > 0 && i + 1 < len && text[i - 1].isLetter() && text[i + 1].isLetter()) {
-            i++;
-            currentCol++;
-            continue;
-        }
-
-        // 4. Inside symmetric quote
+        // 3. Inside symmetric quote (checked before contraction heuristic so 'a'b closes properly)
         if (!stack.isEmpty() && stack.top().isSymmetricQuote) {
             if (c == stack.top().opener) {
                 // Closes the quote
@@ -134,6 +128,13 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
                     result.stats[statIndices[key]].closeCount++;
                 }
             }
+            i++;
+            currentCol++;
+            continue;
+        }
+
+        // 4. English apostrophe contraction detection (don't, it's, we'll)
+        if (c == '\'' && i > 0 && i + 1 < len && text[i - 1].isLetter() && text[i + 1].isLetter()) {
             i++;
             currentCol++;
             continue;
@@ -202,7 +203,10 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
                 issue.position = i;
                 issue.foundChar = QString(c);
                 issue.expectedChar = QString();
-                issue.description = QString("在第 %1 行第 %2 列发现多余孤立闭合符「%3」，缺少前置开启符").arg(currentLine).arg(currentCol).arg(c);
+                issue.description = QCoreApplication::translate(
+                    "delimiter_tool::DelimiterEngine",
+                    "Line %1, column %2: extra orphan closer '%3' with no matching opener.")
+                    .arg(currentLine).arg(currentCol).arg(c);
                 result.issues.append(issue);
             } else if (stack.top().expectedCloser == c) {
                 // Perfect match
@@ -228,7 +232,9 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
                         issue.position = unclosed.position;
                         issue.foundChar = QString(unclosed.opener);
                         issue.expectedChar = QString(unclosed.expectedCloser);
-                        issue.description = QString("第 %1 行第 %2 列开启的「%3」未在遇到「%4」前正常闭合，缺少「%5」")
+                        issue.description = QCoreApplication::translate(
+                            "delimiter_tool::DelimiterEngine",
+                            "Line %1, column %2: opener '%3' was not closed before '%4'; expected '%5'.")
                             .arg(unclosed.line).arg(unclosed.column).arg(unclosed.opener).arg(c).arg(unclosed.expectedCloser);
                         result.issues.append(issue);
                     }
@@ -244,7 +250,9 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
                     issue.position = i;
                     issue.foundChar = QString(c);
                     issue.expectedChar = QString(top.expectedCloser);
-                    issue.description = QString("在第 %1 行第 %2 列发现错配闭合符「%3」：此处预期为「%4」（对应第 %5 行开启的「%6」）")
+                    issue.description = QCoreApplication::translate(
+                        "delimiter_tool::DelimiterEngine",
+                        "Line %1, column %2: mismatched closer '%3', expected '%4' (for '%6' opened at line %5).")
                         .arg(currentLine).arg(currentCol).arg(c).arg(top.expectedCloser).arg(top.line).arg(top.opener);
                     result.issues.append(issue);
                 }
@@ -269,7 +277,9 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
         issue.position = unclosed.position;
         issue.foundChar = QString(unclosed.opener);
         issue.expectedChar = QString(unclosed.expectedCloser);
-        issue.description = QString("第 %1 行第 %2 列开启的「%3」直至文本末尾均未闭合，缺少对应的「%4」")
+        issue.description = QCoreApplication::translate(
+            "delimiter_tool::DelimiterEngine",
+            "Line %1, column %2: opener '%3' was never closed before end of text; expected '%4'.")
             .arg(unclosed.line).arg(unclosed.column).arg(unclosed.opener).arg(unclosed.expectedCloser);
         result.issues.append(issue);
     }
@@ -298,6 +308,8 @@ QString DelimiterEngine::autoClose(const QString& text, const DelimiterCheckOpti
         }
     }
 
+    QString result;
+    result.reserve(text.size() + 16);
     QStack<QChar> stack;
     int len = static_cast<int>(text.length());
     int i = 0;
@@ -306,12 +318,9 @@ QString DelimiterEngine::autoClose(const QString& text, const DelimiterCheckOpti
         QChar c = text[i];
 
         if (options.ignoreEscaped && c == '\\' && i + 1 < len) {
+            result.append(c);
+            result.append(text[i + 1]);
             i += 2;
-            continue;
-        }
-
-        if (c == '\'' && i > 0 && i + 1 < len && text[i - 1].isLetter() && text[i + 1].isLetter()) {
-            i++;
             continue;
         }
 
@@ -319,18 +328,27 @@ QString DelimiterEngine::autoClose(const QString& text, const DelimiterCheckOpti
             if (c == stack.top()) {
                 stack.pop();
             }
+            result.append(c);
+            i++;
+            continue;
+        }
+
+        if (c == '\'' && i > 0 && i + 1 < len && text[i - 1].isLetter() && text[i + 1].isLetter()) {
+            result.append(c);
             i++;
             continue;
         }
 
         if (openerMap.contains(c) && openerMap[c].isSymmetricQuote) {
             stack.push(c);
+            result.append(c);
             i++;
             continue;
         }
 
         if (openerMap.contains(c)) {
             stack.push(c);
+            result.append(c);
             i++;
             continue;
         }
@@ -338,15 +356,39 @@ QString DelimiterEngine::autoClose(const QString& text, const DelimiterCheckOpti
         if (closerMap.contains(c)) {
             if (!stack.isEmpty() && openerMap.contains(stack.top()) && openerMap[stack.top()].closer == c) {
                 stack.pop();
+                result.append(c);
+            } else {
+                int foundAncestorIdx = -1;
+                for (int s = stack.size() - 1; s >= 0; --s) {
+                    if (openerMap.contains(stack[s]) && openerMap[stack[s]].closer == c) {
+                        foundAncestorIdx = s;
+                        break;
+                    }
+                }
+                if (foundAncestorIdx != -1) {
+                    while (stack.size() > foundAncestorIdx + 1) {
+                        const QChar unclosed = stack.pop();
+                        if (openerMap.contains(unclosed)) {
+                            result.append(openerMap[unclosed].closer);
+                        }
+                    }
+                    stack.pop();
+                    result.append(c);
+                } else {
+                    if (!stack.isEmpty()) {
+                        stack.pop();
+                    }
+                    result.append(c);
+                }
             }
             i++;
             continue;
         }
 
+        result.append(c);
         i++;
     }
 
-    QString result = text;
     while (!stack.isEmpty()) {
         QChar op = stack.pop();
         if (openerMap.contains(op)) {

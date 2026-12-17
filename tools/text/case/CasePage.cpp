@@ -145,6 +145,14 @@ CasePage::CasePage(QWidget* parent) : ToolPage(parent)
     updatePreviewColumns(width());
     layout->addStretch();
 
+    m_debounceTimer = new QTimer(this);
+    m_debounceTimer->setSingleShot(true);
+    m_debounceTimer->setInterval(80);
+    connect(m_debounceTimer, &QTimer::timeout, this, [this] {
+        updatePreviews();
+        updateStats();
+    });
+
     // Signal connections
     connect(m_input, &ElaPlainTextEdit::textChanged, this, &CasePage::onInputChanged);
 
@@ -216,8 +224,13 @@ void CasePage::retranslateUi()
 
 void CasePage::onInputChanged()
 {
-    updatePreviews();
-    updateStats();
+    if (m_input && m_input->hasFocus()) {
+        m_debounceTimer->start();
+    } else {
+        m_debounceTimer->stop();
+        updatePreviews();
+        updateStats();
+    }
 }
 
 void CasePage::onConvertInPlace(CaseMode mode)
@@ -227,6 +240,11 @@ void CasePage::onConvertInPlace(CaseMode mode)
 
     QString converted = CaseConverter::convert(current, mode);
     m_input->setPlainText(converted);
+    if (m_debounceTimer->isActive()) {
+        m_debounceTimer->stop();
+        updatePreviews();
+        updateStats();
+    }
 }
 
 void CasePage::onPaste()
@@ -234,12 +252,22 @@ void CasePage::onPaste()
     QString text = QGuiApplication::clipboard()->text();
     if (!text.isEmpty()) {
         m_input->setPlainText(text);
+        if (m_debounceTimer->isActive()) {
+            m_debounceTimer->stop();
+            updatePreviews();
+            updateStats();
+        }
     }
 }
 
 void CasePage::onClear()
 {
     m_input->clear();
+    if (m_debounceTimer->isActive()) {
+        m_debounceTimer->stop();
+        updatePreviews();
+        updateStats();
+    }
 }
 
 void CasePage::updatePreviews()

@@ -14,6 +14,7 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QHeaderView>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -247,20 +248,25 @@ void UrlPage::onPresetClicked(const QString& sample) {
 void UrlPage::onRecursiveDecodeClicked() {
     const QString text = m_inputEdit->toPlainText();
     runAnalysis(text);
+    m_depthLabel->setProperty("statusMode", QStringLiteral("recursive"));
     m_outputEdit->setPlainText(m_lastResult.decodedResult);
 }
 
 void UrlPage::onDecodeClicked() {
     const QString text = m_inputEdit->toPlainText();
+    runAnalysis(text);
     const QString res = UrlCodec::decode(text);
     m_outputEdit->setPlainText(res);
+    m_depthLabel->setProperty("statusMode", QStringLiteral("decode"));
     m_depthLabel->setText(tr("Standard 1-pass decode"));
 }
 
 void UrlPage::onEncodeClicked() {
     const QString text = m_inputEdit->toPlainText();
+    runAnalysis(text);
     const QString res = UrlCodec::encode(text, true);
     m_outputEdit->setPlainText(res);
+    m_depthLabel->setProperty("statusMode", QStringLiteral("encode"));
     m_depthLabel->setText(tr("Percent Encoded"));
 }
 
@@ -268,6 +274,7 @@ void UrlPage::onClearClicked() {
     m_lastResult = {};
     m_inputEdit->clear();
     m_outputEdit->clear();
+    m_depthLabel->setProperty("statusMode", QStringLiteral("empty"));
     m_depthLabel->setText(tr("Depth: 0"));
     m_utf8Label->setText("-");
     m_gbkLabel->setText("-");
@@ -306,7 +313,14 @@ void UrlPage::onCopyDecodedClicked() {
 void UrlPage::onCopyParamClicked() {
     QJsonObject obj;
     for (const auto& qp : m_lastResult.queryParams) {
-        obj.insert(qp.key, qp.value);
+        if (!obj.contains(qp.key)) {
+            obj.insert(qp.key, qp.value);
+        } else {
+            const QJsonValue existing = obj.value(qp.key);
+            QJsonArray arr = existing.isArray() ? existing.toArray() : QJsonArray{existing};
+            arr.append(qp.value);
+            obj.insert(qp.key, arr);
+        }
     }
     const QString json = QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Indented));
     QApplication::clipboard()->setText(json);
@@ -334,10 +348,15 @@ void UrlPage::retranslate() {
         l->setText(tr("Result"));
     }
     m_copyDecodedBtn->setText(tr("Copy Output"));
-    if (m_lastResult.decodedResult.isEmpty() && m_outputEdit->toPlainText().isEmpty()) {
-        m_depthLabel->setText(tr("Depth: 0"));
-    } else if (!m_lastResult.decodedResult.isEmpty() || m_lastResult.unescapeDepth > 0) {
+    const QString statusMode = m_depthLabel->property("statusMode").toString();
+    if (statusMode == QLatin1String("decode")) {
+        m_depthLabel->setText(tr("Standard 1-pass decode"));
+    } else if (statusMode == QLatin1String("encode")) {
+        m_depthLabel->setText(tr("Percent Encoded"));
+    } else if (statusMode == QLatin1String("recursive")) {
         m_depthLabel->setText(tr("Unescape Depth: %1 levels removed").arg(m_lastResult.unescapeDepth));
+    } else {
+        m_depthLabel->setText(tr("Depth: 0"));
     }
     if (auto* l = findChild<QLabel*>("urlCsTitle")) {
         l->setText(tr("Text encodings"));

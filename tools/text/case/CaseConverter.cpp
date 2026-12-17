@@ -1,7 +1,39 @@
 #include "CaseConverter.h"
 #include <QRegularExpression>
+#include <functional>
 
 namespace case_converter {
+
+namespace {
+
+qsizetype codePointLength(const QString& s, qsizetype index)
+{
+    if (index + 1 < s.size() && s[index].isHighSurrogate() && s[index + 1].isLowSurrogate()) {
+        return 2;
+    }
+    return 1;
+}
+
+char32_t codePointAt(const QString& s, qsizetype index, qsizetype& len)
+{
+    len = codePointLength(s, index);
+    if (len == 2) {
+        return QChar::surrogateToUcs4(s[index], s[index + 1]);
+    }
+    return s[index].unicode();
+}
+
+QString capitalizeWord(const QString& word)
+{
+    const QString lower = word.toLower();
+    if (lower.isEmpty()) {
+        return lower;
+    }
+    const qsizetype firstLen = codePointLength(lower, 0);
+    return lower.left(firstLen).toUpper() + lower.mid(firstLen);
+}
+
+} // namespace
 
 QString CaseConverter::toUppercase(const QString& input)
 {
@@ -17,14 +49,18 @@ QString CaseConverter::toToggleCase(const QString& input)
 {
     QString result;
     result.reserve(input.size());
-    for (const QChar& c : input) {
-        if (c.isUpper()) {
-            result.append(c.toLower());
-        } else if (c.isLower()) {
-            result.append(c.toUpper());
+    for (qsizetype i = 0; i < input.size(); ) {
+        qsizetype len = 1;
+        const char32_t cp = codePointAt(input, i, len);
+        const QString ch = input.mid(i, len);
+        if (QChar::isUpper(cp)) {
+            result.append(ch.toLower());
+        } else if (QChar::isLower(cp)) {
+            result.append(ch.toUpper());
         } else {
-            result.append(c);
+            result.append(ch);
         }
+        i += len;
     }
     return result;
 }
@@ -35,21 +71,24 @@ QString CaseConverter::toTitleCase(const QString& input)
     result.reserve(input.size());
     bool atWordStart = true;
 
-    for (int i = 0; i < input.size(); ++i) {
-        QChar c = input[i];
-        if (c.isLetter()) {
+    for (qsizetype i = 0; i < input.size(); ) {
+        qsizetype len = 1;
+        const char32_t cp = codePointAt(input, i, len);
+        const QString ch = input.mid(i, len);
+        if (QChar::isLetter(cp)) {
             if (atWordStart) {
-                result.append(c.toUpper());
+                result.append(ch.toUpper());
                 atWordStart = false;
             } else {
-                result.append(c.toLower());
+                result.append(ch.toLower());
             }
         } else {
-            result.append(c);
-            if (!c.isDigit()) {
+            result.append(ch);
+            if (!QChar::isDigit(cp)) {
                 atWordStart = true;
             }
         }
+        i += len;
     }
     return result;
 }
@@ -60,21 +99,24 @@ QString CaseConverter::toSentenceCase(const QString& input)
     result.reserve(input.size());
     bool newSentence = true;
 
-    for (int i = 0; i < input.size(); ++i) {
-        QChar c = input[i];
-        if (c.isLetter()) {
+    for (qsizetype i = 0; i < input.size(); ) {
+        qsizetype len = 1;
+        const char32_t cp = codePointAt(input, i, len);
+        const QString ch = input.mid(i, len);
+        if (QChar::isLetter(cp)) {
             if (newSentence) {
-                result.append(c.toUpper());
+                result.append(ch.toUpper());
                 newSentence = false;
             } else {
-                result.append(c.toLower());
+                result.append(ch.toLower());
             }
         } else {
-            result.append(c);
-            if (c == '.' || c == '!' || c == '?' || c == '\n') {
+            result.append(ch);
+            if (cp == '.' || cp == '!' || cp == '?' || cp == '\n') {
                 newSentence = true;
             }
         }
+        i += len;
     }
     return result;
 }
@@ -83,32 +125,40 @@ QStringList CaseConverter::splitWords(const QString& input)
 {
     QStringList words;
     QString current;
+    char32_t prevCp = 0;
 
-    for (int i = 0; i < input.size(); ++i) {
-        QChar c = input[i];
-        if (c.isSpace() || c == '_' || c == '-' || c == '.' || c == '/' || c == '\\' || c == ':') {
+    for (qsizetype i = 0; i < input.size(); ) {
+        qsizetype len = 1;
+        const char32_t cp = codePointAt(input, i, len);
+        if (QChar::isSpace(cp) || cp == '_' || cp == '-' || cp == '.' || cp == '/' || cp == '\\' || cp == ':') {
             if (!current.isEmpty()) {
                 words.append(current);
                 current.clear();
             }
-        } else if (c.isUpper()) {
+        } else if (QChar::isUpper(cp)) {
             bool isBoundary = false;
             if (!current.isEmpty()) {
-                QChar prev = current.back();
-                if (prev.isLower() || prev.isDigit()) {
+                if (QChar::isLower(prevCp) || QChar::isDigit(prevCp)) {
                     isBoundary = true;
-                } else if (prev.isUpper() && i + 1 < input.size() && input[i + 1].isLower()) {
-                    isBoundary = true;
+                } else if (QChar::isUpper(prevCp) && i + len < input.size()) {
+                    qsizetype nextLen = 1;
+                    const char32_t nextCp = codePointAt(input, i + len, nextLen);
+                    if (QChar::isLower(nextCp)) {
+                        isBoundary = true;
+                    }
                 }
             }
             if (isBoundary) {
                 words.append(current);
                 current.clear();
             }
-            current.append(c);
+            current.append(QStringView(input).mid(i, len));
+            prevCp = cp;
         } else {
-            current.append(c);
+            current.append(QStringView(input).mid(i, len));
+            prevCp = cp;
         }
+        i += len;
     }
 
     if (!current.isEmpty()) {
@@ -138,9 +188,8 @@ QString CaseConverter::toCamelCase(const QString& input)
         if (words.isEmpty()) return QString();
         QString res = words[0].toLower();
         for (int i = 1; i < words.size(); ++i) {
-            QString w = words[i].toLower();
+            const QString w = capitalizeWord(words[i]);
             if (!w.isEmpty()) {
-                w[0] = w[0].toUpper();
                 res.append(w);
             }
         }
@@ -154,9 +203,8 @@ QString CaseConverter::toPascalCase(const QString& input)
         QStringList words = splitWords(line);
         QString res;
         for (const QString& word : words) {
-            QString w = word.toLower();
+            const QString w = capitalizeWord(word);
             if (!w.isEmpty()) {
-                w[0] = w[0].toUpper();
                 res.append(w);
             }
         }
@@ -238,22 +286,24 @@ CaseStats CaseConverter::analyze(const QString& input)
         return stats;
     }
 
-    stats.lineCount = static_cast<int>(input.split('\n').size());
+    stats.lineCount = 1 + static_cast<int>(input.count('\n'));
 
     bool inWord = false;
-    for (const QChar& c : input) {
-        if (!c.isSpace()) {
-            stats.charWithoutSpaces++;
+    for (qsizetype i = 0; i < input.size(); ) {
+        qsizetype len = 1;
+        const char32_t cp = codePointAt(input, i, len);
+        if (!QChar::isSpace(cp)) {
+            stats.charWithoutSpaces += static_cast<int>(len);
         }
-        if (c.isUpper()) {
+        if (QChar::isUpper(cp)) {
             stats.uppercaseCount++;
-        } else if (c.isLower()) {
+        } else if (QChar::isLower(cp)) {
             stats.lowercaseCount++;
-        } else if (c.isDigit()) {
+        } else if (QChar::isDigit(cp)) {
             stats.digitCount++;
         }
 
-        if (c.isLetterOrNumber()) {
+        if (QChar::isLetterOrNumber(cp)) {
             if (!inWord) {
                 stats.wordCount++;
                 inWord = true;
@@ -261,6 +311,7 @@ CaseStats CaseConverter::analyze(const QString& input)
         } else {
             inWord = false;
         }
+        i += len;
     }
     return stats;
 }

@@ -152,7 +152,16 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     });
     retranslate();
 }
-TextFileRecoveryPage::~TextFileRecoveryPage() { if (m_cancelToken) m_cancelToken->store(true); static_cast<void>(m_ai->disconnect(this)); m_ai->reset(); }
+TextFileRecoveryPage::~TextFileRecoveryPage() {
+    m_progressPoll.stop();
+    if (m_cancelToken) m_cancelToken->store(true);
+    static_cast<void>(m_analysis.disconnect(this));
+    static_cast<void>(m_export.disconnect(this));
+    if (m_analysis.isRunning()) { m_analysis.cancel(); m_analysis.waitForFinished(); }
+    if (m_export.isRunning()) { m_export.cancel(); m_export.waitForFinished(); }
+    static_cast<void>(m_ai->disconnect(this));
+    m_ai->reset();
+}
 std::optional<Encoding> TextFileRecoveryPage::forcedEncoding() const {
     return m_source->currentData().toInt() < 0 ? std::nullopt : std::optional{static_cast<Encoding>(m_source->currentData().toInt())};
 }

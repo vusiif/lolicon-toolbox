@@ -9,6 +9,9 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QEvent>
+#include <QByteArrayView>
+#include <QStringDecoder>
+#include <QVariant>
 
 Base64Page::Base64Page(QWidget* parent) : ToolPage(parent)
 {
@@ -84,7 +87,18 @@ Base64Page::Base64Page(QWidget* parent) : ToolPage(parent)
         if (bytes.isEmpty()) { setStatus(Status::Empty); return; }
         const auto result = Base64Codec::decode(std::string(bytes.constData(), bytes.size()));
         if (!result) { m_output->clear(); setStatus(Status::Invalid); return; }
-        m_output->setPlainText(QString::fromUtf8(result->data(), static_cast<qsizetype>(result->size())));
+        QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
+        const QByteArrayView view(result->data(), static_cast<qsizetype>(result->size()));
+        const QString decodedText = decoder(view);
+        if (decoder.hasError()) {
+            const QByteArray raw(result->data(), static_cast<qsizetype>(result->size()));
+            m_output->setPlainText(QString::fromLatin1(raw.toHex(' ').toUpper()));
+            m_statusLabel->setProperty("binaryDecodedSize", static_cast<qint64>(raw.size()));
+            setStatus(Status::Decoded);
+            return;
+        }
+        m_statusLabel->setProperty("binaryDecodedSize", QVariant());
+        m_output->setPlainText(decodedText);
         setStatus(Status::Decoded);
     });
     connect(m_clear, &ElaPushButton::clicked, this, [this] {
@@ -100,13 +114,24 @@ Base64Page::Base64Page(QWidget* parent) : ToolPage(parent)
 void Base64Page::setStatus(const Status status)
 {
     m_status = status;
+    if (status != Status::Decoded) {
+        m_statusLabel->setProperty("binaryDecodedSize", QVariant());
+    }
+    const bool isBinaryDecoded = status == Status::Decoded && m_statusLabel->property("binaryDecodedSize").isValid();
     ui::setTone(m_statusLabel, status == Status::Empty || status == Status::Invalid ? ui::Tone::Danger
-        : status == Status::Ready ? ui::Tone::Secondary : ui::Tone::Success);
+        : (status == Status::Ready || isBinaryDecoded) ? ui::Tone::Secondary : ui::Tone::Success);
     switch (status) {
     case Status::Ready: m_statusLabel->clear(); break;
     case Status::Empty: m_statusLabel->setText(tr("Input is empty")); break;
     case Status::Encoded: m_statusLabel->setText(tr("Encoded successfully")); break;
-    case Status::Decoded: m_statusLabel->setText(tr("Decoded successfully")); break;
+    case Status::Decoded:
+        if (isBinaryDecoded) {
+            m_statusLabel->setText(tr("Decoded %1 non-UTF-8 bytes (shown as hex)")
+                .arg(m_statusLabel->property("binaryDecodedSize").toLongLong()));
+        } else {
+            m_statusLabel->setText(tr("Decoded successfully"));
+        }
+        break;
     case Status::Invalid: m_statusLabel->setText(tr("Invalid Base64 input")); break;
     case Status::Copied: m_statusLabel->setText(tr("Copied to clipboard")); break;
     }

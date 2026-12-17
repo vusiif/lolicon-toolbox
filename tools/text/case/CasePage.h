@@ -7,6 +7,7 @@ class ElaPlainTextEdit;
 class ElaPushButton;
 class QGridLayout;
 class QLabel;
+class QTimer;
 
 namespace case_converter {
 
@@ -63,6 +64,7 @@ private:
     QGridLayout* m_previewGrid = nullptr;
     int m_previewColumns = 0;
     QList<FormatCard> m_cards;
+    QTimer* m_debounceTimer = nullptr;
 };
 
 } // namespace case_converter

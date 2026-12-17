@@ -265,7 +265,14 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     selectMode(0);
     retranslate();
 }
-MojibakePage::~MojibakePage() { if (m_cancellation) m_cancellation->store(true); static_cast<void>(m_ai->disconnect(this)); m_ai->reset(); }
+MojibakePage::~MojibakePage() {
+    m_progressPoll.stop();
+    if (m_cancellation) m_cancellation->store(true);
+    static_cast<void>(m_watcher.disconnect(this));
+    if (m_watcher.isRunning()) { m_watcher.cancel(); m_watcher.waitForFinished(); }
+    static_cast<void>(m_ai->disconnect(this));
+    m_ai->reset();
+}
 void MojibakePage::selectMode(const int index) {
     m_pages->setCurrentIndex(index);
     for (int i = 0; i < 4; ++i) { m_modes[i]->setChecked(i == index); styleMode(m_modes[i], i == index); }

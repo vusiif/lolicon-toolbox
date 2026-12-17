@@ -2,10 +2,42 @@
 #include <QTextBoundaryFinder>
 #include <QElapsedTimer>
 #include <QCryptographicHash>
-#include <QSet>
 #include <algorithm>
 #include <stdexcept>
+#include <vector>
 namespace textstyle {
+namespace {
+qsizetype utf8ByteLength(const QStringView chunk) {
+    qsizetype bytes = 0;
+    for (qsizetype i = 0; i < chunk.size(); ++i) {
+        const char16_t u = chunk[i].unicode();
+        if (u < 0x80) {
+            bytes += 1;
+        } else if (u < 0x800) {
+            bytes += 2;
+        } else if (QChar::isHighSurrogate(u) && i + 1 < chunk.size() && chunk[i + 1].isLowSurrogate()) {
+            bytes += 4;
+            ++i;
+        } else {
+            bytes += 3;
+        }
+    }
+    return bytes;
+}
+bool isBlankGrapheme(const QStringView grapheme) {
+    for (qsizetype i = 0; i < grapheme.size(); ) {
+        char32_t c = grapheme[i].unicode();
+        if (QChar::isHighSurrogate(c) && i + 1 < grapheme.size() && grapheme[i + 1].isLowSurrogate()) {
+            c = QChar::surrogateToUcs4(grapheme[i], grapheme[i + 1]);
+            i += 2;
+        } else {
+            ++i;
+        }
+        if (!white(c)) return false;
+    }
+    return true;
+}
+}
 uint64_t Random::next() { if (m_check) m_check(); ++m_calls; m_state += UINT64_C(0x9E3779B97F4A7C15); auto z = m_state; z = (z ^ (z >> 30)) * UINT64_C(0xBF58476D1CE4E5B9); z = (z ^ (z >> 27)) * UINT64_C(0x94D049BB133111EB); return z ^ (z >> 31); }
 uint64_t Random::sample(const uint64_t b, const std::function<uint64_t()>& raw) { if (!b) throw std::invalid_argument("zero random bound"); const auto threshold = (static_cast<uint64_t>(0) - b) % b; for (;;) { if (const auto x = raw(); x >= threshold) return x % b; } }
 uint64_t Random::bounded(const uint64_t b) { return sample(b, [this] { return next(); }); }
@@ -68,13 +100,16 @@ Result Engine::transform(const QString& input, std::shared_ptr<const Definition>
         for (const auto& w : control.protectedWords) { const auto trimmed = w.trimmed(); if (!trimmed.isEmpty() && !sortedProtected.contains(trimmed)) sortedProtected.append(trimmed); }
         std::sort(sortedProtected.begin(), sortedProtected.end(), [](const QString& a, const QString& b) { return a.size() > b.size(); });
         Random random(seedValue, check); Result result; result.stats.inputBytes = utf8.size(); qsizetype outBytes = 0, outUnits = 0;
-        auto append = [&](QString& buffer, const QStringView chunk) { const auto bytes = chunk.toUtf8().size(); if (outBytes + bytes > MaxOutputBytes || outUnits + chunk.size() > MaxOutputUnits) throw Error::OutputTooLarge; buffer.append(chunk); outBytes += bytes; outUnits += chunk.size(); };
+        result.output.reserve(text.size());
+        auto append = [&](QString& buffer, const QStringView chunk) { const auto bytes = utf8ByteLength(chunk); if (outBytes + bytes > MaxOutputBytes || outUnits + chunk.size() > MaxOutputUnits) throw Error::OutputTooLarge; buffer.append(chunk); outBytes += bytes; outUnits += chunk.size(); };
+        QList<qsizetype> boundaries; QList<bool> spaces; std::vector<uint8_t> isEnd; QList<uint64_t> weights;
         qsizetype start = 0;
         do {
             check(); const auto newline = text.indexOf('\n', start); const auto end = newline < 0 ? text.size() : newline;
             const auto line = text.mid(start, end - start); QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, line);
-            QList<qsizetype> boundaries{0}; QList<bool> spaces; QSet<qsizetype> ends; qsizetype prev = 0, boundary;
-            while ((boundary = finder.toNextBoundary()) >= 0) { check(); boundaries.append(boundary); ends.insert(boundary); bool blank = true; for (auto c : QStringView(line).mid(prev, boundary - prev).toUcs4()) blank &= white(c); spaces.append(blank); prev = boundary; }
+            boundaries.clear(); boundaries.append(0); spaces.clear(); isEnd.assign(static_cast<size_t>(line.size() + 1), 0); isEnd[0] = 1;
+            qsizetype prev = 0, boundary;
+            while ((boundary = finder.toNextBoundary()) >= 0) { check(); boundaries.append(boundary); isEnd[static_cast<size_t>(boundary)] = 1; spaces.append(isBlankGrapheme(QStringView(line).mid(prev, boundary - prev))); prev = boundary; }
             int first = 0, last = spaces.size(); while (first < last && spaces[first]) ++first; while (last > first && spaces[last - 1]) --last;
             const auto bodyStart = boundaries[first], bodyEnd = boundaries[last]; QString leading, body, trailing;
             append(leading, QStringView(line).left(bodyStart));
@@ -83,7 +118,7 @@ Result Engine::transform(const QString& input, std::shared_ptr<const Definition>
                 check(); const auto pos = boundaries[token];
                 qsizetype protectedEnd = -1;
                 for (const auto& pw : sortedProtected) {
-                    if (const auto stop = pos + pw.size(); stop <= bodyEnd && ends.contains(stop) && QStringView(line).mid(pos, pw.size()) == pw) {
+                    if (const auto stop = pos + pw.size(); stop <= bodyEnd && isEnd[static_cast<size_t>(stop)] && QStringView(line).mid(pos, pw.size()) == pw) {
                         protectedEnd = stop;
                         break;
                     }
@@ -95,10 +130,10 @@ Result Engine::transform(const QString& input, std::shared_ptr<const Definition>
                 }
                 const auto scalar = QChar::isHighSurrogate(line[pos].unicode()) ? QChar::surrogateToUcs4(line[pos], line[pos + 1]) : static_cast<char32_t>(line[pos].unicode());
                 const Rule* match = nullptr;
-                if (const auto rules = index.constFind(scalar); rules != index.cend()) for (auto* rule : *rules) { check(); if (const auto stop = pos + rule->source.size(); stop <= bodyEnd && ends.contains(stop) && QStringView(line).mid(pos, rule->source.size()) == rule->source) { match = rule; break; } }
+                if (const auto rules = index.constFind(scalar); rules != index.cend()) for (auto* rule : *rules) { check(); if (const auto stop = pos + rule->source.size(); stop <= bodyEnd && isEnd[static_cast<size_t>(stop)] && QStringView(line).mid(pos, rule->source.size()) == rule->source) { match = rule; break; } }
                 if (!match) { append(body, QStringView(line).mid(pos, boundaries[token + 1] - pos)); ++token; continue; }
                 ++result.stats.matched;
-                if (random.gate(preset.replaceRate)) { QList<uint64_t> weights; for (const auto& c : match->choices) weights.append(c.weight); append(body, match->choices[random.choose(weights)].text); ++result.stats.replaced; }
+                if (random.gate(preset.replaceRate)) { weights.clear(); for (const auto& c : match->choices) weights.append(c.weight); append(body, match->choices[random.choose(weights)].text); ++result.stats.replaced; }
                 else append(body, match->source);
                 const auto stop = pos + match->source.size(); while (boundaries[token] < stop) ++token;
             }

@@ -43,6 +43,7 @@ private slots:
     void guideIsVerified();
     void glossaryIsByteProven();
     void repairUnitsCoverDamage();
+    void fitsAndCandidates();
     void detectsReplacementConvention();
     void analyzerOffersCandidate();
     void fileAnalysis();
@@ -240,6 +241,36 @@ void TestLossyGbk::repairUnitsCoverDamage() {
     const auto ranged = LossyGbkRecovery::repairUnits(subpart, 0, std::min<qsizetype>(subpart.text.size(), 900), 8);
     QVERIFY(std::ranges::any_of(ranged, [](const RepairUnit& u) { return u.maxLength > u.minLength; }));
     QVERIFY(std::ranges::all_of(ranged, [](const RepairUnit& u) { return u.minLength >= 1; }));
+}
+void TestLossyGbk::fitsAndCandidates() {
+    const QString truth = QStringLiteral("警察到达现场的时候，房间里的灯还开着。死者倒在书桌旁边，手里握着一支钢笔。");
+    const QString damaged = LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte);
+    const auto r = LossyGbkRecovery::recover(damaged);
+    QVERIFY(r.success);
+    QCOMPARE(r.text.size(), truth.size());
+    const auto units = LossyGbkRecovery::repairUnits(r, 0, r.text.size(), 4);
+    QVERIFY(!units.isEmpty());
+
+    const auto& unit = units.first();
+    const QString truthSpan = truth.mid(unit.textBegin, unit.textEnd - unit.textBegin);
+    QVERIFY(LossyGbkRecovery::fits(r, unit.textBegin, unit.textEnd, truthSpan));
+    QVERIFY(!LossyGbkRecovery::fits(r, unit.textBegin, unit.textEnd, truthSpan + u'多'));
+    QVERIFY(!LossyGbkRecovery::fits(r, unit.textBegin, unit.textEnd, QString(unit.textEnd - unit.textBegin, u'A')));
+
+    const qsizetype exactIdx = r.evidence.indexOf(static_cast<char>(CharEvidence::Exact));
+    QVERIFY(exactIdx >= 0);
+    QVERIFY(!LossyGbkRecovery::fits(r, exactIdx, exactIdx + 1, truth.mid(exactIdx, 1)));
+
+    const auto cands = LossyGbkRecovery::candidates(r, unit.textBegin, unit.textEnd, 8);
+    QVERIFY(!cands.isEmpty());
+    QVERIFY(cands.size() <= 8);
+    for (qsizetype i = 0; i < cands.size(); ++i) {
+        QCOMPARE(cands[i].text.size(), unit.textEnd - unit.textBegin);
+        QVERIFY(LossyGbkRecovery::fits(r, unit.textBegin, unit.textEnd, cands[i].text));
+        if (i > 0) QVERIFY(cands[i - 1].score >= cands[i].score);
+    }
+    QVERIFY(LossyGbkRecovery::candidates(r, unit.textBegin, unit.textEnd, 0).isEmpty());
+    QVERIFY(LossyGbkRecovery::candidates(r, unit.textBegin, unit.textEnd, 5, 0).isEmpty());
 }
 void TestLossyGbk::detectsReplacementConvention() {
     const auto truth = readFixture("lossy_gbk_prose.txt").left(300);
