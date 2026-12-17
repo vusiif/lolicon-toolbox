@@ -21,6 +21,7 @@ ImageBoundary parsePng(QIODevice& device) {
         return b;
     }
 
+    const qint64 totalSize = device.size();
     qint64 offset = 8;
     while (!device.atEnd()) {
         const QByteArray lengthBytes = device.read(4);
@@ -34,8 +35,17 @@ ImageBoundary parsePng(QIODevice& device) {
         const QByteArray typeBytes = device.read(4);
         if (typeBytes.size() < 4) break;
 
-        offset += 4 + 4 + length + 4; // length + type + data + crc
+        const qint64 chunkEnd = offset + 4 + 4 + static_cast<qint64>(length) + 4; // length + type + data + crc
+        if (chunkEnd > totalSize) {
+            b.error = QStringLiteral("Incomplete PNG: truncated chunk.");
+            return b;
+        }
+        offset = chunkEnd;
         if (typeBytes == "IEND") {
+            if (length != 0) {
+                b.error = QStringLiteral("Invalid PNG IEND chunk length.");
+                return b;
+            }
             b.valid = true;
             b.imageBytes = offset;
             return b;
@@ -67,33 +77,39 @@ ImageBoundary parseJpeg(QIODevice& device) {
 
     while (pos < totalSize) {
         if (!device.seek(pos)) break;
-        const QByteArray markerPrefix = device.read(2);
-        if (markerPrefix.size() < 2) break;
+        char ch = 0;
+        if (!device.getChar(&ch)) break;
+        pos++;
 
-        const auto m0 = static_cast<quint8>(markerPrefix[0]);
-        const auto m1 = static_cast<quint8>(markerPrefix[1]);
-
-        if (m0 != 0xFF) {
-            // Out of sync, scan byte by byte for next marker
-            pos++;
+        if (static_cast<quint8>(ch) != 0xFF) {
+            // Out of sync, continue scanning for next marker prefix
             continue;
         }
 
+        // Skip consecutive 0xFF fill/padding bytes before marker code
+        quint8 m1 = 0xFF;
+        while (m1 == 0xFF) {
+            if (!device.getChar(&ch)) {
+                pos = totalSize;
+                break;
+            }
+            pos++;
+            m1 = static_cast<quint8>(ch);
+        }
+        if (m1 == 0xFF) break;
+
         if (m1 == 0xD9) { // EOI marker
             b.valid = true;
-            b.imageBytes = pos + 2;
+            b.imageBytes = pos;
             return b;
         }
 
-        if (m1 == 0x00 || (m1 >= 0xD0 && m1 <= 0xD7)) {
-            // Escaped 0xFF or Restart markers without length
-            pos += 2;
+        if (m1 == 0x00 || m1 == 0x01 || (m1 >= 0xD0 && m1 <= 0xD7)) {
+            // Escaped 0xFF, TEM (0x01), or Restart markers without length
             continue;
         }
 
         if (m1 == 0xDA) { // SOS (Start of Scan) - Entropy coded data follows
-            pos += 2;
-            device.seek(pos);
             const QByteArray lenBytes = device.read(2);
             if (lenBytes.size() < 2) break;
             const quint16 headerLen = (static_cast<quint8>(lenBytes[0]) << 8) | static_cast<quint8>(lenBytes[1]);
@@ -101,31 +117,63 @@ ImageBoundary parseJpeg(QIODevice& device) {
                 b.error = QStringLiteral("Corrupted JPEG SOS segment length.");
                 return b;
             }
+            if (headerLen > totalSize - pos) break;
             pos += headerLen;
 
-            // Scan through entropy data until next marker that is not 0x00 or RST (0xD0..0xD7)
-            device.seek(pos);
-            while (pos < totalSize) {
-                char ch;
-                if (!device.getChar(&ch)) break;
-                pos++;
-                if (static_cast<quint8>(ch) == 0xFF) {
-                    char nextCh;
-                    if (!device.getChar(&nextCh)) break;
-                    pos++;
-                    const auto nextByte = static_cast<quint8>(nextCh);
-                    if (nextByte == 0xD9) { // EOI
+            // Chunked scan through entropy data until next marker that is not 0x00 or RST (0xD0..0xD7)
+            if (!device.seek(pos)) break;
+            QByteArray buffer;
+            buffer.resize(static_cast<qsizetype>(std::min<qint64>(ChunkSize, totalSize - pos)));
+            bool inFillFf = false;
+            qint64 ffStartPos = -1;
+            bool foundNextMarker = false;
+
+            while (pos < totalSize && !foundNextMarker) {
+                const qint64 toRead = std::min<qint64>(buffer.size(), totalSize - pos);
+                const qint64 n = device.read(buffer.data(), toRead);
+                if (n <= 0) break;
+
+                const auto* data = reinterpret_cast<const quint8*>(buffer.constData());
+                for (qint64 i = 0; i < n; ++i) {
+                    const quint8 byte = data[i];
+                    const qint64 bytePos = pos + i;
+
+                    if (!inFillFf) {
+                        if (byte == 0xFF) {
+                            inFillFf = true;
+                            ffStartPos = bytePos;
+                        }
+                        continue;
+                    }
+
+                    if (byte == 0xFF) {
+                        // Consecutive 0xFF fill/padding bytes before marker
+                        continue;
+                    }
+
+                    inFillFf = false;
+                    if (byte == 0x00 || (byte >= 0xD0 && byte <= 0xD7)) {
+                        // Stuffed 0xFF or RST0..RST7 marker inside entropy stream
+                        continue;
+                    }
+
+                    if (byte == 0xD9) { // EOI
                         b.valid = true;
-                        b.imageBytes = pos;
+                        b.imageBytes = bytePos + 1;
                         return b;
                     }
-                    if (nextByte != 0x00 && (nextByte < 0xD0 || nextByte > 0xD7)) {
-                        // Found a non-restart marker, back up to marker start
-                        pos -= 2;
-                        break;
-                    }
+
+                    // Found a non-restart marker (including TEM 0x01 or another segment)
+                    pos = ffStartPos;
+                    foundNextMarker = true;
+                    break;
+                }
+
+                if (!foundNextMarker) {
+                    pos += n;
                 }
             }
+            if (!foundNextMarker) break;
             continue;
         }
 
@@ -137,7 +185,8 @@ ImageBoundary parseJpeg(QIODevice& device) {
             b.error = QStringLiteral("Corrupted JPEG segment length.");
             return b;
         }
-        pos += 2 + markerLen;
+        if (markerLen > totalSize - pos) break;
+        pos += markerLen;
     }
 
     b.error = QStringLiteral("Incomplete JPEG: EOI marker was not found.");

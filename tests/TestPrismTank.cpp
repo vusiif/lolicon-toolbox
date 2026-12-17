@@ -12,6 +12,7 @@ private slots:
     void testStripeInterleaving();
     void testHighLowFrequency();
     void testGratingMask();
+    void testGratingPhaseRevealsAAndB();
     void testAlignModes();
     void testContrastRevealer();
 };
@@ -143,14 +144,70 @@ void TestPrismTank::testGratingMask() {
     cfg.maskColor = Qt::black;
 
     QImage masked = PrismTank::applyGratingMask(img, cfg);
-    QCOMPARE(masked.pixel(0, 0), qRgb(0, 0, 0));     // (0+0)%2 == 0 -> masked
-    QCOMPARE(masked.pixel(1, 0), qRgb(255, 255, 255)); // (1+0)%2 == 1 -> kept
+    QCOMPARE(masked.pixel(0, 0), qRgb(255, 255, 255)); // (0+0)%2 == 0 -> kept (reveals Image A)
+    QCOMPARE(masked.pixel(1, 0), qRgb(0, 0, 0));       // (1+0)%2 == 1 -> masked (hides Image B)
 
-    // Now shift offset by 1
+    // Now shift offset by 1 (pitch)
     cfg.offset = 1;
     QImage shifted = PrismTank::applyGratingMask(img, cfg);
-    QCOMPARE(shifted.pixel(0, 0), qRgb(255, 255, 255)); // (0+1)%2 == 1 -> kept
-    QCOMPARE(shifted.pixel(1, 0), qRgb(0, 0, 0));       // (1+1)%2 == 0 -> masked
+    QCOMPARE(shifted.pixel(0, 0), qRgb(0, 0, 0));       // (0+1)%2 == 1 -> masked (hides Image A)
+    QCOMPARE(shifted.pixel(1, 0), qRgb(255, 255, 255)); // (1+1)%2 == 0 -> kept (reveals Image B)
+}
+
+void TestPrismTank::testGratingPhaseRevealsAAndB() {
+    const int w = 24;
+    const int h = 24;
+    QImage imgA(w, h, QImage::Format_RGB32);
+    QImage imgB(w, h, QImage::Format_RGB32);
+    imgA.fill(Qt::red);
+    imgB.fill(Qt::blue);
+
+    const std::pair<SynthesisMode, int> cases[] = {
+        {SynthesisMode::Checkerboard, 1},
+        {SynthesisMode::Checkerboard, 2},
+        {SynthesisMode::VerticalStripes, 2},
+        {SynthesisMode::HorizontalStripes, 2},
+    };
+
+    for (const auto& [mode, pitch] : cases) {
+        PrismOptions opts;
+        opts.mode = mode;
+        opts.pitch = pitch;
+        const auto res = PrismTank::generate(imgA, imgB, opts);
+        QVERIFY(res.success);
+
+        GratingOverlayConfig cfg;
+        cfg.enabled = true;
+        cfg.gratingType = mode;
+        cfg.pitch = pitch;
+        cfg.maskColor = Qt::black;
+
+        // offset == 0 must reveal Image A (red) and mask Image B (blue)
+        cfg.offset = 0;
+        const QImage revealA = PrismTank::applyGratingMask(res.resultImage, cfg);
+        int redCount = 0;
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                const QRgb px = revealA.pixel(x, y);
+                QVERIFY(px == qRgb(255, 0, 0) || px == qRgb(0, 0, 0));
+                if (px == qRgb(255, 0, 0)) ++redCount;
+            }
+        }
+        QVERIFY(redCount > 0);
+
+        // offset == pitch must reveal Image B (blue) and mask Image A (red)
+        cfg.offset = pitch;
+        const QImage revealB = PrismTank::applyGratingMask(res.resultImage, cfg);
+        int blueCount = 0;
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                const QRgb px = revealB.pixel(x, y);
+                QVERIFY(px == qRgb(0, 0, 255) || px == qRgb(0, 0, 0));
+                if (px == qRgb(0, 0, 255)) ++blueCount;
+            }
+        }
+        QVERIFY(blueCount > 0);
+    }
 }
 
 void TestPrismTank::testAlignModes() {

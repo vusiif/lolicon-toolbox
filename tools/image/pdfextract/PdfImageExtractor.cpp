@@ -89,6 +89,8 @@ QImage pixmapToQImage(fz_context* ctx, fz_pixmap* pix) {
 
     fz_pixmap* rgbPix = nullptr;
     bool freeRgbPix = false;
+    fz_var(rgbPix);
+    fz_var(freeRgbPix);
 
     // Convert CMYK or other non-RGB colorspaces to standard RGB
     if (pix->colorspace && pix->colorspace != fz_device_rgb(ctx) && pix->colorspace != fz_device_gray(ctx)) {
@@ -98,6 +100,7 @@ QImage pixmapToQImage(fz_context* ctx, fz_pixmap* pix) {
         }
         fz_catch(ctx) {
             rgbPix = nullptr;
+            freeRgbPix = false;
         }
     } else {
         rgbPix = pix;
@@ -126,8 +129,8 @@ QImage pixmapToQImage(fz_context* ctx, fz_pixmap* pix) {
             const QImage view(samples, w, h, stride, QImage::Format_Grayscale8);
             if (!view.isNull()) result = view.copy();
         } else if (n == 2 && rgbPix->alpha) {
-            // Gray + Alpha
-            QImage tmp(w, h, QImage::Format_ARGB32);
+            // Gray + Alpha (MuPDF pixmaps use premultiplied alpha)
+            QImage tmp(w, h, QImage::Format_ARGB32_Premultiplied);
             if (!tmp.isNull()) {
                 for (int y = 0; y < h; ++y) {
                     const unsigned char* src = samples + static_cast<qsizetype>(y) * stride;
@@ -203,24 +206,28 @@ QImage loadImage(fz_context* ctx, pdf_document* doc, pdf_obj* obj,
 
 QByteArray loadDirectJpeg(fz_context* ctx, pdf_obj* obj) {
     fz_buffer* buffer = nullptr;
+    bool validDims = false;
     fz_var(buffer);
+    fz_var(validDims);
 
     fz_try(ctx) {
         const int w = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Width)));
         const int h = pdf_to_int(ctx, pdf_dict_get(ctx, obj, PDF_NAME(Height)));
-        if (w <= 0 || h <= 0 || w > MaxImageDimension || h > MaxImageDimension) {
-            return {};
+        validDims = (w > 0 && h > 0 && w <= MaxImageDimension && h <= MaxImageDimension);
+        if (validDims) {
+            pdf_obj* filter = pdf_dict_get(ctx, obj, PDF_NAME(Filter));
+            if (pdf_is_array(ctx, filter) && pdf_array_len(ctx, filter) == 1) {
+                filter = pdf_array_get(ctx, filter, 0);
+            }
+            if (pdf_name_eq(ctx, filter, PDF_NAME(DCTDecode))) {
+                buffer = pdf_load_raw_stream(ctx, obj);
+            }
         }
-        pdf_obj* filter = pdf_dict_get(ctx, obj, PDF_NAME(Filter));
-        if (pdf_is_array(ctx, filter) && pdf_array_len(ctx, filter) == 1) {
-            filter = pdf_array_get(ctx, filter, 0);
-        }
-        if (pdf_name_eq(ctx, filter, PDF_NAME(DCTDecode))) buffer = pdf_load_raw_stream(ctx, obj);
     }
     fz_catch(ctx) {
         return {};
     }
-    if (!buffer) return {};
+    if (!validDims || !buffer) return {};
 
     QByteArray result;
     unsigned char* data = nullptr;
@@ -387,6 +394,7 @@ ScanResult PdfImageExtractor::scan(const QString& path,
 
     pdf_document* doc = nullptr;
     const QByteArray pathUtf8 = path.toUtf8();
+    fz_var(doc);
 
     fz_try(ctx) {
         doc = pdf_open_document(ctx, pathUtf8.constData());
@@ -402,6 +410,7 @@ ScanResult PdfImageExtractor::scan(const QString& path,
     }
 
     int pageCount = 0;
+    fz_var(pageCount);
     fz_try(ctx) {
         pageCount = pdf_count_pages(ctx, doc);
     }
@@ -412,9 +421,18 @@ ScanResult PdfImageExtractor::scan(const QString& path,
     }
 
     result.pageCount = pageCount;
-    int nextId = 1;
+    const int maxPages = std::clamp(options.maxPages, 1, MaxScanPages);
+    const int maxImages = std::clamp(options.maxImages, 1, MaxImages);
+    const int scanPageCount = std::min(pageCount, maxPages);
+    if (pageCount > maxPages) {
+        result.truncated = true;
+        result.warning = QStringLiteral("Scan stopped at page limit (%1 of %2 pages).").arg(maxPages).arg(pageCount);
+    }
 
-    for (int p = 0; p < pageCount; ++p) {
+    int nextId = 1;
+    bool hitImageLimit = false;
+
+    for (int p = 0; p < scanPageCount; ++p) {
         if (cancel && cancel->load()) {
             result.cancelled = true;
             pdf_drop_document(ctx, doc);
@@ -422,7 +440,7 @@ ScanResult PdfImageExtractor::scan(const QString& path,
         }
 
         if (progress) {
-            progress(p + 1, pageCount, QStringLiteral("Scanning page %1 of %2...").arg(p + 1).arg(pageCount));
+            progress(p + 1, scanPageCount, QStringLiteral("Scanning page %1 of %2...").arg(p + 1).arg(scanPageCount));
         }
 
         pdf_page* page = nullptr;
@@ -445,6 +463,13 @@ ScanResult PdfImageExtractor::scan(const QString& path,
             if ((entry.isMask && !options.includeMasks) ||
                 entry.width < options.minWidth || entry.height < options.minHeight) continue;
 
+            if (result.images.size() >= maxImages) {
+                result.truncated = true;
+                result.warning = QStringLiteral("Scan stopped at image limit (%1 images).").arg(maxImages);
+                hitImageLimit = true;
+                break;
+            }
+
             const int maxDim = std::max(1, options.thumbnailMaxDim);
             QSize thumbSize(entry.width, entry.height);
             if (thumbSize.width() > maxDim || thumbSize.height() > maxDim) {
@@ -462,6 +487,9 @@ ScanResult PdfImageExtractor::scan(const QString& path,
         pdf_drop_page(ctx, page);
         if (cancel && cancel->load()) {
             result.cancelled = true;
+            break;
+        }
+        if (hitImageLimit) {
             break;
         }
     }
@@ -547,6 +575,7 @@ ExtractionResult PdfImageExtractor::exportImages(const QString& path,
 
     pdf_document* doc = nullptr;
     const QByteArray pathUtf8 = path.toUtf8();
+    fz_var(doc);
     fz_try(ctx) {
         doc = pdf_open_document(ctx, pathUtf8.constData());
     }
@@ -587,6 +616,7 @@ ExtractionResult PdfImageExtractor::exportImages(const QString& path,
             cachedImages.clear();
             cachedPageNumber = entry.pageNumber;
             if (entry.pageNumber >= 1) {
+                fz_var(cachedPage);
                 fz_try(ctx) {
                     cachedPage = pdf_load_page(ctx, doc, entry.pageNumber - 1);
                 }

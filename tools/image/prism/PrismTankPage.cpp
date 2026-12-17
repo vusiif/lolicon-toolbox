@@ -495,7 +495,7 @@ void PrismTankPage::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslate();
     }
-    QWidget::changeEvent(event);
+    ToolPage::changeEvent(event);
 }
 
 void PrismTankPage::resizeEvent(QResizeEvent* event) {
@@ -733,6 +733,7 @@ void PrismTankPage::dropEvent(QDropEvent* event) {
             if (!img.isNull()) {
                 if (m_imageA.isNull()) {
                     loadImageA(localPath);
+                    return;
                 } else if (m_imageB.isNull()) {
                     loadImageB(localPath);
                     generatePrism();

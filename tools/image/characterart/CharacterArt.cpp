@@ -1,4 +1,5 @@
 #include "CharacterArt.h"
+#include <QtGlobal>
 #include <QFile>
 #include <QFileInfo>
 #include <QGlyphRun>
@@ -28,23 +29,23 @@ Maple loadMaple(const QString& resource) {
     initializeMapleResource(); Maple maple;
     maple.font = QRawFont(resource, 20, QFont::PreferNoHinting);
     if (!maple.font.isValid() || maple.font.familyName() != "Maple Mono NL NFMono CN") {
-        maple.error = QStringLiteral("The bundled Maple font could not be loaded. No fallback font is used."); return maple;
+        maple.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "The bundled Maple font could not be loaded. No fallback font is used."); return maple;
     }
     // The same application resource is used for shaping full grapheme clusters.
     static const int fontId=QFontDatabase::addApplicationFont(":/characterart/MapleMonoNL-NFMono-CN-Regular.ttf");
-    if(fontId<0) { maple.error="The bundled Maple font could not be loaded. No fallback font is used."; return maple; }
+    if(fontId<0) { maple.error=QT_TRANSLATE_NOOP("CharacterArtErrors", "The bundled Maple font could not be loaded. No fallback font is used."); return maple; }
     maple.shapingFont=QFont("Maple Mono NL NFMono CN"); maple.shapingFont.setPixelSize(20);
     maple.shapingFont.setHintingPreference(QFont::PreferNoHinting); maple.shapingFont.setStyleStrategy(QFont::NoFontMerging);
     const auto advance = maple.font.advancesForGlyphIndexes(maple.font.glyphIndexesForString("M"));
-    if (advance.isEmpty()) { maple.error = "Invalid Maple font metrics."; return maple; }
+    if (advance.isEmpty()) { maple.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid Maple font metrics."); return maple; }
     maple.cell = QSize(static_cast<int>(std::ceil(advance.first().x())), static_cast<int>(std::ceil(maple.font.ascent() + maple.font.descent() + maple.font.leading())));
     maple.baseline = static_cast<int>(std::ceil(maple.font.ascent()));
-    if (maple.cell.width() <= 0 || maple.cell.height() <= 0) { maple.error = "Invalid Maple font metrics."; return maple; }
+    if (maple.cell.width() <= 0 || maple.cell.height() <= 0) { maple.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid Maple font metrics."); return maple; }
     for (const QList<QPair<QString, QString>> sets{{"basic", " .:-=+*#%@"}, {"dense", " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"}};
          const auto& [id, characters] : sets) {
         Palette palette; palette.id = id;
         for (const auto character : characters) {
-            if (!maple.font.supportsCharacter(character)) { maple.error = "The bundled Maple font does not support the built-in palette."; return maple; }
+            if (!maple.font.supportsCharacter(character)) { maple.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "The bundled Maple font does not support the built-in palette."); return maple; }
             const QString token(character);
             QImage image(maple.cell, QImage::Format_RGB32); image.fill(Qt::white);
             { QPainter painter(&image); painter.setRenderHint(QPainter::Antialiasing); painter.setRenderHint(QPainter::TextAntialiasing); painter.setPen(Qt::black); drawToken(painter, maple.font, token, QPointF(0, maple.baseline)); }
@@ -63,8 +64,8 @@ Maple loadMaple(const QString& resource) {
 CustomPalette calibrateCustom(const Maple& base, const QString& input, bool includeSpace) {
     CustomPalette result; result.maple=base; result.palette.id="custom";
     if(!base.valid()) { result.error=base.error; return result; }
-    if(input.size()>2048) { result.error="Custom characters exceed the 2048 UTF-16 unit limit."; return result; }
-    if(QString::fromUtf8(input.toUtf8())!=input) { result.error="Invalid Unicode in custom characters."; return result; }
+    if(input.size()>2048) { result.error=QT_TRANSLATE_NOOP("CharacterArtErrors", "Custom characters exceed the 2048 UTF-16 unit limit."); return result; }
+    if(QString::fromUtf8(input.toUtf8())!=input) { result.error=QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid Unicode in custom characters."); return result; }
     QList<QString> tokens; QSet<QString> seen;
     QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme,input); finder.toStart(); int start=0;
     for(int end=finder.toNextBoundary();end>=0;end=finder.toNextBoundary()) {
@@ -73,7 +74,7 @@ CustomPalette calibrateCustom(const Maple& base, const QString& input, bool incl
         seen.insert(token); tokens.append(token);
     }
     if(includeSpace && !seen.contains(" ")) tokens.append(" ");
-    if(tokens.size()<2 || tokens.size()>128) { result.error="Use 2 to 128 distinct grapheme clusters, including the optional space."; return result; }
+    if(tokens.size()<2 || tokens.size()>128) { result.error=QT_TRANSLATE_NOOP("CharacterArtErrors", "Use 2 to 128 distinct grapheme clusters, including the optional space."); return result; }
     QList<double> advances; double maxAdvance=base.cell.width();
     for(const auto& token:tokens) {
         bool supported=token.size()<=32;
@@ -110,16 +111,16 @@ CustomPalette calibrateCustom(const Maple& base, const QString& input, bool incl
 }
 LoadedImage loadImage(const QString& path) {
     if (const QFileInfo info(path); !info.isFile() || info.size() <= 0 || info.size() > MaxFileBytes)
-        return {.image = {}, .error = "Select an existing PNG or JPEG file up to 32 MiB."};
+        return {.image = {}, .error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Select an existing PNG or JPEG file up to 32 MiB.")};
     QImageReader reader(path); reader.setAutoTransform(true);
     if (const auto format = reader.format().toLower(); format != "png" && format != "jpeg" && format != "jpg")
-        return {.image = {}, .error = "Only static PNG and JPEG images are supported."};
+        return {.image = {}, .error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Only static PNG and JPEG images are supported.")};
     if (const auto size = reader.size(); !size.isValid() || size.width() > MaxDimension || size.height() > MaxDimension || static_cast<qint64>(size.width()) * size.height() > MaxSourcePixels)
-        return {.image = {}, .error = "Image exceeds the 8192-pixel dimension or 16-megapixel limit."};
+        return {.image = {}, .error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Image exceeds the 8192-pixel dimension or 16-megapixel limit.")};
     // Decode under an explicit budget; autoTransform applies EXIF orientation.
     const auto image = reader.read();
-    if (image.isNull()) return {.image = {}, .error = "Image decoding failed. The file may be damaged."};
-    if (static_cast<qint64>(image.width()) * image.height() > MaxSourcePixels) return {.image = {}, .error = "Decoded image exceeds the pixel limit."};
+    if (image.isNull()) return {.image = {}, .error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Image decoding failed. The file may be damaged.")};
+    if (static_cast<qint64>(image.width()) * image.height() > MaxSourcePixels) return {.image = {}, .error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Decoded image exceeds the pixel limit.")};
     return {.image = image, .error = {}};
 }
 int rowCount(const QSize image, const int columns, const QSize cell) {
@@ -139,16 +140,16 @@ double adjustedLuminance(const QRgb pixel, const Options& options) {
 }
 Result generate(const QImage& image, const Options& options, const Palette& palette, const QSize cell, const std::shared_ptr<std::atomic_bool>& cancel) {
     const auto failure = [](const QString& error) { Result result; result.error = error; return result; };
-    if (image.isNull() || image.width() > MaxDimension || image.height() > MaxDimension || static_cast<qint64>(image.width()) * image.height() > MaxSourcePixels) return failure("Invalid or oversized image.");
+    if (image.isNull() || image.width() > MaxDimension || image.height() > MaxDimension || static_cast<qint64>(image.width()) * image.height() > MaxSourcePixels) return failure(QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid or oversized image."));
     if (options.columns < 10 || options.columns > MaxColumns || !std::isfinite(options.brightness) || !std::isfinite(options.contrast) ||
         options.brightness < -1 || options.brightness > 1 || options.contrast < 0 || options.contrast > 3 || palette.tokens.size() < 2)
-        return failure("Invalid generation options or palette.");
+        return failure(QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid generation options or palette."));
     for (qsizetype i = 0; i < palette.tokens.size(); ++i) {
-        if (const auto& token = palette.tokens[i]; token.text.isEmpty() || !std::isfinite(token.density) || token.density < 0 || token.density > 1 || (i && token.density < palette.tokens[i - 1].density)) return failure("Invalid glyph palette.");
+        if (const auto& token = palette.tokens[i]; token.text.isEmpty() || !std::isfinite(token.density) || token.density < 0 || token.density > 1 || (i && token.density < palette.tokens[i - 1].density)) return failure(QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid glyph palette."));
     }
     const auto rows = rowCount(image.size(), options.columns, cell);
-    if (rows <= 0 || rows > MaxRows) return failure("The image is too tall at this column count. Reduce the number of columns.");
-    if (cancel && cancel->load()) return failure("Generation cancelled.");
+    if (rows <= 0 || rows > MaxRows) return failure(QT_TRANSLATE_NOOP("CharacterArtErrors", "The image is too tall at this column count. Reduce the number of columns."));
+    if (cancel && cancel->load()) return failure(QT_TRANSLATE_NOOP("CharacterArtErrors", "Generation cancelled."));
     QElapsedTimer timer; timer.start();
     // Smooth sampling after white compositing avoids fringes around transparent edges.
     QImage opaque(image.size(), QImage::Format_RGB32); opaque.fill(Qt::white);
@@ -156,8 +157,8 @@ Result generate(const QImage& image, const Options& options, const Palette& pale
     const auto sampled = opaque.scaled(options.columns, rows, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     Result result; result.columns = options.columns; result.rows = rows; result.cells.reserve(rows * options.columns);
     for (int y = 0; y < rows; ++y) {
-        if (cancel && cancel->load()) return failure("Generation cancelled.");
-        if (timer.elapsed() > 5000) return failure("Generation timed out.");
+        if (cancel && cancel->load()) return failure(QT_TRANSLATE_NOOP("CharacterArtErrors", "Generation cancelled."));
+        if (timer.elapsed() > 5000) return failure(QT_TRANSLATE_NOOP("CharacterArtErrors", "Generation timed out."));
         if (y) result.text += '\n';
         for (int x = 0; x < options.columns; ++x) {
             const auto index = static_cast<qsizetype>(std::lround((1 - adjustedLuminance(sampled.pixel(x, y), options)) * (palette.tokens.size() - 1)));
@@ -182,8 +183,8 @@ QImage render(const Result& result, const Maple& maple) {
 }
 bool saveNewFile(const QString& path, const QByteArray& bytes, QString& error) {
     QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) { error = "Could not create a new output file. Choose a path that does not already exist."; return false; }
-    if (file.write(bytes) != bytes.size() || !file.flush()) { file.close(); file.remove(); error = "Could not write the output file."; return false; }
+    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) { error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Could not create a new output file. Choose a path that does not already exist."); return false; }
+    if (file.write(bytes) != bytes.size() || !file.flush()) { file.close(); file.remove(); error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Could not write the output file."); return false; }
     return true;
 }
 }

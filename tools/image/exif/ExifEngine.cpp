@@ -1,4 +1,5 @@
 #include "ExifEngine.h"
+#include "../common/ImageIoHelpers.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -9,6 +10,7 @@
 #include <QImageReader>
 #include <QtEndian>
 #include <cmath>
+#include <limits>
 
 namespace exif_tool {
 
@@ -61,9 +63,9 @@ struct TiffContext {
     }
 };
 
-void parseTiffBlock(const quint8* tiffData, qint64 tiffSize, ExifMetadata& meta)
+bool parseTiffBlock(const quint8* tiffData, qint64 tiffSize, ExifMetadata& meta)
 {
-    if (!tiffData || tiffSize < 8) return;
+    if (!tiffData || tiffSize < 8) return false;
 
     TiffContext ctx;
     ctx.data = tiffData;
@@ -74,14 +76,14 @@ void parseTiffBlock(const quint8* tiffData, qint64 tiffSize, ExifMetadata& meta)
     } else if (tiffData[0] == 'M' && tiffData[1] == 'M') {
         ctx.littleEndian = false;
     } else {
-        return;
+        return false;
     }
 
     quint16 magic = ctx.readU16(2);
-    if (magic != 42) return;
+    if (magic != 42) return false;
 
     quint32 ifd0Offset = ctx.readU32(4);
-    if (ifd0Offset >= tiffSize) return;
+    if (ifd0Offset >= tiffSize) return false;
 
     quint32 exifIfdOffset = 0;
     quint32 gpsIfdOffset = 0;
@@ -318,6 +320,7 @@ void parseTiffBlock(const quint8* tiffData, qint64 tiffSize, ExifMetadata& meta)
             meta.rawTags["GPSCoordinates"] = meta.gps.formattedCoordinates();
         }
     }
+    return true;
 }
 
 template<class Visitor>
@@ -578,16 +581,27 @@ ExifMetadata ExifEngine::parseData(const QByteArray& data, const QString& filePa
             }
         });
         if (!parsed) return meta;
+        meta.isValid = true;
     }
     // 2. If PNG: locate eXIf chunk or IHDR
     else if (meta.fileFormat == "PNG") {
         bool reachedEnd = false;
+        bool hasIhdr = false;
         for (qsizetype pos = 8; pos < bytes.size();) {
             const auto chunk = readPngChunk(bytes, pos);
             if (!chunk.totalSize) return meta;
-            if (chunk.type == "IHDR" && chunk.payloadSize >= 8) {
-                meta.width = static_cast<int>(qFromBigEndian<quint32>(udata + pos + 8));
-                meta.height = static_cast<int>(qFromBigEndian<quint32>(udata + pos + 12));
+            if (chunk.type == "IHDR") {
+                if (chunk.payloadSize < 8) return meta;
+                const quint32 w = qFromBigEndian<quint32>(udata + pos + 8);
+                const quint32 h = qFromBigEndian<quint32>(udata + pos + 12);
+                if (w == 0 || h == 0 ||
+                    w > static_cast<quint32>(std::numeric_limits<int>::max()) ||
+                    h > static_cast<quint32>(std::numeric_limits<int>::max())) {
+                    return meta;
+                }
+                meta.width = static_cast<int>(w);
+                meta.height = static_cast<int>(h);
+                hasIhdr = true;
             } else if (chunk.type == "eXIf") {
                 parseTiffBlock(udata + pos + 8, chunk.payloadSize, meta);
             } else if (chunk.type == "IEND") {
@@ -596,7 +610,8 @@ ExifMetadata ExifEngine::parseData(const QByteArray& data, const QString& filePa
             }
             pos += chunk.totalSize;
         }
-        if (!reachedEnd) return meta;
+        if (!reachedEnd || !hasIhdr) return meta;
+        meta.isValid = true;
     }
     // 3. If WebP: locate EXIF chunk
     else if (meta.fileFormat == "WebP") {
@@ -614,15 +629,15 @@ ExifMetadata ExifEngine::parseData(const QByteArray& data, const QString& filePa
             }
             pos += chunk.totalSize;
         }
+        meta.isValid = true;
     }
     // 4. If TIFF directly
     else if (meta.fileFormat == "TIFF") {
-        parseTiffBlock(udata, data.size(), meta);
-        meta.isValid = true;
+        meta.isValid = parseTiffBlock(udata, data.size(), meta);
     }
 
     // Try QImageReader to fill width/height if missing
-    if (meta.width <= 0 || meta.height <= 0) {
+    if (meta.isValid && (meta.width <= 0 || meta.height <= 0)) {
         QImageReader reader(filePath.isEmpty() ? QString() : filePath);
         if (!filePath.isEmpty() && reader.canRead()) {
             QSize sz = reader.size();
@@ -631,33 +646,55 @@ ExifMetadata ExifEngine::parseData(const QByteArray& data, const QString& filePa
         }
     }
 
-    meta.isValid = true;
     return meta;
 }
 
 QPair<QByteArray, QStringList> ExifEngine::stripData(const QByteArray& inputData, const QString& format)
 {
-    if (format.compare("JPEG", Qt::CaseInsensitive) == 0 ||
-        format.compare("JPG", Qt::CaseInsensitive) == 0 ||
-        (inputData.size() >= 2 && reinterpret_cast<const quint8*>(inputData.constData())[0] == 0xFF && reinterpret_cast<const quint8*>(inputData.constData())[1] == 0xD8)) {
+    // Dispatch by magic bytes before extension/format hint so renamed files still strip losslessly
+    const auto* udata = reinterpret_cast<const quint8*>(inputData.constData());
+    if (inputData.size() >= 2 && udata[0] == 0xFF && udata[1] == 0xD8) {
         return stripJpeg(inputData);
     }
-    if (format.compare("PNG", Qt::CaseInsensitive) == 0 ||
-        (inputData.size() >= 8 && qstrncmp(inputData.constData(), "\x89PNG\r\n\x1a\n", 8) == 0)) {
+    if (inputData.size() >= 8 && qstrncmp(inputData.constData(), "\x89PNG\r\n\x1a\n", 8) == 0) {
         return stripPng(inputData);
     }
-    if (format.compare("WEBP", Qt::CaseInsensitive) == 0 ||
-        (inputData.size() >= 12 && qstrncmp(inputData.constData(), "RIFF", 4) == 0 && qstrncmp(inputData.constData() + 8, "WEBP", 4) == 0)) {
+    if (inputData.size() >= 12 && qstrncmp(inputData.constData(), "RIFF", 4) == 0 &&
+        qstrncmp(inputData.constData() + 8, "WEBP", 4) == 0) {
         return stripWebp(inputData);
     }
 
-    // Fallback: re-encode via QImage
-    QImage img;
-    if (img.loadFromData(inputData)) {
+    if (format.compare("JPEG", Qt::CaseInsensitive) == 0 ||
+        format.compare("JPG", Qt::CaseInsensitive) == 0) {
+        return stripJpeg(inputData);
+    }
+    if (format.compare("PNG", Qt::CaseInsensitive) == 0) {
+        return stripPng(inputData);
+    }
+    if (format.compare("WEBP", Qt::CaseInsensitive) == 0) {
+        return stripWebp(inputData);
+    }
+
+    // Fallback: re-encode via QImageReader with pixel limit guard
+    QByteArray copy = inputData;
+    QBuffer inBuf(&copy);
+    if (!inBuf.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    QImageReader reader(&inBuf);
+    reader.setAutoTransform(true);
+    const QSize declaredSize = reader.size();
+    if (declaredSize.isValid() && declaredSize.width() > 0 && declaredSize.height() > 0 &&
+        static_cast<qint64>(declaredSize.width()) * declaredSize.height() > image_common::DefaultMaxInputPixels) {
+        return {};
+    }
+    const QImage img = reader.read();
+    if (!img.isNull() &&
+        static_cast<qint64>(img.width()) * img.height() <= image_common::DefaultMaxInputPixels) {
         QByteArray out;
-        QBuffer buf(&out);
-        if (buf.open(QIODevice::WriteOnly) &&
-            img.save(&buf, format.isEmpty() ? "PNG" : format.toUtf8().constData())) {
+        QBuffer outBuf(&out);
+        if (outBuf.open(QIODevice::WriteOnly) &&
+            img.save(&outBuf, format.isEmpty() ? "PNG" : format.toUtf8().constData())) {
             return {out, {"All Metadata (Re-encoded)"}};
         }
     }

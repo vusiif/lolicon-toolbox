@@ -25,6 +25,7 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QResizeEvent>
+#include <QSignalBlocker>
 #include <QTimer>
 
 namespace phantom {
@@ -425,13 +426,21 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     connect(m_autoTuneBtn, &ElaPushButton::clicked, this, &PhantomTankPage::onAutoOptimizeClicked);
 
     connect(m_bgWhiteBtn, &ElaPushButton::clicked, this, [this] {
+        m_previewCanvas->setLuminance(255);
         m_previewCanvas->setBgMode(PhantomPreviewCanvas::BgMode::White);
-        m_bgSlider->setValue(255);
+        {
+            const QSignalBlocker blocker(m_bgSlider);
+            m_bgSlider->setValue(255);
+        }
         m_bgValLabel->setText("255 (White)");
     });
     connect(m_bgBlackBtn, &ElaPushButton::clicked, this, [this] {
+        m_previewCanvas->setLuminance(0);
         m_previewCanvas->setBgMode(PhantomPreviewCanvas::BgMode::Black);
-        m_bgSlider->setValue(0);
+        {
+            const QSignalBlocker blocker(m_bgSlider);
+            m_bgSlider->setValue(0);
+        }
         m_bgValLabel->setText("0 (Black)");
     });
     connect(m_bgGridBtn, &ElaPushButton::clicked, this, [this] {
@@ -448,11 +457,20 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     retranslate();
 }
 
+void PhantomTankPage::onDeactivated() {
+    if (m_fadeTimer && m_fadeTimer->isActive()) {
+        m_fadeTimer->stop();
+        if (m_fadeAnimBtn) {
+            m_fadeAnimBtn->setText(tr("Auto Transition"));
+        }
+    }
+}
+
 void PhantomTankPage::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslate();
     }
-    QWidget::changeEvent(event);
+    ToolPage::changeEvent(event);
 }
 
 void PhantomTankPage::resizeEvent(QResizeEvent* event) {

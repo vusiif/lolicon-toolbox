@@ -1,5 +1,6 @@
 #include <QtTest>
 #include "ImageObfuscator.h"
+#include <limits>
 #include <set>
 #include <vector>
 
@@ -22,6 +23,7 @@ private slots:
     void testLcgSeedDeterminism();
     void testImageMetrics();
     void testPixelCapGuard();
+    void testLargeKeyOffsetAndLongLcgSeed();
 };
 
 void TestObfuscation::testNullInput() {
@@ -444,6 +446,39 @@ void TestObfuscation::testPixelCapGuard() {
     auto deobf = ImageObfuscator::deobfuscate(oversized, 1.0);
     QVERIFY(!deobf.success);
     QVERIFY(ImageObfuscator::generateGilbertCurve(5001, 5001).empty());
+}
+
+void TestObfuscation::testLargeKeyOffsetAndLongLcgSeed() {
+    // Large keys and large dimensions must remain bounded without signed int overflow UB
+    const int offLarge = ImageObfuscator::calculateOffset(10000, 10000, 1e12);
+    QVERIFY(offLarge >= 0 && offLarge < 100'000'000);
+
+    const int offNeg = ImageObfuscator::calculateOffset(100, 100, -1e9);
+    QVERIFY(offNeg >= 0 && offNeg < 10000);
+
+    QCOMPARE(ImageObfuscator::calculateOffset(100, 100, std::numeric_limits<double>::quiet_NaN()), 0);
+    QCOMPARE(ImageObfuscator::calculateOffset(100, 100, std::numeric_limits<double>::infinity()), 0);
+
+    // Lossless Tomato round-trip with large and negative keys
+    QImage img(24, 24, QImage::Format_ARGB32);
+    for (int y = 0; y < 24; ++y) {
+        for (int x = 0; x < 24; ++x) {
+            img.setPixel(x, y, qRgb(x * 10, y * 10, (x + y) * 5));
+        }
+    }
+    for (const double key : {1e7, -3.75}) {
+        const auto obf = ImageObfuscator::obfuscate(img, key);
+        QVERIFY(obf.success);
+        const auto restored = ImageObfuscator::deobfuscate(obf.resultImage, key);
+        QVERIFY(restored.success);
+        QCOMPARE(restored.resultImage, img);
+    }
+
+    // Long non-numeric password hashes cleanly without signed overflow UB
+    const QString longKey(200, QLatin1Char('K'));
+    const int64_t seed1 = ImageObfuscator::stringToLcgSeed(longKey);
+    const int64_t seed2 = ImageObfuscator::stringToLcgSeed(longKey);
+    QCOMPARE(seed1, seed2);
 }
 
 QTEST_MAIN(TestObfuscation)

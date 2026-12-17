@@ -298,7 +298,12 @@ QImage PrismTank::applyGratingMask(const QImage& src, const GratingOverlayConfig
         return src;
     }
 
-    QImage masked = src.copy();
+    QImage masked = (src.format() == QImage::Format_RGB32 || src.format() == QImage::Format_ARGB32)
+                        ? src.copy()
+                        : src.convertToFormat(QImage::Format_RGB32);
+    if (masked.isNull()) {
+        return {};
+    }
     const int w = masked.width();
     const int h = masked.height();
     const int p = std::max(1, config.pitch);
@@ -310,11 +315,11 @@ QImage PrismTank::applyGratingMask(const QImage& src, const GratingOverlayConfig
         for (int x = 0; x < w; ++x) {
             bool mask = false;
             if (config.gratingType == SynthesisMode::Checkerboard) {
-                mask = ((((x + offset) / p) + (y / p)) % 2 == 0);
+                mask = ((((x + offset) / p) + (y / p)) % 2 != 0);
             } else if (config.gratingType == SynthesisMode::VerticalStripes) {
-                mask = (((x + offset) / p) % 2 == 0);
+                mask = (((x + offset) / p) % 2 != 0);
             } else if (config.gratingType == SynthesisMode::HorizontalStripes) {
-                mask = (((y + offset) / p) % 2 == 0);
+                mask = (((y + offset) / p) % 2 != 0);
             }
 
             if (mask) {

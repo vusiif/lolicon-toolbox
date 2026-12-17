@@ -8,6 +8,9 @@ namespace pdfextract {
 
 class PdfImageExtractor {
 public:
+    static constexpr int MaxScanPages = 2000;
+    static constexpr int MaxImages = 2000;
+
     // Fast sanity check on whether the file exists and has a PDF signature.
     static bool isPdfFile(const QString& path);
 

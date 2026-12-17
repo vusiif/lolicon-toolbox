@@ -3,6 +3,7 @@
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <cmath>
+#include <limits>
 #include <vector>
 #include <thread>
 #include <algorithm>
@@ -171,11 +172,11 @@ int64_t ImageObfuscator::stringToLcgSeed(const QString& password) {
     qint64 val = password.toLongLong(&ok);
     if (ok) return val;
 
-    int64_t h = 0;
+    uint64_t h = 0;
     for (QChar ch : password) {
-        h = 31LL * h + ch.unicode();
+        h = 31ULL * h + static_cast<uint64_t>(ch.unicode());
     }
-    return h;
+    return static_cast<int64_t>(h);
 }
 
 std::vector<int32_t> ImageObfuscator::shuffleMd5(const QString& key, int32_t length) {
@@ -200,9 +201,17 @@ std::vector<int32_t> ImageObfuscator::shuffleMd5(const QString& key, int32_t len
 }
 
 int ImageObfuscator::calculateOffset(int width, int height, double key) {
+    if (width <= 0 || height <= 0 || !std::isfinite(key)) {
+        return 0;
+    }
+    const qint64 total = static_cast<qint64>(width) * height;
+    const qint64 limit = std::min<qint64>(total, std::numeric_limits<int>::max());
     const double phi = (std::sqrt(5.0) - 1.0) / 2.0; // 0.6180339887...
-    const double raw = phi * static_cast<double>(static_cast<qint64>(width) * height) * key;
-    return static_cast<int>(std::floor(raw + 0.5));
+    const double frac = std::fmod(phi * key, 1.0);
+    const double raw = frac * static_cast<double>(limit);
+    const qint64 rounded = static_cast<qint64>(std::floor(raw + 0.5));
+    const qint64 modOffset = ((rounded % limit) + limit) % limit;
+    return static_cast<int>(modOffset);
 }
 
 std::vector<QPoint> ImageObfuscator::generateGilbertCurve(int width, int height) {
@@ -248,6 +257,16 @@ ImageMetrics ImageObfuscator::calculateMetrics(const QImage& img) {
     const QImage converted = (img.format() == QImage::Format_ARGB32 || img.format() == QImage::Format_RGB32)
                                  ? img
                                  : img.convertToFormat(QImage::Format_ARGB32);
+    if (converted.isNull()) {
+        return {
+            .entropy = 0.0,
+            .correlation = 0.0,
+            .scrambleScore = 0.0f,
+            .rHistogram = std::vector<float>(32, 0.0f),
+            .gHistogram = std::vector<float>(32, 0.0f),
+            .bHistogram = std::vector<float>(32, 0.0f)
+        };
+    }
 
     const int width = converted.width();
     const int height = converted.height();
@@ -439,6 +458,9 @@ ObfuscationResult ImageObfuscator::runTomato(const QImage& src, double key, bool
     const size_t n = static_cast<size_t>(n64);
 
     QImage img = (src.format() == QImage::Format_ARGB32) ? src : src.convertToFormat(QImage::Format_ARGB32);
+    if (img.isNull()) {
+        return {.success = false, .errorMessage = "Failed to convert source image."};
+    }
     const auto pts = generateGilbertCurve(w, h);
     if (pts.size() != n) {
         return {.success = false, .errorMessage = "Failed to generate Gilbert space-filling curve."};
@@ -452,6 +474,9 @@ ObfuscationResult ImageObfuscator::runTomato(const QImage& src, double key, bool
     const size_t offset = static_cast<size_t>(offset64);
 
     QImage dest(w, h, QImage::Format_ARGB32);
+    if (dest.isNull()) {
+        return {.success = false, .errorMessage = "Failed to allocate output image."};
+    }
     const QRgb* srcBits = reinterpret_cast<const QRgb*>(img.constBits());
     QRgb* destBits = reinterpret_cast<QRgb*>(dest.bits());
 
@@ -499,9 +524,15 @@ ObfuscationResult ImageObfuscator::runBlock(const QImage& src, const QString& ke
     const size_t uNewWidth = static_cast<size_t>(newWidth);
 
     QImage img = (src.format() == QImage::Format_ARGB32) ? src : src.convertToFormat(QImage::Format_ARGB32);
+    if (img.isNull()) {
+        return {.success = false, .errorMessage = "Failed to convert source image."};
+    }
     const auto* srcPixels = reinterpret_cast<const int32_t*>(img.constBits());
 
     QImage dest(newWidth, newHeight, QImage::Format_ARGB32);
+    if (dest.isNull()) {
+        return {.success = false, .errorMessage = "Failed to allocate output image."};
+    }
     auto* destPixels = reinterpret_cast<int32_t*>(dest.bits());
 
     auto worker = [&](int32_t begin, int32_t end) {
@@ -555,9 +586,15 @@ ObfuscationResult ImageObfuscator::runRowPixel(const QImage& src, const QString&
     const auto xArray = shuffleMd5(key, width);
 
     QImage img = (src.format() == QImage::Format_ARGB32) ? src : src.convertToFormat(QImage::Format_ARGB32);
+    if (img.isNull()) {
+        return {.success = false, .errorMessage = "Failed to convert source image."};
+    }
     const auto* srcPixels = reinterpret_cast<const int32_t*>(img.constBits());
 
     QImage dest(width, height, QImage::Format_ARGB32);
+    if (dest.isNull()) {
+        return {.success = false, .errorMessage = "Failed to allocate output image."};
+    }
     auto* destPixels = reinterpret_cast<int32_t*>(dest.bits());
 
     const size_t uWidth = static_cast<size_t>(width);
@@ -605,9 +642,15 @@ ObfuscationResult ImageObfuscator::runPerPixel(const QImage& src, const QString&
     const auto yArray = shuffleMd5(key, height);
 
     QImage img = (src.format() == QImage::Format_ARGB32) ? src : src.convertToFormat(QImage::Format_ARGB32);
+    if (img.isNull()) {
+        return {.success = false, .errorMessage = "Failed to convert source image."};
+    }
     const auto* srcPixels = reinterpret_cast<const int32_t*>(img.constBits());
 
     QImage dest(width, height, QImage::Format_ARGB32);
+    if (dest.isNull()) {
+        return {.success = false, .errorMessage = "Failed to allocate output image."};
+    }
     auto* destPixels = reinterpret_cast<int32_t*>(dest.bits());
 
     const size_t uWidth = static_cast<size_t>(width);
@@ -656,9 +699,15 @@ ObfuscationResult ImageObfuscator::runPicEncryptRow(const QImage& src, double ke
     const auto positions = generateLogisticPositions(key, width);
 
     QImage img = (src.format() == QImage::Format_ARGB32) ? src : src.convertToFormat(QImage::Format_ARGB32);
+    if (img.isNull()) {
+        return {.success = false, .errorMessage = "Failed to convert source image."};
+    }
     const auto* srcPixels = reinterpret_cast<const int32_t*>(img.constBits());
 
     QImage dest(width, height, QImage::Format_ARGB32);
+    if (dest.isNull()) {
+        return {.success = false, .errorMessage = "Failed to allocate output image."};
+    }
     auto* destPixels = reinterpret_cast<int32_t*>(dest.bits());
 
     const size_t uWidth = static_cast<size_t>(width);
@@ -706,10 +755,16 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
     const size_t total = uWidth * static_cast<size_t>(height);
 
     QImage img = (src.format() == QImage::Format_ARGB32) ? src : src.convertToFormat(QImage::Format_ARGB32);
+    if (img.isNull()) {
+        return {.success = false, .errorMessage = "Failed to convert source image."};
+    }
     const auto* srcPixels = reinterpret_cast<const int32_t*>(img.constBits());
 
     std::vector<int32_t> workingPixels(total);
     QImage dest(width, height, QImage::Format_ARGB32);
+    if (dest.isNull()) {
+        return {.success = false, .errorMessage = "Failed to allocate output image."};
+    }
     auto* destPixels = reinterpret_cast<int32_t*>(dest.bits());
 
     // Precompute seeds
@@ -808,6 +863,9 @@ ObfuscationResult ImageObfuscator::runLcgShuffle(const QImage& src, const QStrin
 
     const int64_t seed = stringToLcgSeed(key);
     QImage dest = (src.format() == QImage::Format_ARGB32) ? src.copy() : src.convertToFormat(QImage::Format_ARGB32);
+    if (dest.isNull()) {
+        return {.success = false, .errorMessage = "Failed to allocate output image."};
+    }
     auto* pixels = reinterpret_cast<int32_t*>(dest.bits());
 
     JavaRandom rng(seed);

@@ -38,6 +38,8 @@ struct ScanResult {
     int pageCount = 0;
     QList<ImageEntry> images;
     bool cancelled = false;
+    bool truncated = false;
+    QString warning;
     QString error;
 
     [[nodiscard]] bool success() const {
@@ -63,6 +65,8 @@ struct ScanOptions {
     int minHeight = 16;            // Minimum height in pixels
     bool includeMasks = false;     // Whether to include alpha masks as separate images
     int thumbnailMaxDim = 180;     // Max dimension for thumbnail rendering
+    int maxPages = 2000;           // Hard page scan limit (clamped to PdfImageExtractor::MaxScanPages)
+    int maxImages = 2000;          // Hard image count limit (clamped to PdfImageExtractor::MaxImages)
 };
 
 } // namespace pdfextract

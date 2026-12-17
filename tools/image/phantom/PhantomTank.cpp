@@ -72,16 +72,11 @@ PhantomResult PhantomTank::generate(const QImage& surfaceImage,
 
     auto calcChannel = [](int alpha, double cw, double cb) -> int {
         const double aNorm = alpha / 255.0;
-        const bool hasBlack = (aNorm > 1e-4);
-        const bool hasWhite = (1.0 - aNorm > 1e-4);
-        const double vFromB = hasBlack ? (cb / aNorm) : 0.0;
-        const double vFromW = hasWhite ? (255.0 - (255.0 - cw) / (1.0 - aNorm)) : 255.0;
-        if (!hasWhite) {
-            return clamp255(vFromB);
+        if (aNorm <= 1e-4) {
+            return 0;
         }
-        if (!hasBlack) {
-            return clamp255(vFromW);
-        }
+        const double vFromB = cb / aNorm;
+        const double vFromW = 255.0 - (255.0 - cw) / aNorm;
         return clamp255(0.5 * vFromB + 0.5 * vFromW);
     };
 

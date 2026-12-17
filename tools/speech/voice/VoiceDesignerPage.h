@@ -34,6 +34,7 @@ private:
     void generate();
     void cancel();
     void refresh();
+    void refreshPlaybackUi();
     void retranslate();
     void togglePlayback();
     void unloadPlayback();

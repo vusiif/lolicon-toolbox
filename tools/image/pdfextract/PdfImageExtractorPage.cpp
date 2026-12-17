@@ -469,10 +469,17 @@ void PdfImageExtractorPage::onScanFinished() {
         m_scanResult.images.clear();
         m_statusLabel->setText(tr("Scan failed: %1").arg(m_scanResult.error));
     } else {
-        m_statusLabel->setText(
-            tr("Scan complete. Images %1 · Pages %2")
-                .arg(m_scanResult.images.size())
-                .arg(m_scanResult.pageCount));
+        if (m_scanResult.truncated) {
+            m_statusLabel->setText(
+                tr("Scan complete (truncated to limit). Images %1 · Pages %2")
+                    .arg(m_scanResult.images.size())
+                    .arg(m_scanResult.pageCount));
+        } else {
+            m_statusLabel->setText(
+                tr("Scan complete. Images %1 · Pages %2")
+                    .arg(m_scanResult.images.size())
+                    .arg(m_scanResult.pageCount));
+        }
         rebuildGrid();
     }
 

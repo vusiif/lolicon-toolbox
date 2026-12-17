@@ -71,7 +71,7 @@ VoiceDesignerPage::VoiceDesignerPage(QWidget* parent, AppSettings* settings)
     layout->addLayout(m_editors); layout->addLayout(actions); layout->addWidget(m_status);
     layout->addLayout(playback); layout->addWidget(m_noticeLabel); layout->addStretch();
     connect(m_play, &ElaPushButton::clicked, this, &VoiceDesignerPage::togglePlayback);
-    connect(m_stop, &ElaPushButton::clicked, this, [this] { if (m_player) m_player->stop(); refresh(); });
+    connect(m_stop, &ElaPushButton::clicked, this, [this] { if (m_player) m_player->stop(); refreshPlaybackUi(); });
     connect(m_position, &QSlider::sliderMoved, this, [this](const int value) { if (m_player && m_sourceLoaded) m_player->setPosition(value); });
     connect(m_save, &ElaPushButton::clicked, this, [this] {
         if (!resultIsCurrent()) return;
@@ -153,10 +153,13 @@ void VoiceDesignerPage::ensurePlayer() {
     m_audioOutput = new QAudioOutput(m_player);
     m_player->setAudioOutput(m_audioOutput);
     m_buffer = new QBuffer(m_player); // Owned by the player so it can never outlive or predecease it.
-    connect(m_player, &QMediaPlayer::playbackStateChanged, this, &VoiceDesignerPage::refresh);
+    connect(m_player, &QMediaPlayer::playbackStateChanged, this, &VoiceDesignerPage::refreshPlaybackUi);
     connect(m_player, &QMediaPlayer::positionChanged, this, [this](const qint64 position) {
-        if (!m_position->isSliderDown()) { const QSignalBlocker blocker(m_position); m_position->setValue(static_cast<int>(position)); }
-        refresh();
+        if (!m_position->isSliderDown()) {
+            const QSignalBlocker blocker(m_position);
+            m_position->setValue(static_cast<int>(qBound(qint64{0}, position, static_cast<qint64>(m_position->maximum()))));
+        }
+        refreshPlaybackUi();
     });
     connect(m_player, &QMediaPlayer::errorOccurred, this, [this](const QMediaPlayer::Error error) {
         if (error == QMediaPlayer::NoError) return;
@@ -229,6 +232,11 @@ void VoiceDesignerPage::refresh() {
     else if (request.voiceDescription.trimmed().isEmpty() || request.previewText.trimmed().isEmpty()) m_status->setText(tr("Enter a voice description and the exact text to read aloud."));
     else if (!validation.isEmpty()) m_status->setText(validation);
     else m_status->setText(tr("Ready. Only Generate preview sends these two texts to the configured API."));
+    refreshPlaybackUi();
+    m_noticeLabel->setVisible(!m_notice.isEmpty()); m_noticeLabel->setText(m_notice);
+    ui::setTone(m_noticeLabel, m_noticeError ? ui::Tone::Danger : ui::Tone::Success);
+}
+void VoiceDesignerPage::refreshPlaybackUi() {
     // Only the current result is playable or savable; stale audio stays visible as "out of date" only.
     const bool audio = resultIsCurrent() && m_wav.has_value();
     const bool playing = isPlaying();
@@ -236,11 +244,14 @@ void VoiceDesignerPage::refresh() {
     m_play->setEnabled(audio); m_save->setEnabled(audio); m_position->setEnabled(audio && m_sourceLoaded);
     m_stop->setEnabled(audio && m_player && m_player->playbackState() != QMediaPlayer::StoppedState);
     m_play->setText(playing ? tr("Pause") : tr("Play"));
-    if (m_position->maximum() != duration) { const QSignalBlocker blocker(m_position); m_position->setRange(0, static_cast<int>(qMin<qint64>(duration, INT_MAX))); }
+    const int maxPos = static_cast<int>(qMin<qint64>(duration, INT_MAX));
+    if (m_position->maximum() != maxPos) { const QSignalBlocker blocker(m_position); m_position->setRange(0, maxPos); }
     const auto position = audio && m_player && m_sourceLoaded ? m_player->position() : 0;
+    if (!m_position->isSliderDown()) {
+        const QSignalBlocker blocker(m_position);
+        m_position->setValue(static_cast<int>(qBound<qint64>(0, position, static_cast<qint64>(maxPos))));
+    }
     m_time->setText(QStringLiteral("%1 / %2").arg(formatClock(position), formatClock(duration)));
-    m_noticeLabel->setVisible(!m_notice.isEmpty()); m_noticeLabel->setText(m_notice);
-    ui::setTone(m_noticeLabel, m_noticeError ? ui::Tone::Danger : ui::Tone::Success);
 }
 void VoiceDesignerPage::retranslate() {
     m_title->setText(tr("Voice Designer"));

@@ -16,6 +16,7 @@ private slots:
     void testLuminanceStats();
     void testMirageAutoOptimizer();
     void testColorModesOpaqueAlphaBlack();
+    void testColorModesCompositeRecoveryNonHalfAlpha();
 };
 
 void TestPhantomTank::testNullInputs() {
@@ -214,6 +215,87 @@ void TestPhantomTank::testColorModesOpaqueAlphaBlack() {
     QVERIFY(std::abs(qRed(opPx) - 50) <= 1);
     QVERIFY(std::abs(qGreen(opPx) - 50) <= 1);
     QVERIFY(std::abs(qBlue(opPx) - 50) <= 1);
+}
+
+void TestPhantomTank::testColorModesCompositeRecoveryNonHalfAlpha() {
+    auto verifyComposite = [](int c, int alpha, double expectedWhite, double expectedBlack) {
+        const double dBlack = (c * alpha) / 255.0;
+        const double dWhite = dBlack + 255.0 * (1.0 - alpha / 255.0);
+        QVERIFY2(std::abs(dBlack - expectedBlack) <= 2.0,
+                 qPrintable(QString("Black mismatch: got %1 expected %2 (c=%3 a=%4)")
+                                .arg(dBlack).arg(expectedBlack).arg(c).arg(alpha)));
+        QVERIFY2(std::abs(dWhite - expectedWhite) <= 2.0,
+                 qPrintable(QString("White mismatch: got %1 expected %2 (c=%3 a=%4)")
+                                .arg(dWhite).arg(expectedWhite).arg(c).arg(alpha)));
+    };
+
+    // Test both alpha < 128 (alpha=95: wMin=160, bMax=95) and alpha > 128 (alpha=195: wMin=60, bMax=195).
+    // With wMin + bMax == 255, matched input channels have exact delta == wMin -> alpha == 255 - wMin.
+    const std::pair<int, int> configs[] = {{160, 95}, {60, 195}};
+
+    for (const auto& [wMin, bMax] : configs) {
+        const int expectedAlpha = 255 - wMin;
+        QVERIFY(expectedAlpha != 128);
+
+        // 1. FullColor: all 3 RGB channels recover exact white and black composites
+        {
+            QImage surf(16, 16, QImage::Format_RGB32);
+            QImage hid(16, 16, QImage::Format_RGB32);
+            surf.fill(QColor(240, 120, 30));
+            hid.fill(QColor(240, 120, 30));
+
+            PhantomOptions opts;
+            opts.mode = Mode::FullColor;
+            opts.whiteMin = wMin;
+            opts.blackMax = bMax;
+            const auto res = PhantomTank::generate(surf, hid, opts);
+            QVERIFY(res.success);
+
+            const QRgb px = res.resultImage.pixel(0, 0);
+            QCOMPARE(qAlpha(px), expectedAlpha);
+            verifyComposite(qRed(px), qAlpha(px), wMin + (255.0 - wMin) * (240.0 / 255.0), bMax * (240.0 / 255.0));
+            verifyComposite(qGreen(px), qAlpha(px), wMin + (255.0 - wMin) * (120.0 / 255.0), bMax * (120.0 / 255.0));
+            verifyComposite(qBlue(px), qAlpha(px), wMin + (255.0 - wMin) * (30.0 / 255.0), bMax * (30.0 / 255.0));
+        }
+
+        // 2. ColorSurface: blue is min-delta channel (delta == wMin), recovers exact white/black composite
+        {
+            QImage surf(16, 16, QImage::Format_RGB32);
+            QImage hid(16, 16, QImage::Format_RGB32);
+            surf.fill(QColor(220, 140, 60));
+            hid.fill(QColor(60, 60, 60));
+
+            PhantomOptions opts;
+            opts.mode = Mode::ColorSurface;
+            opts.whiteMin = wMin;
+            opts.blackMax = bMax;
+            const auto res = PhantomTank::generate(surf, hid, opts);
+            QVERIFY(res.success);
+
+            const QRgb px = res.resultImage.pixel(0, 0);
+            QCOMPARE(qAlpha(px), expectedAlpha);
+            verifyComposite(qBlue(px), qAlpha(px), wMin + (255.0 - wMin) * (60.0 / 255.0), bMax * (60.0 / 255.0));
+        }
+
+        // 3. ColorHidden: red is min-delta channel (delta == wMin), recovers exact white/black composite
+        {
+            QImage surf(16, 16, QImage::Format_RGB32);
+            QImage hid(16, 16, QImage::Format_RGB32);
+            surf.fill(QColor(200, 200, 200));
+            hid.fill(QColor(200, 120, 40));
+
+            PhantomOptions opts;
+            opts.mode = Mode::ColorHidden;
+            opts.whiteMin = wMin;
+            opts.blackMax = bMax;
+            const auto res = PhantomTank::generate(surf, hid, opts);
+            QVERIFY(res.success);
+
+            const QRgb px = res.resultImage.pixel(0, 0);
+            QCOMPARE(qAlpha(px), expectedAlpha);
+            verifyComposite(qRed(px), qAlpha(px), wMin + (255.0 - wMin) * (200.0 / 255.0), bMax * (200.0 / 255.0));
+        }
+    }
 }
 
 QTEST_MAIN(TestPhantomTank)

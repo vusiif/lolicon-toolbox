@@ -188,6 +188,56 @@ private slots:
         QVERIFY(!b.valid);
         QVERIFY(!b.error.isEmpty());
     }
+
+    void rejectsTruncatedPng() {
+        QImage img(16, 16, QImage::Format_RGB32);
+        img.fill(Qt::cyan);
+        QByteArray png;
+        QBuffer saveBuf(&png);
+        QVERIFY(saveBuf.open(QIODevice::WriteOnly));
+        QVERIFY(img.save(&saveBuf, "PNG"));
+
+        // Truncated inside IEND CRC (missing 1 byte)
+        QByteArray trunc1 = png.chopped(1);
+        QBuffer buf1(&trunc1);
+        QVERIFY(buf1.open(QIODevice::ReadOnly));
+        QVERIFY(!ImageCarrier::detectImageBoundary(buf1).valid);
+
+        // Truncated right after IEND type (missing 4-byte CRC)
+        QByteArray trunc4 = png.chopped(4);
+        QBuffer buf4(&trunc4);
+        QVERIFY(buf4.open(QIODevice::ReadOnly));
+        QVERIFY(!ImageCarrier::detectImageBoundary(buf4).valid);
+
+        // Declared chunk length extends past EOF
+        QByteArray hugeChunk("\x89PNG\r\n\x1a\n\x00\x00\x03\xE8IDAT\x00\x00\x00\x00", 20);
+        QBuffer bufHuge(&hugeChunk);
+        QVERIFY(bufHuge.open(QIODevice::ReadOnly));
+        QVERIFY(!ImageCarrier::detectImageBoundary(bufHuge).valid);
+    }
+
+    void parsesJpegWithFillBytesAndTemMarker() {
+        // SOI + TEM standalone marker (FF 01) + fill bytes before SOS (FF FF DA) + entropy data
+        // crossing the 64 KiB read chunk boundary with FF 00 / FF D0 + padded EOI (FF FF FF D9)
+        QByteArray jpeg;
+        jpeg.append("\xFF\xD8", 2);                                       // SOI
+        jpeg.append("\xFF\x01", 2);                                       // TEM (standalone marker)
+        jpeg.append("\xFF\xFF\xDA\x00\x08\x01\x01\x00\x00\x3F\x00", 11);  // padded SOS header (len=8)
+        // Entropy data engineered so FF FF FF D9 straddles the 65536-byte chunk boundary
+        jpeg.append(QByteArray(65530, '\x55'));
+        jpeg.append("\xFF\x00\x12\xFF\xD0", 5); // stuffed 0xFF and RST0 inside entropy stream
+        jpeg.append("\xFF\xFF\xFF\xD9", 4);     // consecutive 0xFF fill bytes + EOI
+
+        const QByteArray payload = "PK\x03\x04hidden_payload";
+        QByteArray combined = jpeg + payload;
+        QBuffer buf(&combined);
+        QVERIFY(buf.open(QIODevice::ReadOnly));
+
+        const auto b = ImageCarrier::detectImageBoundary(buf);
+        QVERIFY2(b.valid, qPrintable(b.error));
+        QCOMPARE(b.format, CarrierImageFormat::Jpeg);
+        QCOMPARE(b.imageBytes, static_cast<qint64>(jpeg.size()));
+    }
 };
 
 } // namespace

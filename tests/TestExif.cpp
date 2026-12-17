@@ -27,17 +27,35 @@ private slots:
     void testIsCleanChecksSoftwareAndDateTime();
     void testPngStripsIccpAndPreservesSafeChunks();
     void testWebpStripsIccpAndClearsFlags();
+    void testRenamedJpegStripsViaMagicBytes();
 };
 
 void TestExif::testEmptyAndInvalid()
 {
     ExifMetadata m1 = ExifEngine::parseData(QByteArray());
+    QVERIFY(!m1.isValid);
     QVERIFY(!m1.gps.hasGps);
     QVERIFY(m1.isClean());
 
-    ExifMetadata m2 = ExifEngine::parseData("not an image at all");
+    ExifMetadata m2 = ExifEngine::parseData("not an image at all, definitely unknown bytes");
+    QVERIFY(!m2.isValid);
+    QCOMPARE(m2.fileFormat, QString("Unknown"));
     QVERIFY(!m2.gps.hasGps);
     QVERIFY(m2.isClean());
+
+    // PNG with corrupt IHDR dimensions (width > INT_MAX) must be rejected
+    QByteArray badPng("\x89PNG\r\n\x1a\n", 8);
+    quint32 ihdrLen = qToBigEndian<quint32>(13);
+    badPng.append(reinterpret_cast<const char*>(&ihdrLen), 4);
+    badPng.append("IHDR", 4);
+    quint32 hugeW = qToBigEndian<quint32>(0x80000001u);
+    quint32 okH = qToBigEndian<quint32>(16u);
+    badPng.append(reinterpret_cast<const char*>(&hugeW), 4);
+    badPng.append(reinterpret_cast<const char*>(&okH), 4);
+    badPng.append("\x08\x02\x00\x00\x00", 5); // bitDepth, colorType, comp, filter, interlace
+    badPng.append("\x00\x00\x00\x00", 4);     // crc
+    badPng.append("\x00\x00\x00\x00IEND\xAE\x42\x60\x82", 12);
+    QVERIFY(!ExifEngine::parseData(badPng).isValid);
 }
 
 void TestExif::testGpsFormattingAndUrls()
@@ -500,6 +518,38 @@ void TestExif::testWebpStripsIccpAndClearsFlags()
     QVERIFY(vp8xIdx >= 12);
     const quint8 flagsAfter = static_cast<quint8>(stripped.at(vp8xIdx + 8));
     QCOMPARE(flagsAfter, static_cast<quint8>(0x10)); // Alpha preserved, ICCP/EXIF/XMP cleared
+}
+
+void TestExif::testRenamedJpegStripsViaMagicBytes()
+{
+    const QByteArray mockJpeg = createMockExifJpeg("Nikon", "Z8", 35.6762, 139.6503);
+
+    // Strip in-memory JPEG even when caller passes mismatched "PNG" format hint
+    const auto [stripped, removed] = ExifEngine::stripData(mockJpeg, "PNG");
+    QVERIFY(!stripped.isEmpty());
+    QVERIFY(removed.contains("EXIF (APP1)"));
+    const ExifMetadata cleanMeta = ExifEngine::parseData(stripped);
+    QVERIFY(cleanMeta.isValid);
+    QCOMPARE(cleanMeta.fileFormat, QString("JPEG"));
+    QVERIFY(cleanMeta.isClean());
+
+    // Strip file on disk whose extension was renamed to .png
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString inPath = dir.filePath("actually_jpeg.png");
+    const QString outPath = dir.filePath("actually_jpeg_clean.png");
+    QFile f(inPath);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    QCOMPARE(f.write(mockJpeg), mockJpeg.size());
+    f.close();
+
+    const StripResult res = ExifEngine::strip(inPath, outPath);
+    QVERIFY2(res.success, qPrintable(res.errorMessage));
+    QVERIFY(res.isLossless);
+    QVERIFY(res.removedSegments.contains("EXIF (APP1)"));
+    const ExifMetadata outMeta = ExifEngine::parse(outPath);
+    QVERIFY(outMeta.isValid);
+    QVERIFY(outMeta.isClean());
 }
 
 QTEST_MAIN(TestExif)

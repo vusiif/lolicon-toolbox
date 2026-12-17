@@ -22,6 +22,8 @@ public:
     explicit PhantomTankPage(QWidget* parent = nullptr);
     ~PhantomTankPage() override = default;
 
+    void onDeactivated() override;
+
 protected:
     void changeEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;

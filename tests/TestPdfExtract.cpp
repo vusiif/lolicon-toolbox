@@ -260,6 +260,113 @@ private slots:
         QCOMPARE(exportRes.exportedCount, expectedCount);
         QCOMPARE(progressCalls, expectedCount);
     }
+
+    void exportSurvivesOversizedThenInvalidObject() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        QImage validImg(16, 16, QImage::Format_RGB32);
+        validImg.fill(Qt::red);
+        QByteArray jpeg;
+        QBuffer jpegBuf(&jpeg);
+        QVERIFY(jpegBuf.open(QIODevice::WriteOnly));
+        QVERIFY(validImg.save(&jpegBuf, "JPEG"));
+
+        // Page 1 has 3 image XObjects:
+        // 0: oversized 20000x20000 DCTDecode (hits loadDirectJpeg dimension guard)
+        // 1: non-stream DCTDecode dictionary (triggers MuPDF fz_throw in pdf_load_raw_stream / pdf_load_image)
+        // 2: valid 16x16 JPEG stream
+        const QByteArray pdf = testPdf({
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R "
+            "/Resources << /XObject << /A 5 0 R /B 6 0 R /C 7 0 R >> >> >>",
+            pdfStream({}, "/A Do /B Do /C Do"),
+            pdfStream("/Type /XObject /Subtype /Image /Width 20000 /Height 20000 /ColorSpace /DeviceRGB "
+                      "/BitsPerComponent 8 /Filter /DCTDecode", QByteArray("\xFF\xD8\xFF\xD9", 4)),
+            "<< /Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB "
+            "/BitsPerComponent 8 /Filter /DCTDecode >>",
+            pdfStream("/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB "
+                      "/BitsPerComponent 8 /Filter /DCTDecode", jpeg)
+        });
+
+        QFile file(dir.filePath("fz_try_safety.pdf"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(pdf), pdf.size());
+        file.close();
+
+        QList<ImageEntry> entries;
+        for (int i = 0; i < 3; ++i) {
+            ImageEntry e;
+            e.id = i + 1;
+            e.pageNumber = 1;
+            e.objectIndex = i;
+            e.selected = true;
+            entries.append(e);
+        }
+        // Out-of-range page to also trigger fz_throw in pdf_load_page on the same fz_context
+        ImageEntry badPage;
+        badPage.id = 4;
+        badPage.pageNumber = 99;
+        badPage.objectIndex = 0;
+        badPage.selected = true;
+        entries.append(badPage);
+
+        const QString exportDir = dir.filePath("out_fz");
+        const auto exportRes = PdfImageExtractor::exportImages(file.fileName(), entries, exportDir);
+        QCOMPARE(exportRes.exportedCount, 1);
+        QCOMPARE(exportRes.failedCount, 3);
+        QCOMPARE(exportRes.exportedPaths.size(), 1);
+
+        const QImage exported(exportRes.exportedPaths.first());
+        QVERIFY(!exported.isNull());
+        QCOMPARE(exported.size(), QSize(16, 16));
+    }
+
+    void scanTruncatesAtConfiguredImageLimit() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        QImage img(20, 20, QImage::Format_RGB32);
+        img.fill(Qt::green);
+        QByteArray jpeg;
+        QBuffer jpegBuf(&jpeg);
+        QVERIFY(jpegBuf.open(QIODevice::WriteOnly));
+        QVERIFY(img.save(&jpegBuf, "JPEG"));
+
+        const QByteArray pdf = testPdf({
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R "
+            "/Resources << /XObject << /A 5 0 R /B 6 0 R >> >> >>",
+            pdfStream({}, "/A Do /B Do"),
+            pdfStream("/Type /XObject /Subtype /Image /Width 20 /Height 20 /ColorSpace /DeviceRGB "
+                      "/BitsPerComponent 8 /Filter /DCTDecode", jpeg),
+            pdfStream("/Type /XObject /Subtype /Image /Width 20 /Height 20 /ColorSpace /DeviceRGB "
+                      "/BitsPerComponent 8 /Filter /DCTDecode", jpeg)
+        });
+
+        QFile file(dir.filePath("two_images.pdf"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(pdf), pdf.size());
+        file.close();
+
+        ScanOptions capped;
+        capped.minWidth = 10;
+        capped.minHeight = 10;
+        capped.maxImages = 1;
+        const auto res1 = PdfImageExtractor::scan(file.fileName(), capped);
+        QVERIFY2(res1.success(), qPrintable(res1.error));
+        QCOMPARE(res1.images.size(), 1);
+        QVERIFY(res1.truncated);
+        QVERIFY(!res1.warning.isEmpty());
+
+        capped.maxImages = 2;
+        const auto res2 = PdfImageExtractor::scan(file.fileName(), capped);
+        QVERIFY2(res2.success(), qPrintable(res2.error));
+        QCOMPARE(res2.images.size(), 2);
+        QVERIFY(!res2.truncated);
+    }
 };
 
 } // namespace
