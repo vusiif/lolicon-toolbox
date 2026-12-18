@@ -25,6 +25,7 @@ private slots:
     void commonCharacterScoring();
     void questionMarkLoss();
     void noBomCjkUtf16NotBinary();
+    void damagedUtf8AsCp1252();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -225,6 +226,26 @@ void TestMojibake::damagedChineseParagraph() {
         QCOMPARE(unchanged.candidates.first().text, readable);
         QVERIFY(!unchanged.likelyMojibake);
     }
+}
+void TestMojibake::damagedUtf8AsCp1252() {
+    // UTF-8 Chinese text read lossily as Windows-1252 (e.g. Python cp1252 replace)
+    // turns undefined bytes (0x81, 0x8D, 0x8F, 0x90, 0x9D) into U+FFFD, while line 2
+    // has none and would succeed under strict segmented decoding alone.
+    QStringDecoder cp1252("Windows-1252", QStringConverter::Flag::Stateless);
+    QVERIFY(cp1252.isValid());
+    QString input = cp1252(QByteArray("球栅阵列封装工艺与故障分析\n第一章 引言"));
+    for (QChar& ch : input)
+        if (ch == QChar(0x81) || ch == QChar(0x8d) || ch == QChar(0x8f) || ch == QChar(0x90) || ch == QChar(0x9d))
+            ch = QChar(0xfffd);
+    QVERIFY(input.contains(QChar(0xfffd)));
+    const auto result = MojibakeAnalyzer::analyze(input);
+    QVERIFY(!result.candidates.isEmpty());
+    const auto& best = result.candidates.first();
+    QCOMPARE(best.text, QStringLiteral("\uFFFD栅阵列\uFFFD装工艺与故障分\uFFFD\n第一章 引言"));
+    QVERIFY(!best.reversible);
+    QVERIFY(result.likelyMojibake);
+    QVERIFY(result.possibleLoss);
+    QCOMPARE(result.confidence, Confidence::Unknown);
 }
 }  // namespace
 QTEST_GUILESS_MAIN(TestMojibake)

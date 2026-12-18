@@ -1,5 +1,6 @@
 #include "DiagnosticReport.h"
 #include "CandidateScorer.h"
+#include "MojibakeAnalyzer.h"
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -28,7 +29,7 @@ QJsonArray steps(const QList<Transformation>& path) {
 QJsonObject candidate(double score, bool reversible, const QList<Transformation>& path) {
     return {{"quality_score", score}, {"inverse_verified", reversible}, {"transformation_path", steps(path)}};
 }
-bool possibleLoss(const QString& text) { return text.contains(QChar(0xfffd)) || text.contains("??"); }
+bool possibleLoss(const QString& text) { return text.contains(QChar(0xfffd)) || MojibakeAnalyzer::lossyQuestionMarks(text); }
 QString assessment(const bool same, const bool loss, const bool reversible) { return !reversible ? "partial" : loss || !same ? "review" : "retained"; }
 }
 DiagnosticReport DiagnosticReport::text(const Result& result, const int selected) {

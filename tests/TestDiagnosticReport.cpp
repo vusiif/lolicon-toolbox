@@ -22,6 +22,12 @@ void TestDiagnosticReport::textAssessments() {
     QVERIFY(report.data["inverse_verified"].toBool()); QVERIFY(!report.data["original_bytes_available"].toBool());
     QVERIFY(report.summary().contains("does not prove"));
     const auto normal = DiagnosticReport::text(MojibakeAnalyzer::analyze("正常文字"), 0); QCOMPARE(normal.data["assessment"].toString(), QString("retained"));
+    const auto emphatic = DiagnosticReport::text(MojibakeAnalyzer::analyze("真的吗??"), 0);
+    QVERIFY(!emphatic.data["possible_information_loss"].toBool());
+    QCOMPARE(emphatic.data["assessment"].toString(), QString("retained"));
+    const auto lossyQ = DiagnosticReport::text(MojibakeAnalyzer::analyze("文件??.txt"), 0);
+    QVERIFY(lossyQ.data["possible_information_loss"].toBool());
+    QCOMPARE(lossyQ.data["assessment"].toString(), QString("review"));
     Result partial; partial.original = "damaged�"; partial.candidates = {{.text = "recovered�", .path = {}, .score = 90, .anomalies = 1, .reversible = false}};
     const auto incomplete = DiagnosticReport::text(partial, 0); QCOMPARE(incomplete.data["assessment"].toString(), QString("partial"));
     QVERIFY(incomplete.data["possible_information_loss"].toBool()); QVERIFY(!incomplete.data["inverse_verified"].toBool());

@@ -56,7 +56,10 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
     flush();
     // Collapsing unknown regions alone is not evidence of recovery. Require
     // actual non-ASCII UTF-8 and mostly valid decoding before offering a result.
-    if (recoveredNonAscii < 2 || invalidCount * 4 > decodedCount) return {};
+    // A single replacement hole inside a 3-byte UTF-8 character can strand one
+    // byte on each side before adjacent U+FFFDs are collapsed, so allow up to
+    // one third raw replacement units while still rejecting random byte noise.
+    if (recoveredNonAscii < 2 || invalidCount * 2 > decodedCount) return {};
     // Adjacent replacement characters describe one unknown region; do not
     // imply how many original characters it contained.
     result.replace(QRegularExpression("\\x{FFFD}+"), QString(QChar(0xfffd)));
@@ -125,38 +128,51 @@ QList<Candidate> CandidateGenerator::generate(const QString& text, const Cancell
                     // digits and 0x81-0x84; reading those as a single-byte codec
                     // yields clean-looking noise ("ƒ2î8"), never a plausible history.
                     if (from == Encoding::Gb18030 && (to == Encoding::Latin1 || to == Encoding::Windows1252)) continue;
+                    auto consider = [&](const Transformation& candidateStep, const QString& candidateText) -> bool {
+                        if (seen.contains(candidateText)) return false;
+                        Candidate candidate{.text = candidateText, .path = parent.path};
+                        candidate.path.append(candidateStep);
+                        candidate.anomalies = CandidateScorer::anomalies(candidate.text);
+                        if (candidate.anomalies > parent.anomalies) return false;
+                        // Every whole-string step is exact. For segmented repairs,
+                        // invert with a whole-string encode/decode and verify equality.
+                        if (candidateStep.segmented) {
+                            const auto inverse = transform(candidate.text, {.encodeAs = to, .decodeAs = from});
+                            // Mixed-script inverses need to preserve the unchanged runs.
+                            // If not provable, retain candidate with an honest flag.
+                            candidate.reversible = inverse && *inverse == parent.text;
+                        }
+                        candidate.reversible = candidate.reversible && parent.reversible;
+                        if (candidateStep.partial) candidate.reversible = false;
+                        candidate.score = CandidateScorer::score(candidate);
+                        seen.insert(candidate.text);
+                        next.append(candidate);
+                        all.append(candidate);
+                        if (all.size() >= 100) { limited = true; return true; }
+                        return false;
+                    };
                     Transformation step{.encodeAs = from, .decodeAs = to};
                     auto transformed = bytes ? EncodingConverter::decode(*bytes, to) : std::nullopt;
                     if (!transformed && to == Encoding::Utf8 && (from == Encoding::Latin1 || from == Encoding::Windows1252)) {
                         step.segmented = true;
                         transformed = transform(parent.text, step);
                     }
-                    if (!transformed && to == Encoding::Utf8 &&
-                        (from == Encoding::Gbk || from == Encoding::Gb18030) &&
+                    bool tryPartial = !transformed;
+                    if (transformed) {
+                        if (consider(step, *transformed)) return all;
+                        // A segmented Latin-1/Windows-1252 pass can fix one clean line while
+                        // leaving paragraphs split by U+FFFD (such as CP1252's 5 undefined bytes)
+                        // untouched; also try partial UTF-8 recovery when anomalies remain.
+                        tryPartial = step.segmented && CandidateScorer::anomalies(*transformed) > 0;
+                    }
+                    if (tryPartial && to == Encoding::Utf8 &&
+                        (from == Encoding::Gbk || from == Encoding::Gb18030 ||
+                         from == Encoding::Windows1252 || from == Encoding::Latin1) &&
                         CandidateScorer::anomalies(parent.text) > 0) {
-                        step.partial = true;
-                        transformed = partialUtf8(parent.text, from, cancel);
+                        Transformation partialStep{.encodeAs = from, .decodeAs = to, .segmented = false, .partial = true};
+                        if (const auto partialText = partialUtf8(parent.text, from, cancel))
+                            if (consider(partialStep, *partialText)) return all;
                     }
-                    if (!transformed || seen.contains(*transformed)) continue;
-                    Candidate candidate{.text = *transformed, .path = parent.path};
-                    candidate.path.append(step);
-                    candidate.anomalies = CandidateScorer::anomalies(candidate.text);
-                    if (candidate.anomalies > parent.anomalies) continue;
-                    // Every whole-string step is exact. For segmented repairs,
-                    // invert with a whole-string encode/decode and verify equality.
-                    if (step.segmented) {
-                        const auto inverse = transform(candidate.text, {.encodeAs = to, .decodeAs = from});
-                        // Mixed-script inverses need to preserve the unchanged runs.
-                        // If not provable, retain candidate with an honest flag.
-                        candidate.reversible = inverse && *inverse == parent.text;
-                    }
-                    candidate.reversible = candidate.reversible && parent.reversible;
-                    if (step.partial) candidate.reversible = false;
-                    candidate.score = CandidateScorer::score(candidate);
-                    seen.insert(candidate.text);
-                    next.append(candidate);
-                    all.append(candidate);
-                    if (all.size() >= 100) { limited = true; return all; }
                 }
             }
         }
