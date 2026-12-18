@@ -58,6 +58,11 @@ public:
     // guide copied back is understood: 〔x|y〕 counts as x, □ as a gap.
     static LossyRecovery guided(const QString& damaged, const QString& guide, Utf8Replacement replacement,
                                 const Cancellation& cancel = {});
+    // Align a free-form guide text onto recovery.text[textBegin, textEnd) using
+    // byte-compatible Needleman-Wunsch alignment over Exact characters and
+    // surviving-byte-compatible Partial positions, preventing guided() from
+    // derailing when an AI reply inserts or deletes several characters.
+    static QString alignGuide(const LossyRecovery& recovery, qsizetype textBegin, qsizetype textEnd, const QString& guide);
     static QString lossyUtf8(QByteArrayView bytes, Utf8Replacement replacement = Utf8Replacement::MaximalSubpart);
     // candidate, encoded as GBK and decoded with lossyUtf8, reproduces damaged.
     static bool consistent(const QString& candidate, const QString& damaged,

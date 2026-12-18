@@ -489,25 +489,93 @@ LossyRecovery LossyGbkRecovery::recover(const QString& damaged, const Cancellati
         return combined;
     };
     if (jobs.empty()) return {};
-    // Decoders disagree on how many U+FFFD a broken sequence becomes. The first
-    // job usually contains both patterns; keep the convention that explains it.
-    const auto subpart = solve(jobs.front(), false), perByte = solve(jobs.front(), true);
-    if (cancel && cancel->load()) { LossyRecovery r; r.cancelled = true; return r; }
-    if (!subpart.success && !perByte.success) return {};
-    // Per-byte damage can often be read just as well under the other convention, which then ties;
-    // damage by maximal subparts usually cannot be read per byte at all. A tie therefore means per byte.
-    const bool usePerByte = perByte.success && (!subpart.success || perByte.score >= subpart.score);
+    // O(N) physical pre-check: between two ASCII < 0x40 boundaries (which can never
+    // be GBK trail bytes), any span without 0x40..0x7F ASCII has an exact even byte
+    // count under PerByte GBK. An odd byte sum proves MaximalSubpart immediately.
+    bool physicallyPerByte = true;
+    {
+        int spanBytes = 0;
+        bool hasReplacement = false, hasHighAscii = false;
+        const auto checkSpan = [&]() {
+            if (hasReplacement && !hasHighAscii && (spanBytes & 1) != 0) physicallyPerByte = false;
+            spanBytes = 0; hasReplacement = false; hasHighAscii = false;
+        };
+        for (const auto& tok : tokens) {
+            if (boundary(tok)) {
+                checkSpan();
+            } else if (tok.length == 0) {
+                ++spanBytes; hasReplacement = true;
+            } else if (tok.length == 1 && tok.bytes[0] < 0x80) {
+                ++spanBytes; hasHighAscii = true;
+            } else {
+                spanBytes += tok.length;
+            }
+        }
+        checkSpan();
+    }
     QThreadPool pool;
     pool.setMaxThreadCount(std::max(1, QThread::idealThreadCount()));
-    const std::vector rest(jobs.begin() + 1, jobs.end());
-    auto results = QtConcurrent::blockingMapped<QList<SpanResult>>(&pool, rest.begin(), rest.end(), [&](const Job& job) {
-        auto r = solve(job, usePerByte);
-        const auto total = done.fetch_add(job.end - job.begin) + (job.end - job.begin) + (jobs.front().end - jobs.front().begin);
-        if (progress) progress(static_cast<double>(total) / std::max(1, n));
-        return r;
-    });
-    results.prepend(usePerByte ? perByte : subpart);
-    if (cancel && cancel->load()) { LossyRecovery r; r.cancelled = true; return r; }
+    const auto runAll = [&](const bool perByte, const bool reportProgress) {
+        done.store(0);
+        return QtConcurrent::blockingMapped<QList<SpanResult>>(&pool, jobs.begin(), jobs.end(), [&](const Job& job) {
+            auto r = solve(job, perByte);
+            const auto total = done.fetch_add(job.end - job.begin) + (job.end - job.begin);
+            if (reportProgress && progress) progress(static_cast<double>(total) / std::max(1, n));
+            return r;
+        });
+    };
+    const auto allSucceeded = [](const QList<SpanResult>& list) {
+        return std::ranges::all_of(list, [](const SpanResult& s) { return s.success; });
+    };
+    const auto totalScore = [](const QList<SpanResult>& list) {
+        double sum = 0.0;
+        for (const auto& s : list) sum += s.score;
+        return sum;
+    };
+    const auto totalBytes = [](const QList<SpanResult>& list) {
+        qsizetype sum = 0;
+        for (const auto& s : list) sum += s.bytes.size();
+        return sum;
+    };
+
+    bool usePerByte = false;
+    QList<SpanResult> results;
+    if (physicallyPerByte) {
+        auto perByteResults = runAll(true, true);
+        if (cancel && cancel->load()) { LossyRecovery r; r.cancelled = true; return r; }
+        if (allSucceeded(perByteResults)) {
+            // Even when PerByte solves every span, a short MaximalSubpart text can
+            // happen to have an even number of merged bytes. Probe up to the first two jobs
+            // under MaximalSubpart with a Bayesian merge prior (~ln(0.04) ≈ -3.2 per extra
+            // merged byte): genuine MaximalSubpart (fixing misaligned clauses) wins decisively,
+            // while MaximalSubpart cannot cheat on true PerByte by inflating U+FFFD into extra words.
+            const size_t probeCount = std::min<size_t>(jobs.size(), 2);
+            const std::vector<Job> probeJobs(jobs.begin(), jobs.begin() + static_cast<ptrdiff_t>(probeCount));
+            auto subpartProbe = QtConcurrent::blockingMapped<QList<SpanResult>>(&pool, probeJobs.begin(), probeJobs.end(), [&](const Job& job) {
+                return solve(job, false);
+            });
+            if (cancel && cancel->load()) { LossyRecovery r; r.cancelled = true; return r; }
+            const QList<SpanResult> perByteProbe = perByteResults.mid(0, static_cast<qsizetype>(probeCount));
+            constexpr double MergeLogPrior = 3.2;
+            const qsizetype extraBytes = std::max<qsizetype>(0, totalBytes(subpartProbe) - totalBytes(perByteProbe));
+            usePerByte = !allSucceeded(subpartProbe)
+                      || totalScore(perByteProbe) >= totalScore(subpartProbe) - MergeLogPrior * static_cast<double>(extraBytes);
+            if (usePerByte) {
+                results = std::move(perByteResults);
+            } else if (probeCount == jobs.size()) {
+                results = std::move(subpartProbe);
+            } else {
+                results = runAll(false, true);
+                if (cancel && cancel->load()) { LossyRecovery r; r.cancelled = true; return r; }
+            }
+        } else {
+            results = runAll(false, true);
+            if (cancel && cancel->load()) { LossyRecovery r; r.cancelled = true; return r; }
+        }
+    } else {
+        results = runAll(false, true);
+        if (cancel && cancel->load()) { LossyRecovery r; r.cancelled = true; return r; }
+    }
     auto r = combine(offsets, jobs, results);
     r.replacement = usePerByte ? Utf8Replacement::PerByte : Utf8Replacement::MaximalSubpart;
     if (r.success) r.source = damaged;
@@ -528,6 +596,50 @@ LossyRecovery LossyGbkRecovery::guided(const QString& damaged, const QString& gu
         if (inGroup) { if (c == u'|') optionTaken = true; else if (!optionTaken) flatGuide += c; continue; }
         flatGuide += c == QChar(UnknownMark) ? QChar(GuideGap) : c;
     }
+    // Newlines (0x0A) are unambiguous single-byte boundaries in both GBK and UTF-8.
+    // When damaged and flatGuide have matching line counts, solve each line independently
+    // so length drift in MaximalSubpart mode cannot cascade across paragraphs.
+    std::vector<int> tokNewlines;
+    for (int i = 0; i < static_cast<int>(tokens.size()); ++i)
+        if (tokens[i].length == 1 && tokens[i].bytes[0] == '\n') tokNewlines.push_back(i);
+    std::vector<qsizetype> guideNewlines;
+    for (qsizetype i = 0; i < flatGuide.size(); ++i)
+        if (flatGuide[i] == u'\n') guideNewlines.push_back(i);
+
+    if (!tokNewlines.empty() && tokNewlines.size() == guideNewlines.size()) {
+        struct GuidedJob { Job job; QString segGuide; };
+        std::vector<GuidedJob> gjobs;
+        std::vector<Job> jobs;
+        const int tokTotal = static_cast<int>(tokens.size());
+        const size_t segCount = tokNewlines.size() + 1;
+        gjobs.reserve(segCount);
+        jobs.reserve(segCount);
+        for (size_t k = 0; k < segCount; ++k) {
+            const int tBeg = k == 0 ? 0 : tokNewlines[k - 1] + 1;
+            const int tEnd = k < tokNewlines.size() ? tokNewlines[k] + 1 : tokTotal;
+            if (tBeg >= tEnd) continue;
+            const qsizetype gBeg = k == 0 ? 0 : guideNewlines[k - 1] + 1;
+            const qsizetype gEnd = k < guideNewlines.size() ? guideNewlines[k] + 1 : flatGuide.size();
+            const Job job{.begin = tBeg, .end = tEnd, .atTextEnd = tEnd == tokTotal};
+            jobs.push_back(job);
+            gjobs.push_back({.job = job, .segGuide = flatGuide.mid(gBeg, gEnd - gBeg)});
+        }
+        QThreadPool pool;
+        pool.setMaxThreadCount(std::max(1, QThread::idealThreadCount()));
+        const bool perByte = replacement == Utf8Replacement::PerByte;
+        auto results = QtConcurrent::blockingMapped<QList<SpanResult>>(&pool, gjobs.begin(), gjobs.end(), [&](const GuidedJob& gj) {
+            Search search(tables(), tokens, gj.job.begin, gj.job.end, gj.job.atTextEnd, gj.segGuide, perByte);
+            auto r = search.run(cancel);
+            if (r.success) r.pieces.emplace_back(gj.job.end, r.text.size());
+            return r;
+        });
+        if (cancel && cancel->load()) { LossyRecovery result; result.cancelled = true; return result; }
+        auto result = combine(offsets, jobs, results);
+        result.replacement = replacement;
+        if (result.success) result.source = damaged;
+        return result;
+    }
+
     Search search(tables(), tokens, 0, static_cast<int>(tokens.size()), true, flatGuide, replacement == Utf8Replacement::PerByte);
     auto r = search.run(cancel);
     if (cancel && cancel->load()) { LossyRecovery result; result.cancelled = true; return result; }

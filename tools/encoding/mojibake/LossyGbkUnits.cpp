@@ -381,4 +381,184 @@ QList<SpanCandidate> LossyGbkRecovery::candidates(const LossyRecovery& r, const 
     if (out.size() > limit) out.resize(limit);
     return out;
 }
+namespace {
+QString alignSlice(const LossyRecovery& r, const qsizetype sliceBegin, const qsizetype sliceEnd, const qsizetype startByte, const QStringView hyp, const int depth = 0) {
+    const qsizetype n = sliceEnd - sliceBegin, m = hyp.size();
+    if (n <= 0) return {};
+    if (m <= 0) return QString(n, QChar(LossyGbkRecovery::UnknownMark));
+    // Bound DP table memory (~2 MB max for backpointers). When a whole-document fallback
+    // exceeds MaxCells, divide recursively around a central Exact anchor so alignment never degrades.
+    constexpr qsizetype MaxCells = 2'000'000;
+    if ((n + 1) * (m + 1) > MaxCells) {
+        if (n <= 1 || m <= 1 || depth >= 16) return hyp.toString();
+        const qsizetype midLo = sliceBegin + n / 4, midHi = sliceBegin + (3 * n) / 4;
+        qsizetype bestBeg = -1, bestLen = 0, bestHypPos = -1;
+        qsizetype runBeg = -1;
+        auto considerRun = [&](const qsizetype beg, const qsizetype end) {
+            const qsizetype len = end - beg;
+            if (len < 4 || len < bestLen) return;
+            const QStringView needle = QStringView(r.text).mid(beg, len);
+            const qsizetype expected = (m * (beg - sliceBegin)) / std::max<qsizetype>(1, n);
+            qsizetype closest = -1, closestDist = std::numeric_limits<qsizetype>::max();
+            for (qsizetype pos = hyp.indexOf(needle, 0); pos >= 0; pos = hyp.indexOf(needle, pos + 1)) {
+                const qsizetype dist = std::abs(pos - expected);
+                if (dist < closestDist) { closestDist = dist; closest = pos; }
+            }
+            if (closest >= 0 && closestDist <= std::max<qsizetype>(m / 3, 64)) {
+                bestBeg = beg; bestLen = len; bestHypPos = closest;
+            }
+        };
+        for (qsizetype i = midLo; i < midHi; ++i) {
+            if (static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Exact && r.text[i] != u'\n' && r.text[i] != u'\r') {
+                if (runBeg < 0) runBeg = i;
+            } else if (runBeg >= 0) {
+                considerRun(runBeg, i);
+                runBeg = -1;
+            }
+        }
+        if (runBeg >= 0) considerRun(runBeg, midHi);
+        if (bestBeg >= 0 && bestLen >= 4) {
+            const qsizetype anchorEnd = bestBeg + bestLen;
+            const qsizetype rightByte = startByte + byteOffset(r.text.mid(sliceBegin, anchorEnd - sliceBegin), anchorEnd - sliceBegin);
+            return alignSlice(r, sliceBegin, bestBeg, startByte, hyp.left(bestHypPos), depth + 1)
+                 + r.text.mid(bestBeg, bestLen)
+                 + alignSlice(r, anchorEnd, sliceEnd, rightByte, hyp.mid(bestHypPos + bestLen), depth + 1);
+        }
+        const qsizetype splitLoc = sliceBegin + n / 2;
+        const qsizetype splitHyp = m / 2;
+        const qsizetype rightByte = startByte + byteOffset(r.text.mid(sliceBegin, splitLoc - sliceBegin), splitLoc - sliceBegin);
+        return alignSlice(r, sliceBegin, splitLoc, startByte, hyp.left(splitHyp), depth + 1)
+             + alignSlice(r, splitLoc, sliceEnd, rightByte, hyp.mid(splitHyp), depth + 1);
+    }
+
+    const auto& t = tables();
+    std::vector<quint8> kinds(static_cast<size_t>(n), 0); // 0=exact, 1=partial, 2=unknown
+    std::vector<quint8> leads(static_cast<size_t>(n), 0), trails(static_cast<size_t>(n), 0);
+    qsizetype at = startByte;
+    for (qsizetype k = 0; k < n; ++k) {
+        const auto pos = sliceBegin + k;
+        const auto e = static_cast<CharEvidence>(r.evidence.at(pos));
+        const qsizetype width = r.text[pos].unicode() < 0x80 ? 1 : 2;
+        if (e == CharEvidence::Unknown || r.text[pos] == QChar(LossyGbkRecovery::UnknownMark)) {
+            kinds[static_cast<size_t>(k)] = 2;
+        } else if (e == CharEvidence::Partial && width == 2 && at + 2 <= r.bytes.size()) {
+            kinds[static_cast<size_t>(k)] = 1;
+            leads[static_cast<size_t>(k)] = static_cast<quint8>(r.bytes[at]);
+            trails[static_cast<size_t>(k)] = static_cast<quint8>(r.bytes[at + 1]);
+        } else {
+            kinds[static_cast<size_t>(k)] = 0;
+        }
+        at += width;
+    }
+
+    const size_t cols = static_cast<size_t>(m + 1);
+    std::vector<float> prev(cols, -1e9f), curr(cols, -1e9f);
+    std::vector<quint8> back(static_cast<size_t>(n + 1) * cols, 0); // 0=diag, 1=up(skip local), 2=left(skip hyp)
+    prev[0] = 0.0f;
+    for (qsizetype j = 1; j <= m; ++j) {
+        prev[static_cast<size_t>(j)] = prev[static_cast<size_t>(j - 1)] - 1.2f;
+        back[static_cast<size_t>(j)] = 2;
+    }
+    for (qsizetype i = 1; i <= n; ++i) {
+        const size_t k = static_cast<size_t>(i - 1);
+        const quint8 kd = kinds[k];
+        const char16_t lc = r.text[sliceBegin + i - 1].unicode();
+        const quint8 ld = leads[k], tr = trails[k];
+        const float skipLoc = kd == 0 ? 3.0f : (kd == 1 ? 1.5f : 0.6f);
+        const size_t rowOff = static_cast<size_t>(i) * cols;
+        curr[0] = prev[0] - skipLoc;
+        back[rowOff] = 1;
+        for (qsizetype j = 1; j <= m; ++j) {
+            const char16_t hc = hyp[j - 1].unicode();
+            float diag = 0.4f;
+            if (kd == 0) {
+                diag = hc == lc ? 6.0f : -3.0f;
+            } else if (kd == 1) {
+                if (hc == lc) diag = 3.5f;
+                else {
+                    const quint16 gb = t.bytesOf[hc];
+                    diag = (gb != 0 && ((gb >> 8) == ld || (gb & 0xff) == tr)) ? 3.2f : -1.8f;
+                }
+            }
+            const float v0 = prev[static_cast<size_t>(j - 1)] + diag;
+            const float v1 = prev[static_cast<size_t>(j)] - skipLoc;
+            const float v2 = curr[static_cast<size_t>(j - 1)] - 1.2f;
+            if (v0 >= v1 && v0 >= v2) { curr[static_cast<size_t>(j)] = v0; back[rowOff + static_cast<size_t>(j)] = 0; }
+            else if (v1 >= v2) { curr[static_cast<size_t>(j)] = v1; back[rowOff + static_cast<size_t>(j)] = 1; }
+            else { curr[static_cast<size_t>(j)] = v2; back[rowOff + static_cast<size_t>(j)] = 2; }
+        }
+        prev.swap(curr);
+    }
+
+    QString aligned(n, QChar(LossyGbkRecovery::UnknownMark));
+    qsizetype i = n, j = m;
+    while (i > 0 || j > 0) {
+        const quint8 mv = back[static_cast<size_t>(i) * cols + static_cast<size_t>(j)];
+        if (i > 0 && j > 0 && mv == 0) {
+            aligned[i - 1] = hyp[j - 1];
+            --i; --j;
+        } else if (i > 0 && (j == 0 || mv == 1)) {
+            aligned[i - 1] = kinds[static_cast<size_t>(i - 1)] == 0 ? r.text[sliceBegin + i - 1] : QChar(LossyGbkRecovery::UnknownMark);
+            --i;
+        } else {
+            --j;
+        }
+    }
+    return aligned;
+}
+}
+QString LossyGbkRecovery::alignGuide(const LossyRecovery& r, qsizetype textBegin, qsizetype textEnd, const QString& guide) {
+    textBegin = std::clamp<qsizetype>(textBegin, 0, r.text.size());
+    textEnd = std::clamp<qsizetype>(textEnd, textBegin, r.text.size());
+    if (textBegin >= textEnd || guide.isEmpty() || r.evidence.size() != r.text.size()) return guide;
+    const qsizetype baseByte = byteOffset(r.text, textBegin);
+
+    // Split along '\n' paragraphs (independent GBK + UTF-8 boundaries) when non-empty paragraph counts agree.
+    struct Para { qsizetype begin, bodyEnd, end, byteBegin; bool nonEmpty; };
+    QList<Para> locParas;
+    qsizetype atByte = baseByte, pStart = textBegin, pByte = baseByte;
+    auto pushPara = [&](const qsizetype pEnd) {
+        const qsizetype bodyEnd = (pEnd > pStart && r.text[pEnd - 1] == u'\r') ? pEnd - 1 : pEnd;
+        const bool nonEmpty = !QStringView(r.text).mid(pStart, bodyEnd - pStart).trimmed().isEmpty();
+        locParas.append({pStart, bodyEnd, pEnd, pByte, nonEmpty});
+    };
+    for (qsizetype i = textBegin; i < textEnd; ++i) {
+        const QChar c = r.text[i];
+        const qsizetype w = c.unicode() < 0x80 ? 1 : 2;
+        if (c == u'\n') {
+            pushPara(i);
+            atByte += w; pStart = i + 1; pByte = atByte;
+        } else {
+            atByte += w;
+        }
+    }
+    pushPara(textEnd);
+
+    QStringList hypNonEmpty;
+    for (const auto& line : guide.split(u'\n')) {
+        auto clean = line;
+        clean.remove(u'\r');
+        if (!clean.trimmed().isEmpty()) hypNonEmpty.append(clean.trimmed());
+    }
+    const qsizetype locNonEmpty = std::ranges::count_if(locParas, [](const Para& p) { return p.nonEmpty; });
+    if (locParas.size() > 1 && locNonEmpty > 0 && locNonEmpty == hypNonEmpty.size()) {
+        QString out;
+        out.reserve(textEnd - textBegin);
+        qsizetype hIdx = 0;
+        for (qsizetype k = 0; k < locParas.size(); ++k) {
+            if (k) out += u'\n';
+            const auto& p = locParas[k];
+            if (!p.nonEmpty) {
+                out += r.text.mid(p.begin, p.end - p.begin);
+                continue;
+            }
+            out += alignSlice(r, p.begin, p.bodyEnd, p.byteBegin, hypNonEmpty[hIdx++]);
+            if (p.bodyEnd < p.end) out += r.text.mid(p.bodyEnd, p.end - p.bodyEnd);
+        }
+        return out;
+    }
+    QString cleanGuide = guide;
+    cleanGuide.remove(u'\r');
+    return alignSlice(r, textBegin, textEnd, baseByte, cleanGuide);
+}
 }

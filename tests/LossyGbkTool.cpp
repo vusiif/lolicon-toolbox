@@ -6,6 +6,7 @@
 //   LossyGbkTool draft <damaged>                    the local draft, damaged spans as ⟦id:...⟧
 //   LossyGbkTool options <damaged> <id> [limit]     every character that fits each byte of a span
 //   LossyGbkTool apply <damaged> <fills.json> <out> splice {"id": "text"} in, re-solve against the bytes
+//   LossyGbkTool guide <damaged> <guide> <out> [--align]  re-solve damaged against a full guide text (exact byte replay)
 //   LossyGbkTool score <original> <damaged> <text>  compare a repair with the original
 //   LossyGbkTool validate <text> <damaged>          does text, encoded as GBK, decode to damaged? (whole text)
 //   LossyGbkTool check <damaged> <fills.json> [span] [--joint]  does each fill reproduce its span's damage? (JSON lines)
@@ -130,6 +131,21 @@ int main(int argc, char* argv[]) {
                 const auto got = result.text.mid(u.textBegin, u.textEnd - u.textBegin);
                 if (!fill.isEmpty() && fill.size() == got.size() && fill != got) out << "  span " << (k + 1) << ": wrote " << fill << ", bytes allow " << got << '\n';
             }
+        out.flush();
+        return 0;
+    }
+    if (command == "guide" && (a.size() == 5 || (a.size() == 6 && a[5] == "--align"))) {
+        const auto l = load(a[2]);
+        QString guide = readText(a[3]);
+        if (a.size() == 6 && a[5] == "--align") guide = LossyGbkRecovery::alignGuide(l.r, 0, l.r.text.size(), guide);
+        const auto result = LossyGbkRecovery::guided(l.damaged, guide, l.r.replacement);
+        if (!result.success || LossyGbkRecovery::lossyUtf8(result.bytes, l.r.replacement) != l.damaged) {
+            out << "repair did not reproduce the damaged input" << Qt::endl;
+            return 2;
+        }
+        writeText(a[4], result.text);
+        out << QStringLiteral("exact %1, partial %2, guided %3, unknown %4, rejected %5\n")
+                   .arg(result.exact).arg(result.partial).arg(result.guided).arg(result.unknown).arg(result.guideRejected);
         out.flush();
         return 0;
     }

@@ -48,6 +48,9 @@ private slots:
     void analyzerOffersCandidate();
     void fileAnalysis();
     void largeInput();
+    void alignGuideRecoversLengthDrift();
+    void guidedIsolatesParagraphsInMaximalSubpart();
+    void alignGuideHandlesCrlfAndLargeFallback();
 };
 void TestLossyGbk::decoderFollowsMaximalSubparts() {
     // Unicode 6.0+ recommended practice: one U+FFFD per maximal subpart.
@@ -281,6 +284,15 @@ void TestLossyGbk::detectsReplacementConvention() {
     QCOMPARE(r.replacement, Utf8Replacement::PerByte);
     QCOMPARE(r.text.size(), truth.size());
     QCOMPARE(LossyGbkRecovery::recover(damage(truth)).replacement, Utf8Replacement::MaximalSubpart);
+    // Long multi-job PerByte text must never be misclassified as MaximalSubpart by wild-avoidance inflation.
+    const auto longTruth = readFixture("lossy_gbk_essay.txt") + u'\n' + readFixture("lossy_gbk_prose.txt");
+    const auto longPerByte = LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(gbk(longTruth), Utf8Replacement::PerByte));
+    QVERIFY(longPerByte.success);
+    QCOMPARE(longPerByte.replacement, Utf8Replacement::PerByte);
+    QCOMPARE(longPerByte.text.size(), longTruth.size());
+    const auto longSubpart = LossyGbkRecovery::recover(damage(longTruth));
+    QVERIFY(longSubpart.success);
+    QCOMPARE(longSubpart.replacement, Utf8Replacement::MaximalSubpart);
 }
 void TestLossyGbk::analyzerOffersCandidate() {
     const auto truth = readFixture("lossy_gbk_prose.txt").left(200);
@@ -338,6 +350,63 @@ void TestLossyGbk::largeInput() {
         qInfo("text analysis: %lld ms, top lossy %d", timer.elapsed(),
               !pasted.candidates.isEmpty() && !pasted.candidates.first().path.isEmpty() && pasted.candidates.first().path.last().lossy);
     }
+}
+void TestLossyGbk::alignGuideRecoversLengthDrift() {
+    const QString truth = QStringLiteral(
+        "经过几年不懈的努力，扫盲运动取得了显著的成效。据统计，到1956年，全国的文盲率大幅下降，大量的人口学会了读书写字，开启了知识的大门。");
+    const QString damaged = LossyGbkRecovery::lossyUtf8(gbk(truth), Utf8Replacement::PerByte);
+    const auto local = LossyGbkRecovery::recover(damaged);
+    QVERIFY(local.success);
+    QCOMPARE(local.text.size(), truth.size());
+    // Simulate an AI reply that inserted 6 extra words near the start, exceeding guided()'s ±2 skip window.
+    QString drifted = truth;
+    drifted.insert(10, QStringLiteral("在全社会的共同推动下"));
+    const auto rawGuided = LossyGbkRecovery::guided(damaged, drifted, Utf8Replacement::PerByte);
+    const auto aligned = LossyGbkRecovery::alignGuide(local, 0, local.text.size(), drifted);
+    QCOMPARE(aligned.size(), local.text.size());
+    const auto alignedGuided = LossyGbkRecovery::guided(damaged, aligned, Utf8Replacement::PerByte);
+    QVERIFY(alignedGuided.success);
+    QCOMPARE(LossyGbkRecovery::lossyUtf8(alignedGuided.bytes, Utf8Replacement::PerByte), damaged);
+    int rawMatches = 0, alignedMatches = 0;
+    for (qsizetype i = 0; i < truth.size(); ++i) {
+        if (i < rawGuided.text.size() && rawGuided.text[i] == truth[i]) ++rawMatches;
+        if (i < alignedGuided.text.size() && alignedGuided.text[i] == truth[i]) ++alignedMatches;
+    }
+    qInfo("alignGuide drift test: raw %d/%lld vs aligned %d/%lld", rawMatches, truth.size(), alignedMatches, truth.size());
+    QVERIFY2(alignedMatches > rawMatches + 10, "Byte-compatible NW alignment should recover text after a >2-char insertion");
+    QVERIFY(alignedMatches * 10 >= truth.size() * 9);
+}
+void TestLossyGbk::guidedIsolatesParagraphsInMaximalSubpart() {
+    // Under MaximalSubpart, a length mismatch in paragraph 1 must not derail paragraph 2.
+    const QString p1 = QStringLiteral("经过几年不懈的努力，扫盲运动取得了显著的成效。据统计，全国文盲率大幅下降。");
+    const QString p2 = QStringLiteral("警察到达现场的时候，房间里的灯还开着。死者倒在书桌旁边，手里握着一支钢笔。");
+    const QString truth = p1 + u'\n' + p2;
+    const QString damaged = damage(truth);  // MaximalSubpart
+    // Deliberately distort p1 by +12 extra chars while keeping p2 exact.
+    const QString driftedGuide = QStringLiteral("在全社会各方面共同努力推进之下") + p1 + u'\n' + p2;
+    const auto res = LossyGbkRecovery::guided(damaged, driftedGuide, Utf8Replacement::MaximalSubpart);
+    QVERIFY(res.success);
+    QCOMPARE(LossyGbkRecovery::lossyUtf8(res.bytes, Utf8Replacement::MaximalSubpart), damaged);
+    const QStringList outLines = res.text.split(u'\n');
+    QCOMPARE(outLines.size(), 2);
+    QCOMPARE(outLines[1], p2);
+}
+void TestLossyGbk::alignGuideHandlesCrlfAndLargeFallback() {
+    const QString p1 = QStringLiteral("经过几年不懈的努力，扫盲运动取得了显著的成效。");
+    const QString p2 = QStringLiteral("警察到达现场的时候，房间里的灯还开着。");
+    const QString crlfTruth = p1 + QStringLiteral("\r\n\r\n") + p2;
+    const QString damaged = LossyGbkRecovery::lossyUtf8(gbk(crlfTruth), Utf8Replacement::PerByte);
+    const auto local = LossyGbkRecovery::recover(damaged);
+    QVERIFY(local.success);
+    // Guide uses LF without blank line: alignGuide must still match the 2 non-empty lines and preserve CRLF.
+    const QString guideLf = QStringLiteral("在全社会推动下") + p1 + u'\n' + p2;
+    const QString aligned = LossyGbkRecovery::alignGuide(local, 0, local.text.size(), guideLf);
+    QCOMPARE(aligned.size(), local.text.size());
+    QCOMPARE(aligned.count(QStringLiteral("\r\n")), 2);
+    const auto res = LossyGbkRecovery::guided(damaged, aligned, Utf8Replacement::PerByte);
+    QVERIFY(res.success);
+    QCOMPARE(LossyGbkRecovery::lossyUtf8(res.bytes, Utf8Replacement::PerByte), damaged);
+    QVERIFY(res.text.endsWith(p2));
 }
 }  // namespace
 #if defined(_MSC_VER) && defined(_DEBUG)
