@@ -73,6 +73,7 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     m_save = button("fileRecoverySave"); ui::primaryButton(m_save);
     m_aiAnalyze = button("fileRecoveryAiAnalyze");
     m_aiReview = button("fileRecoveryAiReview"); m_aiReview->hide();
+    m_aiPolish = button("fileRecoveryAiPolish"); m_aiPolish->hide();
     m_aiMode = new ElaComboBox(resultCard); m_aiMode->setObjectName("fileRecoveryAiMode");
     m_aiMode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::WholeSection));
     m_aiMode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::MarkedUnits));
@@ -106,8 +107,10 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     m_report = new DiagnosticReportWidget(m_detailsBox); m_report->setObjectName("fileDiagnosticReport");
     detailsLayout->addWidget(m_details); detailsLayout->addWidget(m_report);
     m_detailsBox->hide();
+    auto* followUpActions = new QHBoxLayout; followUpActions->setSpacing(8);
+    followUpActions->addWidget(m_aiPolish); followUpActions->addWidget(m_aiReview); followUpActions->addStretch();
     resultLayout->addWidget(m_resultLabel); resultLayout->addWidget(m_workspace, 1); resultLayout->addLayout(resultActions);
-    resultLayout->addWidget(m_aiReview, 0, Qt::AlignLeft);
+    resultLayout->addLayout(followUpActions);
     resultLayout->addLayout(saveOptions); resultLayout->addWidget(m_aiHint); resultLayout->addWidget(m_aiStatus);
     resultLayout->addWidget(m_aiProgress); resultLayout->addWidget(m_detailsBox);
     layout->addWidget(resultCard, 1);
@@ -139,6 +142,7 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
         updateAiControls();
     });
     connect(m_aiReview, &ElaPushButton::clicked, this, [this] { MojibakePage::requestReadableContext(this, m_ai); });
+    connect(m_aiPolish, &ElaPushButton::clicked, m_ai, &MojibakeAi::polish);
     connect(m_aiCancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
     connect(m_aiReceived, &ElaPushButton::clicked, this, [this] { MojibakePage::showReceivedOutput(this, m_ai->receivedText()); });
     connect(m_ai, &MojibakeAi::changed, this, &TextFileRecoveryPage::aiChanged);
@@ -320,6 +324,9 @@ void TextFileRecoveryPage::updateAiControls() {
     m_aiAnalyze->setEnabled(configured && !busy && !m_analysis.isRunning() && (lossyFile ? chunks > 0 : small));
     m_aiMode->setVisible(lossyFile && !m_analysis.isRunning());
     m_aiMode->setEnabled(!busy && !m_analysis.isRunning());
+    const int polishChunks = lossyFile ? m_ai->polishCount() : 0;
+    m_aiPolish->setText(MojibakePage::tr("Residual polish (%n section(s))", nullptr, polishChunks));
+    m_aiPolish->setVisible(configured && lossyFile && !m_analysis.isRunning() && m_ai->canPolish());
     m_aiReview->setText(MojibakePage::tr("Review with readable context…"));
     m_aiReview->setVisible(configured && lossyFile && !m_analysis.isRunning() && m_ai->canReview());
     m_aiCancel->setVisible(busy);

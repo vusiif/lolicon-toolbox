@@ -73,6 +73,7 @@ private slots:
     void protocolParsingAndRequestBuilders();
     void wholeSectionProtocolAndDriftRecovery();
     void wholeSectionSplitsOnOutputLimit();
+    void residualPolishImprovesAndGuardsRegression();
 };
 void TestAiRefinement::boundedPlanning() {
     const auto local = fixture(150);
@@ -579,6 +580,65 @@ void TestAiRefinement::wholeSectionSplitsOnOutputLimit() {
     QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
     QCOMPARE(server.requests, 3);
     QCOMPARE(ai.text(), truth);
+}
+void TestAiRefinement::residualPolishImprovesAndGuardsRegression() {
+    const QString truth = QStringLiteral("警察到达现场的时候，房间里的灯还开着。死者倒在书桌旁边，手里握着一支钢笔。");
+    QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+    const QByteArray gbkBytes = gbk(truth);
+    const QString damaged = mojibake::LossyGbkRecovery::lossyUtf8(gbkBytes, mojibake::Utf8Replacement::PerByte);
+    const auto local = std::make_shared<mojibake::LossyRecovery>(mojibake::LossyGbkRecovery::recover(damaged));
+    QVERIFY(local->success);
+
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    int phase = 0;
+    QJsonObject lastPolishReq;
+    server.onRequest = [&](const QByteArray& body) {
+        const auto req = refinementPrompt(body);
+        if (req.value("task").toString() == "lossy_gbk_polish") lastPolishReq = req;
+        QString replyText;
+        if (phase == 0) {
+            // Pass 1: partially right, leaves some □ and wrong partial guess -> has residual.
+            replyText = QStringLiteral("警察到达现场的时候，□□里的灯还开着。死者倒在书桌旁边，手里握着一支铅笔。");
+        } else if (phase == 1) {
+            // Pass 2 regression attempt: completely unrelated text -> high rejected/unknown, must be blocked by monotonic guard!
+            replyText = QStringLiteral("今天天气非常晴朗，我们一起去公园划船吃冰淇淋玩得特别开心呢。");
+        } else {
+            // Pass 2 improvement: exact truth -> accepted and clears all residuals.
+            replyText = truth;
+        }
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"status", "recovered"}, {"confidence", "medium"}, {"reason", "Test."}, {"recovered_text", replyText}
+        }).toJson(QJsonDocument::Compact)));
+    };
+
+    MojibakeAi ai(&settings);
+    ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QVERIFY(ai.canPolish());
+    QCOMPARE(ai.polishCount(), 1);
+    const QString pass1Text = ai.text();
+    QVERIFY(pass1Text != truth);
+
+    // Phase 1: regressive Pass 2 reply must be rejected by monotonic guard.
+    phase = 1;
+    ai.polish();
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(lastPolishReq.value("task").toString(), QStringLiteral("lossy_gbk_polish"));
+    QVERIFY(lastPolishReq.value("unknown").toInt() + lastPolishReq.value("rejected").toInt() > 0);
+    QCOMPARE(ai.text(), pass1Text);
+    QVERIFY(ai.status().contains("kept"));
+    QVERIFY(ai.canPolish());
+
+    // Phase 2: clean Pass 2 reply improves the section and clears residuals.
+    phase = 2;
+    ai.polish();
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(ai.text(), truth);
+    QVERIFY(!ai.canPolish());
+    QCOMPARE(ai.polishCount(), 0);
 }
 }
 QTEST_GUILESS_MAIN(TestAiRefinement)

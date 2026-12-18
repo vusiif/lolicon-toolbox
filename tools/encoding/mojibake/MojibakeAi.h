@@ -51,6 +51,10 @@ public:
     // byte-proven glossary, then realigns the reply via alignGuide() + guided().
     static QJsonObject sectionRequest(const mojibake::LossyRecovery& local, qsizetype damagedBegin, qsizetype damagedEnd,
                                       qsizetype textBegin, qsizetype textEnd, int chunk, int chunks, const QStringList& glossary);
+    // Residual polish request (Pass 2): sends the byte-verified draft with ONLY
+    // residual □ and byte-overruled Partial positions annotated as 〔a|b|c〕.
+    static QJsonObject polishRequest(const mojibake::LossyRecovery& verified, const QString& previousGuide,
+                                     int chunk, int chunks, const QStringList& glossary);
     struct Suggestion {
         QString text, reason, confidence, status;
         QStringList guesses;
@@ -62,6 +66,7 @@ public:
     static ai::Request buildRefineRequest(const QJsonObject& context, const QString& localeOrLanguage);
     static ai::Request buildUnitsRequest(const QJsonObject& context, const QString& localeOrLanguage);
     static ai::Request buildSectionRequest(const QJsonObject& context, const QString& localeOrLanguage);
+    static ai::Request buildPolishRequest(const QJsonObject& context, const QString& localeOrLanguage);
     static ai::Request buildReviewRequest(const QJsonObject& context, const QString& localeOrLanguage);
     static std::optional<Suggestion> parseSuggestion(const QJsonObject& json, int candidateCount);
     static std::optional<QString> parseSectionText(const QJsonObject& json);
@@ -92,6 +97,9 @@ public:
     void refine(const std::shared_ptr<const mojibake::LossyRecovery>& local);
     bool canReview() const;
     void review(QString before, QString after);
+    bool canPolish() const;
+    int polishCount() const;
+    void polish();
     // On by default. Off sends each chunk without neighbouring text or glossary,
     // to measure what the context is worth (tests/RunAiRefinement.cpp).
     void setContextEnabled(bool enabled) { m_context = enabled; }
@@ -111,8 +119,16 @@ public:
     QByteArray evidence() const { return m_evidence; }
     QString status() const { return m_status; }
     QStringList explanation() const;
-    int progress() const { return m_reviewing ? m_reviewNext - (m_running.front() >= 0) : m_done + m_failed; }
-    int progressMaximum() const { return m_reviewing ? static_cast<int>(m_reviewQueue.size()) : m_needed; }
+    int progress() const {
+        if (m_reviewing) return m_reviewNext - (m_running.front() >= 0);
+        if (m_polishing) return m_polishNext - (m_running.front() >= 0 || m_verifying > 0);
+        return m_done + m_failed;
+    }
+    int progressMaximum() const {
+        if (m_reviewing) return static_cast<int>(m_reviewQueue.size());
+        if (m_polishing) return static_cast<int>(m_polishQueue.size());
+        return m_needed;
+    }
 signals:
     void changed();
 private:
@@ -121,6 +137,7 @@ private:
         bool needed = false;
         enum State { Pending, Running, Done, Failed } state = Pending;
         std::optional<mojibake::LossyRecovery> result;
+        QString lastGuide;
         QList<mojibake::RepairUnit> units;
         int answered = 0, wrongLength = 0;  // spans the model filled; fills of the wrong length
         int splitDepth = 0;
@@ -130,6 +147,9 @@ private:
     void dispatchReview();
     void applyReview(int index, const QJsonObject& replacements);
     void finishReview(const QString& status);
+    void dispatchPolish();
+    void applyPolish(int index, const QString& replyText);
+    void finishPolish(const QString& status);
     void finishChunk(int service, const ai::Reply& reply);
     void failChunk(int service, const QString& error);
     void rememberReceived(int service);
@@ -157,13 +177,14 @@ private:
     std::vector<Chunk> m_chunks;
     std::vector<int> m_reviewQueue;
     QHash<int, QList<mojibake::RepairUnit>> m_reviewUnits;
+    std::vector<int> m_polishQueue;
     std::shared_ptr<const mojibake::LossyRecovery> m_local;
     QStringList m_glossary;
     Suggestion m_reply;
     QString m_text, m_status, m_lastError;
     QString m_received;
     QJsonObject m_readableContext;
-    QString m_reviewStatus;
+    QString m_reviewStatus, m_polishStatus;
     QByteArray m_evidence;
     QElapsedTimer m_elapsed;
     QTimer m_ticker;
@@ -173,7 +194,8 @@ private:
     int m_characters = 0;
     int m_splits = 0, m_consecutiveFailures = 0, m_requests = 0;
     int m_reviewNext = 0, m_reviewChanged = 0;
-    bool m_reviewing = false;
+    int m_polishNext = 0, m_polishChanged = 0, m_polishKept = 0;
+    bool m_reviewing = false, m_polishing = false;
     bool m_queueStopped = false;
     bool m_thinking = false, m_busy = false, m_refining = false, m_cancelled = false, m_context = true;
     RefinementMode m_mode = RefinementMode::MarkedUnits;

@@ -1286,6 +1286,30 @@ Unavailable</source>
         <translation>複審已取消，%1 段中通過回放驗證的修改已保留。</translation>
     </message>
     <message>
+        <source>Residual polish cancelled. %1 chunks improved and passed replay.</source>
+        <translation>殘差補修已取消，%1 節中通過回放驗證的改進已保留。</translation>
+    </message>
+    <message>
+        <source>Residual polish finished: %1 of %2 sections updated and passed replay.</source>
+        <translation>殘差補修完成：%2 節中有 %1 節已更新並通過位元組回放。</translation>
+    </message>
+    <message>
+        <source>%1 section(s) kept the previous pass because byte conflicts increased.</source>
+        <translation>另有 %1 節因位元組衝突增加，已保留上一輪結果。</translation>
+    </message>
+    <message>
+        <source>Residual polish paused after %1 requests in one run. %2 sections updated.</source>
+        <translation>本輪殘差補修在 %1 次請求後暫停，已更新 %2 節。</translation>
+    </message>
+    <message>
+        <source>Residual polish stopped. Changes that passed replay were kept. %1</source>
+        <translation>殘差補修已中止，通過回放驗證的改進已保留。%1</translation>
+    </message>
+    <message>
+        <source>Residual polish: %1 of %2 sections processed, %3 s elapsed.</source>
+        <translation>殘差補修：已處理 %1 / %2 節，已用時 %3 秒。</translation>
+    </message>
+    <message>
         <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="523"/>
         <source>Review finished. %1 of %2 reviewed chunks contain changes that passed replay.</source>
         <translation>複審完成，%2 段中有 %1 段的修改通過了回放驗證。</translation>
@@ -1823,6 +1847,12 @@ Unavailable</source>
     <message>
         <source>Span-by-span fills (legacy)</source>
         <translation>逐段填空（相容）</translation>
+    </message>
+    <message numerus="yes">
+        <source>Residual polish (%n section(s))</source>
+        <translation>
+            <numerusform>殘差補修（%n 節）</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="422"/>

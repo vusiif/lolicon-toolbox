@@ -203,6 +203,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_aiMode->hide();
     m_ai->setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
     m_aiReview = button("mojibakeAiReview"); m_aiReview->hide();
+    m_aiPolish = button("mojibakeAiPolish"); m_aiPolish->hide();
     m_aiCancel = button("mojibakeAiCancel"); m_aiCancel->hide();
     m_aiReceived = button("mojibakeAiReceived"); m_aiReceived->hide();
     m_details = button("mojibakeDetails"); m_details->setCheckable(true); m_details->setEnabled(false);
@@ -220,8 +221,10 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_report = new DiagnosticReportWidget(m_detailsBox); m_report->setObjectName("textDiagnosticReport");
     detailsLayout->addWidget(m_process); detailsLayout->addWidget(m_report);
     m_detailsBox->hide();
+    auto* followUpActions = new QHBoxLayout; followUpActions->setSpacing(8);
+    followUpActions->addWidget(m_aiPolish); followUpActions->addWidget(m_aiReview); followUpActions->addStretch();
     resultLayout->addWidget(m_outputLabel); resultLayout->addWidget(m_workspace, 1); resultLayout->addLayout(resultActions);
-    resultLayout->addWidget(m_aiReview, 0, Qt::AlignLeft);
+    resultLayout->addLayout(followUpActions);
     resultLayout->addWidget(m_aiHint); resultLayout->addWidget(m_aiStatus); resultLayout->addWidget(m_aiProgress); resultLayout->addWidget(m_detailsBox);
     layout->addWidget(resultCard, 1);
     m_pages->addWidget(scroll);
@@ -257,6 +260,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
         updateAiControls();
     });
     connect(m_aiReview, &ElaPushButton::clicked, this, [this] { requestReadableContext(this, m_ai); });
+    connect(m_aiPolish, &ElaPushButton::clicked, m_ai, &MojibakeAi::polish);
     connect(m_aiCancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
     connect(m_aiReceived, &ElaPushButton::clicked, this, [this] { showReceivedOutput(this, m_ai->receivedText()); });
     connect(m_ai, &MojibakeAi::changed, this, &MojibakePage::aiChanged);
@@ -396,6 +400,9 @@ void MojibakePage::updateAiControls() {
     m_aiAnalyze->setEnabled(configured && !busy && !m_watcher.isRunning() && !m_result.candidates.isEmpty() && (!lossyTop || chunks > 0));
     m_aiMode->setVisible(lossyTop && !m_watcher.isRunning());
     m_aiMode->setEnabled(!busy && !m_watcher.isRunning());
+    const int polishChunks = lossyTop ? m_ai->polishCount() : 0;
+    m_aiPolish->setText(tr("Residual polish (%n section(s))", nullptr, polishChunks));
+    m_aiPolish->setVisible(configured && lossyTop && !m_watcher.isRunning() && m_ai->canPolish());
     m_aiReview->setText(tr("Review with readable context…"));
     m_aiReview->setVisible(configured && lossyTop && !m_watcher.isRunning() && m_ai->canReview());
     m_aiCancel->setVisible(busy);

@@ -220,20 +220,38 @@ void TestUi::lossyRecoveryWorkflow()
     QVERIFY(page.grab().save("mojibake-lossy.png"));
     // Default mode is WholeSection (Route A): sends raw damaged sections and realigns replies.
     auto* aiMode = page.findChild<ElaComboBox*>("mojibakeAiMode");
+    auto* polish = page.findChild<ElaPushButton*>("mojibakeAiPolish");
     QVERIFY(aiMode && aiMode->isVisible() && aiMode->currentIndex() == 0);
+    QVERIFY(polish && !polish->isVisible());
     {
         const auto local = mojibake::LossyGbkRecovery::recover(damaged);
         QCOMPARE(local.text.size(), truth.size());  // Qt's decoder replaces per byte: counts are exact
         const auto secChunks = MojibakeAi::sectionChunks(local);
         const auto unitChunks = MojibakeAi::refinementChunks(local);
-        server.onRequest = [&, local, secChunks, unitChunks](const QByteArray& body) {
+        bool injectPolishGap = true;
+        server.onRequest = [&, local, secChunks, unitChunks, injectPolishGap](const QByteArray& body) mutable {
             const auto messages = QJsonDocument::fromJson(body).object().value("messages").toArray();
             const auto request = QJsonDocument::fromJson(messages.last().toObject().value("content").toString().toUtf8()).object();
             const QString task = request.value("task").toString();
             if (task == "lossy_gbk_section") {
                 const auto& chunk = secChunks.at(request.value("chunk").toInt() - 1);
+                // Return a partial Pass 1 reply once so the Residual Polish button is exercised too.
+                QString pass1 = truth.mid(chunk.textBegin, chunk.textEnd - chunk.textBegin);
+                if (injectPolishGap) {
+                    injectPolishGap = false;
+                    const qsizetype uIdx = local.evidence.indexOf(static_cast<char>(mojibake::CharEvidence::Unknown), chunk.textBegin);
+                    if (uIdx >= chunk.textBegin && uIdx < chunk.textEnd) pass1[uIdx - chunk.textBegin] = QChar(mojibake::LossyGbkRecovery::UnknownMark);
+                }
                 server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
                     {"status", "recovered"}, {"confidence", "high"}, {"reason", "Section."},
+                    {"recovered_text", pass1}
+                }).toJson(QJsonDocument::Compact)));
+                return;
+            }
+            if (task == "lossy_gbk_polish") {
+                const auto& chunk = secChunks.at(request.value("chunk").toInt() - 1);
+                server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+                    {"status", "recovered"}, {"confidence", "high"}, {"reason", "Polished."},
                     {"recovered_text", truth.mid(chunk.textBegin, chunk.textEnd - chunk.textBegin)}
                 }).toJson(QJsonDocument::Compact)));
                 return;
@@ -254,10 +272,18 @@ void TestUi::lossyRecoveryWorkflow()
     auto* aiCard = page.findChild<ElaPushButton*>("mojibakeAiCandidate");
     QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
     QVERIFY(aiCard->isEnabled() && aiCard->isChecked());
-    QCOMPARE(output->toPlainText(), truth);
     QCOMPARE(server.requests, MojibakeAi::chunkCount(mojibake::LossyGbkRecovery::recover(damaged), MojibakeAi::RefinementMode::WholeSection));
     QVERIFY(server.lastBody.contains("lossy_gbk_section") && server.lastBody.contains("\\\"damaged\\\""));
     QVERIFY(page.findChild<QLabel*>("mojibakeAiStatus")->text().contains(QString::fromUtf8("校验")));
+    // Residual Polish button appears when Pass 1 leaves □ or rejected positions, and clears them on click.
+    QVERIFY(polish->isVisible());
+    QVERIFY(polish->text().contains(QString::fromUtf8("残差补修")));
+    polish->click();
+    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
+    QVERIFY(server.lastBody.contains("lossy_gbk_polish"));
+    QVERIFY(page.findChild<QLabel*>("mojibakeAiStatus")->text().contains(QString::fromUtf8("残差补修完成")));
+    QCOMPARE(output->toPlainText(), truth);
+    QVERIFY(!polish->isVisible());
     // Switching to legacy span-by-span fills mode still works end-to-end.
     const int afterSection = server.requests;
     aiMode->setCurrentIndex(1);
