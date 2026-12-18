@@ -34,6 +34,43 @@ uint32_t updateCrc32(uint32_t crc, const char* buf, size_t len) {
     return c ^ 0xFFFFFFFFL;
 }
 
+struct HashAccumulator {
+    QCryptographicHash md5{QCryptographicHash::Md5};
+    QCryptographicHash sha1{QCryptographicHash::Sha1};
+    QCryptographicHash sha256{QCryptographicHash::Sha256};
+    QCryptographicHash sha512{QCryptographicHash::Sha512};
+    QCryptographicHash sha3_256{QCryptographicHash::Sha3_256};
+    uint32_t crc = 0;
+
+    void addData(const char* data, qsizetype len) {
+        md5.addData(QByteArrayView(data, len));
+        sha1.addData(QByteArrayView(data, len));
+        sha256.addData(QByteArrayView(data, len));
+        sha512.addData(QByteArrayView(data, len));
+        sha3_256.addData(QByteArrayView(data, len));
+        crc = updateCrc32(crc, data, static_cast<size_t>(len));
+    }
+
+    void finalize(HashResult& res, const QElapsedTimer& timer) {
+        res.md5 = QString::fromLatin1(md5.result().toHex());
+        res.sha1 = QString::fromLatin1(sha1.result().toHex());
+        res.sha256 = QString::fromLatin1(sha256.result().toHex());
+        res.sha512 = QString::fromLatin1(sha512.result().toHex());
+        res.sha3_256 = QString::fromLatin1(sha3_256.result().toHex());
+        res.crc32 = QString("%1").arg(crc, 8, 16, QChar('0'));
+        res.allHashes = {
+            {"MD5", res.md5, res.md5.toUpper()},
+            {"SHA-1", res.sha1, res.sha1.toUpper()},
+            {"SHA-256", res.sha256, res.sha256.toUpper()},
+            {"SHA-512", res.sha512, res.sha512.toUpper()},
+            {"SHA3-256", res.sha3_256, res.sha3_256.toUpper()},
+            {"CRC32", res.crc32, res.crc32.toUpper()}
+        };
+        res.elapsedMs = timer.nsecsElapsed() / 1e6;
+        res.success = true;
+    }
+};
+
 } // namespace
 
 uint32_t HashCalculator::calculateCrc32(const char* data, size_t length) {
@@ -51,38 +88,9 @@ HashResult HashCalculator::calculateBytes(const QByteArray& data) {
     HashResult res;
     res.dataSize = data.size();
 
-    QCryptographicHash hMd5(QCryptographicHash::Md5);
-    QCryptographicHash hSha1(QCryptographicHash::Sha1);
-    QCryptographicHash hSha256(QCryptographicHash::Sha256);
-    QCryptographicHash hSha512(QCryptographicHash::Sha512);
-    QCryptographicHash hSha3_256(QCryptographicHash::Sha3_256);
-
-    hMd5.addData(data);
-    hSha1.addData(data);
-    hSha256.addData(data);
-    hSha512.addData(data);
-    hSha3_256.addData(data);
-
-    const uint32_t crc = calculateCrc32(data);
-
-    res.md5 = QString::fromLatin1(hMd5.result().toHex());
-    res.sha1 = QString::fromLatin1(hSha1.result().toHex());
-    res.sha256 = QString::fromLatin1(hSha256.result().toHex());
-    res.sha512 = QString::fromLatin1(hSha512.result().toHex());
-    res.sha3_256 = QString::fromLatin1(hSha3_256.result().toHex());
-    res.crc32 = QString("%1").arg(crc, 8, 16, QChar('0'));
-
-    res.allHashes = {
-        {"MD5", res.md5, res.md5.toUpper()},
-        {"SHA-1", res.sha1, res.sha1.toUpper()},
-        {"SHA-256", res.sha256, res.sha256.toUpper()},
-        {"SHA-512", res.sha512, res.sha512.toUpper()},
-        {"SHA3-256", res.sha3_256, res.sha3_256.toUpper()},
-        {"CRC32", res.crc32, res.crc32.toUpper()}
-    };
-
-    res.elapsedMs = timer.nsecsElapsed() / 1e6;
-    res.success = true;
+    HashAccumulator acc;
+    acc.addData(data.constData(), data.size());
+    acc.finalize(res, timer);
     return res;
 }
 
@@ -109,13 +117,7 @@ HashResult HashCalculator::calculateFile(const QString& filePath,
     const qint64 fileSize = file.size();
     res.dataSize = fileSize;
 
-    QCryptographicHash hMd5(QCryptographicHash::Md5);
-    QCryptographicHash hSha1(QCryptographicHash::Sha1);
-    QCryptographicHash hSha256(QCryptographicHash::Sha256);
-    QCryptographicHash hSha512(QCryptographicHash::Sha512);
-    QCryptographicHash hSha3_256(QCryptographicHash::Sha3_256);
-
-    uint32_t crc = 0;
+    HashAccumulator acc;
     constexpr qint64 bufferSize = 64 * 1024;
     QByteArray buffer(bufferSize, Qt::Uninitialized);
 
@@ -125,14 +127,7 @@ HashResult HashCalculator::calculateFile(const QString& filePath,
         if (bytesRead < 0) return res;
         if (bytesRead == 0) break;
 
-        hMd5.addData(buffer.constData(), bytesRead);
-        hSha1.addData(buffer.constData(), bytesRead);
-        hSha256.addData(buffer.constData(), bytesRead);
-        hSha512.addData(buffer.constData(), bytesRead);
-        hSha3_256.addData(buffer.constData(), bytesRead);
-
-        crc = updateCrc32(crc, buffer.constData(), bytesRead);
-
+        acc.addData(buffer.constData(), bytesRead);
         totalRead += bytesRead;
         if (progressCb) {
             progressCb(totalRead, fileSize);
@@ -140,25 +135,7 @@ HashResult HashCalculator::calculateFile(const QString& filePath,
     }
 
     file.close();
-
-    res.md5 = QString::fromLatin1(hMd5.result().toHex());
-    res.sha1 = QString::fromLatin1(hSha1.result().toHex());
-    res.sha256 = QString::fromLatin1(hSha256.result().toHex());
-    res.sha512 = QString::fromLatin1(hSha512.result().toHex());
-    res.sha3_256 = QString::fromLatin1(hSha3_256.result().toHex());
-    res.crc32 = QString("%1").arg(crc, 8, 16, QChar('0'));
-
-    res.allHashes = {
-        {"MD5", res.md5, res.md5.toUpper()},
-        {"SHA-1", res.sha1, res.sha1.toUpper()},
-        {"SHA-256", res.sha256, res.sha256.toUpper()},
-        {"SHA-512", res.sha512, res.sha512.toUpper()},
-        {"SHA3-256", res.sha3_256, res.sha3_256.toUpper()},
-        {"CRC32", res.crc32, res.crc32.toUpper()}
-    };
-
-    res.elapsedMs = timer.nsecsElapsed() / 1e6;
-    res.success = true;
+    acc.finalize(res, timer);
     return res;
 }
 

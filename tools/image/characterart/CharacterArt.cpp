@@ -1,4 +1,5 @@
 #include "CharacterArt.h"
+#include "util/CoreUtils.h"
 #include <QtGlobal>
 #include <QFile>
 #include <QFileInfo>
@@ -182,9 +183,11 @@ QImage render(const Result& result, const Maple& maple) {
     return image;
 }
 bool saveNewFile(const QString& path, const QByteArray& bytes, QString& error) {
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) { error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Could not create a new output file. Choose a path that does not already exist."); return false; }
-    if (file.write(bytes) != bytes.size() || !file.flush()) { file.close(); file.remove(); error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Could not write the output file."); return false; }
-    return true;
+    const auto status = toolbox::saveBytesNewOnly(path, bytes);
+    if (status == toolbox::SaveBytesStatus::Saved) return true;
+    error = status == toolbox::SaveBytesStatus::WriteFailed
+        ? QT_TRANSLATE_NOOP("CharacterArtErrors", "Could not write the output file.")
+        : QT_TRANSLATE_NOOP("CharacterArtErrors", "Could not create a new output file. Choose a path that does not already exist.");
+    return false;
 }
 }

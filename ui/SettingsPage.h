@@ -1,6 +1,6 @@
 #pragma once
 #include <QWidget>
-#include "ai/AiProvider.h"
+#include "ai/AiService.h"
 class AppSettings;
 class ElaComboBox;
 class QLabel;

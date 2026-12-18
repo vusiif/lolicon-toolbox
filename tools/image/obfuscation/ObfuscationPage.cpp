@@ -94,24 +94,8 @@ ObfuscationPage::ObfuscationPage(QWidget* parent) : ToolPage(parent) {
     setObjectName("obfuscationPage");
     setAcceptDrops(true);
 
-    auto* outerLayout = new QVBoxLayout(this);
-    outerLayout->setContentsMargins(0, 0, 0, 0);
-
-    m_scroll = new ElaScrollArea(this);
-    m_scroll->setObjectName("obfuscationScroll");
-    ui::styleToolScrollArea(m_scroll);
-    outerLayout->addWidget(m_scroll);
-
-    auto* content = new QWidget(m_scroll);
-    m_scroll->setWidget(content);
-
-    // Live theme adaptation without hardcoded backdrops
-    content->setAutoFillBackground(false);
-    m_scroll->viewport()->setAutoFillBackground(false);
-
-    auto* mainLayout = new QVBoxLayout(content);
-    mainLayout->setContentsMargins(16, 16, 16, 16);
-    mainLayout->setSpacing(14);
+    auto [scroll, content, mainLayout] = ui::makeToolPageScroll(this, {16, 16, 16, 16}, 14);
+    m_scroll = scroll;
 
     // Header
     m_title = ui::label({}, 18, ui::Tone::Primary, content);

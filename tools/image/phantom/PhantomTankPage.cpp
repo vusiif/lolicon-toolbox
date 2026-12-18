@@ -123,32 +123,8 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     setObjectName("phantomTankPage");
     setAcceptDrops(true);
 
-    auto* outerLayout = new QVBoxLayout(this);
-    outerLayout->setContentsMargins(0, 0, 0, 0);
-
-    auto* scroll = new ElaScrollArea(this);
-    ui::styleToolScrollArea(scroll);
-    outerLayout->addWidget(scroll);
-
-    auto* content = new QWidget(scroll);
-    scroll->setWidget(content);
-
-    auto backdrop = [this, scroll, content] {
-        auto palette = qApp->palette();
-        const auto background = eTheme->getThemeColor(eTheme->getThemeMode(), ElaThemeType::WindowBase);
-        palette.setColor(QPalette::Window, background);
-        palette.setColor(QPalette::Base, background);
-        for (auto* widget : {static_cast<QWidget*>(this), content, scroll->viewport()}) {
-            widget->setPalette(palette);
-            widget->setAutoFillBackground(true);
-        }
-    };
-    connect(eTheme, &ElaTheme::themeModeChanged, this, backdrop);
-    backdrop();
-
-    auto* mainLayout = new QVBoxLayout(content);
-    mainLayout->setContentsMargins(16, 16, 16, 16);
-    mainLayout->setSpacing(14);
+    auto [scroll, content, mainLayout] = ui::makeToolPageScroll(this, {16, 16, 16, 16}, 14);
+    Q_UNUSED(scroll);
 
     // Header
     m_title = ui::label({}, 18, ui::Tone::Primary, content);

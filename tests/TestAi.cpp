@@ -4,7 +4,6 @@
 #include <QFile>
 #include "TestHttpServer.h"
 #include "ai/AiService.h"
-#include "ai/providers/OpenAICompatibleProvider.h"
 #include "services/AppSettings.h"
 using namespace ai;
 namespace {
@@ -41,20 +40,20 @@ private slots:
     void cappedReplyPredicateFallback();
 };
 void TestAi::configuration() {
-    QVERIFY(OpenAICompatibleProvider::validate({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = ""}).isEmpty());
-    QVERIFY(OpenAICompatibleProvider::validate({.baseUrl = "https://example.com/v1", .model = QString(256, 'm'), .apiKey = QString(8192, 'k')}).isEmpty());
-    QVERIFY(!OpenAICompatibleProvider::validate({.baseUrl = "https://example.com/v1", .model = QString(257, 'm'), .apiKey = "k"}).isEmpty());
-    QVERIFY(!OpenAICompatibleProvider::validate({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = QString(8193, 'k')}).isEmpty());
-    QVERIFY(!OpenAICompatibleProvider::validate({.baseUrl = "https://example.com/v1", .model = QStringLiteral("model") + QChar('\0'), .apiKey = "k"}).isEmpty());
-    QVERIFY(!OpenAICompatibleProvider::validate({.baseUrl = "https://example.com/v1", .model = "model\n", .apiKey = "k"}).isEmpty());
-    QVERIFY(!OpenAICompatibleProvider::validate({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = QStringLiteral("key") + QChar('\0')}).isEmpty());
-    QVERIFY(!OpenAICompatibleProvider::validate({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = "key\t"}).isEmpty());
+    QVERIFY(AiService::validate({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = ""}).isEmpty());
+    QVERIFY(AiService::validate({.baseUrl = "https://example.com/v1", .model = QString(256, 'm'), .apiKey = QString(8192, 'k')}).isEmpty());
+    QVERIFY(!AiService::validate({.baseUrl = "https://example.com/v1", .model = QString(257, 'm'), .apiKey = "k"}).isEmpty());
+    QVERIFY(!AiService::validate({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = QString(8193, 'k')}).isEmpty());
+    QVERIFY(!AiService::validate({.baseUrl = "https://example.com/v1", .model = QStringLiteral("model") + QChar('\0'), .apiKey = "k"}).isEmpty());
+    QVERIFY(!AiService::validate({.baseUrl = "https://example.com/v1", .model = "model\n", .apiKey = "k"}).isEmpty());
+    QVERIFY(!AiService::validate({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = QStringLiteral("key") + QChar('\0')}).isEmpty());
+    QVERIFY(!AiService::validate({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = "key\t"}).isEmpty());
     for (const auto& url : {"http://example.com/v1", "https://user:password@example.com/v1", "https://example.com/v1?key=secret", "https://example.com/v1#fragment"})
-        QVERIFY(!OpenAICompatibleProvider::validate({.baseUrl = url, .model = "model", .apiKey = "fake-key"}).isEmpty());
-    QCOMPARE(OpenAICompatibleProvider::endpoint("https://example.com/v1/"), QUrl("https://example.com/v1/chat/completions"));
-    QCOMPARE(OpenAICompatibleProvider::endpoint("https://example.com/v1/chat/completions"), QUrl("https://example.com/v1/chat/completions"));
-    QVERIFY(!OpenAICompatibleProvider::endpoint("https://exa mple.com/v1").isValid());
-    QVERIFY(!OpenAICompatibleProvider::modelsEndpoint("https://exa mple.com/v1").isValid());
+        QVERIFY(!AiService::validate({.baseUrl = url, .model = "model", .apiKey = "fake-key"}).isEmpty());
+    QCOMPARE(AiService::endpoint("https://example.com/v1/"), QUrl("https://example.com/v1/chat/completions"));
+    QCOMPARE(AiService::endpoint("https://example.com/v1/chat/completions"), QUrl("https://example.com/v1/chat/completions"));
+    QVERIFY(!AiService::endpoint("https://exa mple.com/v1").isValid());
+    QVERIFY(!AiService::modelsEndpoint("https://exa mple.com/v1").isValid());
     QTemporaryDir dir;
     const auto path = dir.filePath("settings.ini");
     const QString fakeKey = "test-only-not-a-real-key";
@@ -104,30 +103,30 @@ void TestAi::configuration() {
     QVERIFY(restored.isToolPinned(QString("tool.%1").arg(AppSettings::MaxPinnedTools)));
 }
 void TestAi::parsing() {
-    const auto parsed = OpenAICompatibleProvider::parse(TestHttpServer::success());
+    const auto parsed = AiService::parse(TestHttpServer::success());
     QVERIFY(parsed);
     QCOMPARE(parsed->json.value("recovered_text").toString(), QString("AI suggestion"));
     QVERIFY(!parsed->outputLimited);
-    QVERIFY(!OpenAICompatibleProvider::parse("not json"));
-    QVERIFY(!OpenAICompatibleProvider::parse(TestHttpServer::wrap("plain prose")));
-    QVERIFY(!OpenAICompatibleProvider::parse(TestHttpServer::wrap("[]")));
+    QVERIFY(!AiService::parse("not json"));
+    QVERIFY(!AiService::parse(TestHttpServer::wrap("plain prose")));
+    QVERIFY(!AiService::parse(TestHttpServer::wrap("[]")));
     const QString content = R"({"status":"uncertain","value":42})";
-    const auto fencedLf = OpenAICompatibleProvider::parse(TestHttpServer::wrap("```json\n" + content + "\n```"));
+    const auto fencedLf = AiService::parse(TestHttpServer::wrap("```json\n" + content + "\n```"));
     QVERIFY(fencedLf); QCOMPARE(fencedLf->json.value("value").toInt(), 42);
-    const auto fencedCrLf = OpenAICompatibleProvider::parse(TestHttpServer::wrap("```json\r\n" + content + "\r\n```"));
+    const auto fencedCrLf = AiService::parse(TestHttpServer::wrap("```json\r\n" + content + "\r\n```"));
     QVERIFY(fencedCrLf); QCOMPARE(fencedCrLf->json.value("value").toInt(), 42);
-    const auto plainFenceCrLf = OpenAICompatibleProvider::parse(TestHttpServer::wrap("```\r\n" + content + "\r\n```"));
+    const auto plainFenceCrLf = AiService::parse(TestHttpServer::wrap("```\r\n" + content + "\r\n```"));
     QVERIFY(plainFenceCrLf); QCOMPARE(plainFenceCrLf->json.value("status").toString(), QString("uncertain"));
     auto capped = QJsonDocument::fromJson(TestHttpServer::wrap(content)).object();
     auto choices = capped.value("choices").toArray();
     auto choice = choices.first().toObject(); choice.insert("finish_reason", "length");
     choices[0] = choice; capped.insert("choices", choices);
     const auto cappedRaw = QJsonDocument(capped).toJson();
-    QVERIFY(!OpenAICompatibleProvider::parse(cappedRaw, false));
-    const auto allowed = OpenAICompatibleProvider::parse(cappedRaw, true);
+    QVERIFY(!AiService::parse(cappedRaw, false));
+    const auto allowed = AiService::parse(cappedRaw, true);
     QVERIFY(allowed); QVERIFY(allowed->outputLimited); QCOMPARE(allowed->json.value("value").toInt(), 42);
     choice.insert("finish_reason", "content_filter"); choices[0] = choice; capped.insert("choices", choices);
-    QVERIFY(!OpenAICompatibleProvider::parse(QJsonDocument(capped).toJson(), true));
+    QVERIFY(!AiService::parse(QJsonDocument(capped).toJson(), true));
 }
 void TestAi::networkSuccess() {
     TestHttpServer server; server.response = TestHttpServer::success(); QVERIFY(server.isListening());
@@ -165,12 +164,12 @@ void TestAi::requestSizeAndPayloadLimits() {
 }
 void TestAi::modelListing() {
     const QByteArray response = R"({"data":[{"id":"z-model"},{"id":"a-model"},{"id":"z-model"},{"id":""},{"id":3}]})";
-    const auto parsed = OpenAICompatibleProvider::parseModels(response);
+    const auto parsed = AiService::parseModels(response);
     QVERIFY(parsed); QCOMPARE(*parsed, QStringList({"a-model", "z-model"}));
-    QVERIFY(!OpenAICompatibleProvider::parseModels("not json"));
-    QVERIFY(!OpenAICompatibleProvider::parseModels(R"({"error":{"message":"no access"}})"));
-    QCOMPARE(OpenAICompatibleProvider::modelsEndpoint("https://example.com/v1/chat/completions/"), QUrl("https://example.com/v1/models"));
-    QCOMPARE(OpenAICompatibleProvider::modelsEndpoint("https://example.com/v1/models"), QUrl("https://example.com/v1/models"));
+    QVERIFY(!AiService::parseModels("not json"));
+    QVERIFY(!AiService::parseModels(R"({"error":{"message":"no access"}})"));
+    QCOMPARE(AiService::modelsEndpoint("https://example.com/v1/chat/completions/"), QUrl("https://example.com/v1/models"));
+    QCOMPARE(AiService::modelsEndpoint("https://example.com/v1/models"), QUrl("https://example.com/v1/models"));
     TestHttpServer server; server.response = response;
     AiService service; QSignalSpy listed(&service, &AiService::modelsListed), failed(&service, &AiService::failed);
     service.listModels({.baseUrl = server.url(), .model = "", .apiKey = "test-only-key"});
@@ -188,8 +187,8 @@ void TestAi::networkFailures() {
         TestHttpServer redirected;
         TestHttpServer server; server.status = status; server.response = "test-only-key";
         if (status == 302) server.extraHeaders = "Location: " + redirected.url().toUtf8() + "\r\n";
-        OpenAICompatibleProvider provider;
-        QSignalSpy failed(&provider, &AiProvider::failed), complete(&provider, &AiProvider::completed);
+        AiService provider;
+        QSignalSpy failed(&provider, &AiService::failed), complete(&provider, &AiService::completed);
         provider.request({.baseUrl = server.url(), .model = "model", .apiKey = "test-only-key"}, genericRequest());
         QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 3000);
         QVERIFY(!failed.first().first().toString().contains("test-only-key"));
@@ -197,22 +196,22 @@ void TestAi::networkFailures() {
         QCOMPARE(redirected.requests, 0);
     }
     TestHttpServer server; server.response = QByteArray(1024 * 1024 + 1, 'x');
-    OpenAICompatibleProvider provider; QSignalSpy failed(&provider, &AiProvider::failed);
+    AiService provider; QSignalSpy failed(&provider, &AiService::failed);
     provider.request({.baseUrl = server.url(), .model = "model", .apiKey = ""}, genericRequest());
     QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 3000);
     QVERIFY(failed.first().first().toString().contains("limit"));
 }
 void TestAi::streaming() {
     const QJsonArray messages{QJsonObject{{"role", "system"}, {"content", "test"}}, QJsonObject{{"role", "user"}, {"content", "data"}}};
-    const auto mimo = QJsonDocument::fromJson(OpenAICompatibleProvider::requestBody({.baseUrl = "https://token-plan-cn.xiaomimimo.com/v1", .model = "mimo-v2.6-flash", .apiKey = ""}, messages)).object();
+    const auto mimo = QJsonDocument::fromJson(AiService::requestBody({.baseUrl = "https://token-plan-cn.xiaomimimo.com/v1", .model = "mimo-v2.6-flash", .apiKey = ""}, messages)).object();
     QVERIFY(mimo.value("stream").toBool());
     QCOMPARE(mimo.value("thinking").toObject().value("type").toString(), QString("disabled"));
-    QVERIFY(!QJsonDocument::fromJson(OpenAICompatibleProvider::requestBody({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = ""}, messages)).object().contains("thinking"));
+    QVERIFY(!QJsonDocument::fromJson(AiService::requestBody({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = ""}, messages)).object().contains("thinking"));
     // DeepSeek thinks by default and then needs minutes for a repair chunk.
-    const auto deepseek = QJsonDocument::fromJson(OpenAICompatibleProvider::requestBody({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .apiKey = ""}, messages)).object();
+    const auto deepseek = QJsonDocument::fromJson(AiService::requestBody({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .apiKey = ""}, messages)).object();
     QCOMPARE(deepseek.value("thinking").toObject().value("type").toString(), QString("disabled"));
     // Asked for, the model's own default (thinking) is left alone.
-    QVERIFY(!QJsonDocument::fromJson(OpenAICompatibleProvider::requestBody({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .apiKey = "", .thinking = true}, messages)).object().contains("thinking"));
+    QVERIFY(!QJsonDocument::fromJson(AiService::requestBody({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .apiKey = "", .thinking = true}, messages)).object().contains("thinking"));
     const auto content = QJsonDocument::fromJson(TestHttpServer::success(QString::fromUtf8("你好 😀"))).object().value("choices").toArray().first().toObject().value("message").toObject().value("content").toString();
     auto event = [](const QJsonObject& delta, const QJsonValue& finish = QJsonValue(QJsonValue::Null)) {
         return "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"delta", delta}, {"finish_reason", finish}}}}}).toJson(QJsonDocument::Compact) + "\r\n\r\n";
@@ -223,7 +222,7 @@ void TestAi::streaming() {
     for (int i = 0; i < content.size(); i += 17) server.response += event({{"content", content.mid(i, 17)}});
     server.response += event({}, "stop") + "data: [DONE]\r\n\r\n";
     for (int i = 0; i < server.response.size(); i += 41) server.chunks << server.response.mid(i, 41);
-    OpenAICompatibleProvider provider; QSignalSpy complete(&provider, &AiProvider::completed), progress(&provider, &AiProvider::progress), failed(&provider, &AiProvider::failed);
+    AiService provider; QSignalSpy complete(&provider, &AiService::completed), progress(&provider, &AiService::progress), failed(&provider, &AiService::failed);
     provider.request({.baseUrl = server.url(), .model = "model", .apiKey = ""}, genericRequest());
     QTRY_VERIFY_WITH_TIMEOUT(complete.count() || failed.count(), 5000);
     if (!failed.isEmpty()) qInfo() << "stream failure" << failed.first().first().toString();
@@ -255,16 +254,16 @@ void TestAi::streaming() {
 }
 void TestAi::cancellationAndTimeout() {
     TestHttpServer server; server.hold = true;
-    OpenAICompatibleProvider provider;
-    QSignalSpy cancelled(&provider, &AiProvider::cancelled), complete(&provider, &AiProvider::completed);
+    AiService provider;
+    QSignalSpy cancelled(&provider, &AiService::cancelled), complete(&provider, &AiService::completed);
     provider.request({.baseUrl = server.url(), .model = "model", .apiKey = ""}, genericRequest());
     QTRY_COMPARE_WITH_TIMEOUT(server.requests, 1, 3000);
     provider.cancel(); QTRY_COMPARE(cancelled.count(), 1); QCOMPARE(complete.count(), 0);
-    OpenAICompatibleProvider timed(nullptr, 100); QSignalSpy failed(&timed, &AiProvider::failed);
+    AiService timed(nullptr, 100); QSignalSpy failed(&timed, &AiService::failed);
     timed.request({.baseUrl = server.url(), .model = "model", .apiKey = ""}, genericRequest());
     QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 3000);
     QVERIFY(!timed.isBusy());
-    { OpenAICompatibleProvider closing; closing.request({.baseUrl = server.url(), .model = "model", .apiKey = ""}, genericRequest()); }
+    { AiService closing; closing.request({.baseUrl = server.url(), .model = "model", .apiKey = ""}, genericRequest()); }
 }
 void TestAi::repeatedReasoningAndInactivity() {
     ReasoningGuard guard;
@@ -294,8 +293,8 @@ void TestAi::repeatedReasoningAndInactivity() {
     };
     TestHttpServer server; server.contentType = "text/event-stream";
     server.response = event({{"reasoning_content", repeated}});
-    OpenAICompatibleProvider provider;
-    QSignalSpy failed(&provider, &AiProvider::failed), complete(&provider, &AiProvider::completed);
+    AiService provider;
+    QSignalSpy failed(&provider, &AiService::failed), complete(&provider, &AiService::completed);
     provider.request({.baseUrl = server.url(), .model = "test"}, genericRequest());
     QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 3000);
     QVERIFY(provider.wasReasoningRepeated()); QVERIFY(!provider.wasOutputLimited()); QCOMPARE(complete.count(), 0);
@@ -314,25 +313,25 @@ void TestAi::repeatedReasoningAndInactivity() {
     }
     const auto tail = event({{"content", QJsonDocument::fromJson(TestHttpServer::success()).object()["choices"].toArray().first().toObject()["message"].toObject()["content"].toString()}}, "stop") + "data: [DONE]\n\n";
     server.chunks << tail; server.response += tail;
-    OpenAICompatibleProvider active(nullptr, 200);
-    QSignalSpy activeDone(&active, &AiProvider::completed), activeFailed(&active, &AiProvider::failed);
+    AiService active(nullptr, 200);
+    QSignalSpy activeDone(&active, &AiService::completed), activeFailed(&active, &AiService::failed);
     active.request({.baseUrl = server.url(), .model = "test"}, genericRequest());
     QTRY_COMPARE_WITH_TIMEOUT(activeDone.count(), 1, 3000);
     QCOMPARE(activeFailed.count(), 0); QVERIFY(!active.wasReasoningRepeated());
 }
 void TestAi::outputLimitClassification() {
-    const auto messages = OpenAICompatibleProvider::messages("test", {{"k", "data"}});
-    const auto glm = QJsonDocument::fromJson(OpenAICompatibleProvider::requestBody(
+    const auto messages = AiService::messages("test", {{"k", "data"}});
+    const auto glm = QJsonDocument::fromJson(AiService::requestBody(
         {.baseUrl = "https://open.bigmodel.cn/api/paas/v4/", .model = "glm-5.3-flash"}, messages)).object();
     QCOMPARE(glm.value("max_tokens").toInt(), 131072);
     QCOMPARE(glm.value("messages").toArray(), messages); // estimates never become prompt budgets
-    const auto high = QJsonDocument::fromJson(OpenAICompatibleProvider::requestBody(
+    const auto high = QJsonDocument::fromJson(AiService::requestBody(
         {.baseUrl = "https://open.bigmodel.cn/api/paas/v4/", .model = "glm-5.3-flash", .reasoningEffort = "high"}, messages)).object();
     QCOMPARE(high.value("reasoning_effort").toString(), QString("high"));
     QCOMPARE(glm.value("reasoning_effort").toString(), QString("low"));
     QCOMPARE(glm.value("thinking").toObject().value("type").toString(), QString("enabled"));
     QCOMPARE(glm.value("response_format").toObject().value("type").toString(), QString("json_object"));
-    const auto custom = QJsonDocument::fromJson(OpenAICompatibleProvider::requestBody(
+    const auto custom = QJsonDocument::fromJson(AiService::requestBody(
         {.baseUrl = "https://example.com/v1", .model = "glm-5.3-flash"}, messages)).object();
     QVERIFY(!custom.contains("reasoning_effort") && !custom.contains("max_tokens") && !custom.contains("response_format"));
     QCOMPARE(custom.value("messages").toArray(), messages);
@@ -342,8 +341,8 @@ void TestAi::outputLimitClassification() {
     auto choice = choices.first().toObject(); choice.insert("finish_reason", "length");
     choices[0] = choice; truncated.insert("choices", choices);
     server.response = QJsonDocument(truncated).toJson();
-    OpenAICompatibleProvider provider;
-    QSignalSpy failed(&provider, &AiProvider::failed), complete(&provider, &AiProvider::completed);
+    AiService provider;
+    QSignalSpy failed(&provider, &AiService::failed), complete(&provider, &AiService::completed);
     provider.request({.baseUrl = server.url(), .model = "test"}, genericRequest());
     QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 3000);
     QVERIFY(provider.wasOutputLimited()); QCOMPARE(complete.count(), 0);
@@ -415,12 +414,12 @@ void TestAi::boundedThinkingFallback() {
             server.response = server.requests == 1 || QByteArray(failure) == "second cap" ? capped(QStringLiteral(""))
                 : TestHttpServer::wrap(payloadJson);
         };
-        OpenAICompatibleProvider provider(nullptr, 250);
-        QSignalSpy failed(&provider, &AiProvider::failed), complete(&provider, &AiProvider::completed);
+        AiService provider(nullptr, 250);
+        QSignalSpy failed(&provider, &AiService::failed), complete(&provider, &AiService::completed);
         const Configuration configuration{.baseUrl = server.url(), .model = "mimo-v2.6-flash", .thinking = true};
         provider.request(configuration, genericRequest("Prompt", context(), true, true, acceptsNonEmpty));
         QTRY_COMPARE_WITH_TIMEOUT(failed.count() + complete.count(), 1, 5000);
-        QCOMPARE(requests.first().value("max_completion_tokens").toInt(), OpenAICompatibleProvider::MiMoRepairMaxOutput);
+        QCOMPARE(requests.first().value("max_completion_tokens").toInt(), AiService::MiMoRepairMaxOutput);
         QCOMPARE(requests.first().value("thinking").toObject().value("type").toString(), "enabled");
         if (QByteArray(failure) == "authorization") {
             QCOMPARE(failed.count(), 1); QCOMPARE(requests.size(), 1);
@@ -458,8 +457,8 @@ void TestAi::cappedReplyPredicateFallback() {
         }
         server.response = TestHttpServer::wrap(acceptedJson);
     };
-    OpenAICompatibleProvider provider;
-    QSignalSpy failed(&provider, &AiProvider::failed), complete(&provider, &AiProvider::completed);
+    AiService provider;
+    QSignalSpy failed(&provider, &AiService::failed), complete(&provider, &AiService::completed);
     const auto predicate = [](const QJsonObject& json, const bool limited) {
         const auto items = json.value("items");
         return items.isObject() && (!limited || !items.toObject().isEmpty());

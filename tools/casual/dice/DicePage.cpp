@@ -30,22 +30,8 @@ DicePage::DicePage(QWidget* parent) : ToolPage(parent) {
     setObjectName("dicePage");
     setFocusPolicy(Qt::StrongFocus);
 
-    auto* outerLayout = new QVBoxLayout(this);
-    outerLayout->setContentsMargins(0, 0, 0, 0);
-
-    auto* scroll = new ElaScrollArea(this);
-    scroll->setObjectName("diceScroll");
-    ui::styleToolScrollArea(scroll);
-    outerLayout->addWidget(scroll);
-
-    auto* content = new QWidget(scroll);
-    scroll->setWidget(content);
-    content->setAutoFillBackground(false);
-    scroll->viewport()->setAutoFillBackground(false);
-
-    auto* contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(20, 20, 20, 20);
-    contentLayout->setSpacing(16);
+    auto [scroll, content, contentLayout] = ui::makeToolPageScroll(this, {20, 20, 20, 20}, 16);
+    Q_UNUSED(scroll);
 
     // Title & Hint
     m_title = ui::label(tr("Dice Roller"), 18, ui::Tone::Primary, content);

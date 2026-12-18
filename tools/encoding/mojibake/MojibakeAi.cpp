@@ -179,29 +179,7 @@ QJsonArray MojibakeAi::requestMessages(const QJsonObject& context, const QString
     return ai::AiService::messages(promptForContext(context, localeOrLanguage), context);
 }
 std::optional<MojibakeAi::Suggestion> MojibakeAi::parseSuggestion(const QJsonObject& o, const int candidateCount) {
-    Suggestion result;
-    result.status = o.value("status").toString();
-    result.confidence = o.value("confidence").toString();
-    result.reason = o.value("reason").toString();
-    const auto text = o.value("recovered_text"), selected = o.value("selected_candidate");
-    if ((result.status != "recovered" && result.status != "uncertain") ||
-        !QStringList{"high", "medium", "low", "unknown"}.contains(result.confidence) || result.reason.trimmed().isEmpty() ||
-        (!text.isString() && !text.isNull()) || (!selected.isDouble() && !selected.isNull())) return {};
-    result.text = text.toString();
-    if (result.status == "recovered" && result.text.isEmpty()) return {};
-    if (selected.isDouble()) {
-        const auto number = selected.toDouble();
-        if (number != std::floor(number) || number < 1 || number > candidateCount) return {};
-        result.selectedCandidate = static_cast<int>(number) - 1;
-    }
-    if (!o.value("guessed_spans").isArray()) return {};
-    for (const auto& value : o.value("guessed_spans").toArray()) {
-        if (!value.isObject()) return {};
-        const auto span = value.toObject();
-        if (!span.value("text").isString() || !span.value("reason").isString()) return {};
-        result.guesses << span.value("text").toString() + ": " + span.value("reason").toString();
-    }
-    return result;
+    return ai::parseSuggestion(o, candidateCount);
 }
 std::optional<QString> MojibakeAi::parseSectionText(const QJsonObject& o) {
     if (!o.value("recovered_text").isString()) return {};
@@ -333,6 +311,10 @@ MojibakeAi::MojibakeAi(AppSettings* settings, QObject* parent) : QObject(parent)
 MojibakeAi::~MojibakeAi() {
     cancelGuided(this, true);
     for (auto* service : m_services) { static_cast<void>(service->disconnect(this)); service->cancel(); }
+    for (auto* watcher : findChildren<QFutureWatcherBase*>()) {
+        static_cast<void>(watcher->disconnect(this));
+        if (watcher->isRunning()) watcher->waitForFinished();
+    }
 }
 bool MojibakeAi::configured() const { return m_settings && ai::AiService::validate(m_settings->aiConfiguration()).isEmpty(); }
 QString MojibakeAi::receivedText() const {

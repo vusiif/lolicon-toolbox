@@ -1,0 +1,29 @@
+{
+  "name": "libmupdf",
+  "version": "1.28.6",
+  "description": "Trimmed PDF-only MuPDF build without bundled fonts or non-PDF document engines",
+  "homepage": "https://mupdf.com/core",
+  "documentation": "https://mupdf.readthedocs.io/",
+  "license": "AGPL-3.0-or-later",
+  "dependencies": [
+    {
+      "name": "freetype",
+      "default-features": false,
+      "features": [
+        "zlib"
+      ]
+    },
+    "jbig2dec",
+    "libjpeg-turbo",
+    "openjpeg",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    },
+    "zlib"
+  ]
+}

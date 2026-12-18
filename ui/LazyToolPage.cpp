@@ -14,7 +14,6 @@ void LazyToolPage::showEvent(QShowEvent* event)
         if (m_page) layout()->addWidget(m_page);
     }
     QWidget::showEvent(event);
-    if (m_page) m_page->onActivated();
 }
 void LazyToolPage::hideEvent(QHideEvent* event)
 {

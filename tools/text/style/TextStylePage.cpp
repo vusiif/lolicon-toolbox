@@ -49,29 +49,7 @@ QString textStylePrompt(const QString& task, const QString& language) {
 }
 }
 std::optional<TextStylePage::AiSuggestion> TextStylePage::parseAiReply(const QJsonObject& o, const int candidateCount) {
-    AiSuggestion result;
-    result.status = o.value("status").toString();
-    result.confidence = o.value("confidence").toString();
-    result.reason = o.value("reason").toString();
-    const auto text = o.value("recovered_text"), selected = o.value("selected_candidate");
-    if ((result.status != "recovered" && result.status != "uncertain") ||
-        !QStringList{"high", "medium", "low", "unknown"}.contains(result.confidence) || result.reason.trimmed().isEmpty() ||
-        (!text.isString() && !text.isNull()) || (!selected.isDouble() && !selected.isNull())) return {};
-    result.text = text.toString();
-    if (result.status == "recovered" && result.text.isEmpty()) return {};
-    if (selected.isDouble()) {
-        const auto number = selected.toDouble();
-        if (number != std::floor(number) || number < 1 || number > candidateCount) return {};
-        result.selectedCandidate = static_cast<int>(number) - 1;
-    }
-    if (!o.value("guessed_spans").isArray()) return {};
-    for (const auto& value : o.value("guessed_spans").toArray()) {
-        if (!value.isObject()) return {};
-        const auto span = value.toObject();
-        if (!span.value("text").isString() || !span.value("reason").isString()) return {};
-        result.guesses << span.value("text").toString() + ": " + span.value("reason").toString();
-    }
-    return result;
+    return ai::parseSuggestion(o, candidateCount);
 }
 namespace {
 void selection(ElaPushButton* button, const bool active) {
@@ -97,18 +75,8 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     : ToolPage(parent), m_settings(settings), m_loaded(Loader::builtin()), m_builtins(Loader::builtins()), m_aiService(new ai::AiService(this)), m_runner(Engine::transform) {
     setObjectName("textStylePage");
     m_clipboardWriter = [](const QString& text) { auto* clipboard = QApplication::clipboard(); clipboard->setText(text); return clipboard->ownsClipboard(); };
-    auto* outer = new QVBoxLayout(this); outer->setContentsMargins(0, 0, 0, 0);
-    // Shared settings: if the page is ever wider than the window it scrolls instead of being cut off.
-    auto* scroll = new ElaScrollArea(this); ui::styleToolScrollArea(scroll); outer->addWidget(scroll);
-    auto* content = new QWidget(scroll); content->setAutoFillBackground(false); scroll->viewport()->setAutoFillBackground(false); scroll->setWidget(content);
-    auto backdrop = [this, content, scroll] {
-        auto colors = qApp->palette(); const auto background = eTheme->getThemeColor(eTheme->getThemeMode(), ElaThemeType::WindowBase);
-        colors.setColor(QPalette::Window, background); colors.setColor(QPalette::Base, background);
-        setPalette(colors); setAutoFillBackground(true); content->setPalette(colors); content->setAutoFillBackground(true);
-        scroll->viewport()->setPalette(colors); scroll->viewport()->setAutoFillBackground(true);
-    };
-    connect(eTheme, &ElaTheme::themeModeChanged, this, backdrop); backdrop();
-    auto* layout = new QVBoxLayout(content); layout->setContentsMargins(32, 28, 32, 28); layout->setSpacing(12);
+    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 28, 32, 28}, 12);
+    Q_UNUSED(scroll);
     m_title = ui::label({}, 18, ui::Tone::Primary, content); m_title->setWordWrap(true);
     m_description = ui::label({}, 10, ui::Tone::Secondary, content); m_description->setWordWrap(true);
     m_styleLabel = ui::label({}, 10, ui::Tone::Secondary, content); m_presetLabel = ui::label({}, 10, ui::Tone::Secondary, content);

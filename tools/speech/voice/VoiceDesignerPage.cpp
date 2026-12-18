@@ -1,5 +1,6 @@
 #include "VoiceDesignerPage.h"
 #include "services/AppSettings.h"
+#include "util/CoreUtils.h"
 #include "UiTheme.h"
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
@@ -24,19 +25,8 @@
 VoiceDesignerPage::VoiceDesignerPage(QWidget* parent, AppSettings* settings)
     : ToolPage(parent), m_settings(settings), m_service(new speech::MiMoTtsService(this)) {
     setObjectName("voiceDesignerPage");
-    auto* outer = new QVBoxLayout(this); outer->setContentsMargins(0, 0, 0, 0);
-    auto* scroll = new ElaScrollArea(this); scroll->setWidgetResizable(true); outer->addWidget(scroll);
-    auto* content = new QWidget(scroll); scroll->setWidget(content);
-    auto backdrop = [this, scroll, content] {
-        auto palette = qApp->palette();
-        const auto background = eTheme->getThemeColor(eTheme->getThemeMode(), ElaThemeType::WindowBase);
-        palette.setColor(QPalette::Window, background); palette.setColor(QPalette::Base, background);
-        for (auto* widget : {static_cast<QWidget*>(this), content, scroll->viewport()}) {
-            widget->setPalette(palette); widget->setAutoFillBackground(true);
-        }
-    };
-    connect(eTheme, &ElaTheme::themeModeChanged, this, backdrop); backdrop();
-    auto* layout = new QVBoxLayout(content); layout->setContentsMargins(32, 28, 32, 28); layout->setSpacing(12);
+    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 28, 32, 28}, 12);
+    Q_UNUSED(scroll);
     m_title = ui::label({}, 18, ui::Tone::Primary, content);
     m_hint = ui::label({}, 10, ui::Tone::Secondary, content); m_hint->setWordWrap(true);
     m_connection = ui::label({}, 10, ui::Tone::Secondary, content); m_connection->setWordWrap(true);
@@ -193,19 +183,17 @@ void VoiceDesignerPage::togglePlayback() {
 void VoiceDesignerPage::setNotice(const QString& text, const bool error) { m_notice = text; m_noticeError = error; }
 bool VoiceDesignerPage::saveWav(const QString& path) {
     if (!resultIsCurrent()) return false;
-    QFile file(path);
-    const auto& audio = m_result->audioData;
-    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-        setNotice(tr("Could not create the file. Choose a new filename; existing files are never overwritten."), true);
-    } else if (file.write(audio) != audio.size() || !file.flush()) {
-        file.close(); file.remove(); // Do not leave a truncated WAV behind.
-        setNotice(tr("Could not write the WAV file. Check free space and permissions."), true);
-    } else {
-        file.close();
+    const auto status = toolbox::saveBytesNewOnly(path, m_result->audioData);
+    if (status == toolbox::SaveBytesStatus::Saved) {
         setNotice(tr("Saved to %1").arg(QDir::toNativeSeparators(path)), false);
-        refresh(); return true;
+        refresh();
+        return true;
     }
-    refresh(); return false;
+    setNotice(status == toolbox::SaveBytesStatus::WriteFailed
+        ? tr("Could not write the WAV file. Check free space and permissions.")
+        : tr("Could not create the file. Choose a new filename; existing files are never overwritten."), true);
+    refresh();
+    return false;
 }
 void VoiceDesignerPage::refresh() {
     const auto request = input();

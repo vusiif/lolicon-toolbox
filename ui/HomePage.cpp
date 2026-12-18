@@ -230,23 +230,11 @@ HomePage::HomePage(AppSettings& settings, const ToolRegistry& tools, const Navig
         if (!data.tools.isEmpty()) m_sections.append(std::move(data));
     }
 
-    auto* outer = new QVBoxLayout(this);
-    outer->setContentsMargins(0, 0, 0, 0);
-
-    m_scroll = new ElaScrollArea(this);
-    ui::styleToolScrollArea(m_scroll);
+    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {28, 24, 28, 28}, 16);
+    m_scroll = scroll;
+    m_content = content;
     m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    outer->addWidget(m_scroll);
-
-    m_content = new QWidget(m_scroll);
-    m_content->setAutoFillBackground(false);
-    m_scroll->viewport()->setAutoFillBackground(false);
-    m_scroll->setWidget(m_content);
     m_scroll->viewport()->installEventFilter(this);
-
-    auto* layout = new QVBoxLayout(m_content);
-    layout->setContentsMargins(28, 24, 28, 28);
-    layout->setSpacing(16);
 
     m_titleLabel = ui::label({}, 20, ui::Tone::Primary, m_content);
     m_titleLabel->setWordWrap(true);

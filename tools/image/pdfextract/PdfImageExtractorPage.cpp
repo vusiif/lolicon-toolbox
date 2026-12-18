@@ -133,33 +133,8 @@ PdfImageExtractorPage::PdfImageExtractorPage(QWidget* parent)
     setObjectName("pdfImageExtractorPage");
     setAcceptDrops(true);
 
-    auto* outer = new QVBoxLayout(this);
-    outer->setContentsMargins(0, 0, 0, 0);
-
-    auto* scroll = new ElaScrollArea(this);
-    scroll->setObjectName("pdfPageScroll");
-    ui::styleToolScrollArea(scroll);
-    outer->addWidget(scroll);
-
-    auto* content = new QWidget(scroll);
-    scroll->setWidget(content);
-
-    auto backdrop = [this, scroll, content] {
-        auto palette = qApp->palette();
-        const auto background = eTheme->getThemeColor(eTheme->getThemeMode(), ElaThemeType::WindowBase);
-        palette.setColor(QPalette::Window, background);
-        palette.setColor(QPalette::Base, background);
-        for (auto* widget : {static_cast<QWidget*>(this), content, scroll->viewport()}) {
-            widget->setPalette(palette);
-            widget->setAutoFillBackground(true);
-        }
-    };
-    connect(eTheme, &ElaTheme::themeModeChanged, this, backdrop);
-    backdrop();
-
-    auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(PageMargin, PageMargin, PageMargin, PageMargin);
-    layout->setSpacing(14);
+    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {PageMargin, PageMargin, PageMargin, PageMargin}, 14);
+    Q_UNUSED(scroll);
 
     // Title & Hint
     m_title = ui::label({}, 18, ui::Tone::Primary, content);

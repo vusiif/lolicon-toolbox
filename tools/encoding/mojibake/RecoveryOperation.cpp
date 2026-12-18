@@ -1,4 +1,5 @@
 #include "RecoveryOperation.h"
+#include "util/CoreUtils.h"
 #include <QFile>
 #include <QCryptographicHash>
 #include <QCoreApplication>
@@ -28,15 +29,10 @@ SaveResult RecoveryOperation::saveCopy(const FileResult& snapshot, const int can
     source.close();
     // Exclusive creation prevents overwrite even if another process races the
     // save dialog, or the destination aliases the original through a link.
-    QFile file(destination);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return {.success = false, .error = tr("Cannot create the copy. Choose a new filename; existing files are never overwritten.")};
-    qsizetype written = 0;
-    while (written < bytes->size()) {
-        const auto count = file.write(bytes->constData() + written, bytes->size() - written);
-        if (count <= 0) { file.close(); file.remove(); return {.success = false, .error = tr("Could not write the complete copy.")}; }
-        written += count;
-    }
-    if (!file.flush()) { file.close(); file.remove(); return {.success = false, .error = tr("Could not write the complete copy.")}; }
-    file.close(); return {.success = true, .error = {}};
+    const auto status = toolbox::saveBytesNewOnly(destination, *bytes);
+    if (status == toolbox::SaveBytesStatus::Saved) return {.success = true, .error = {}};
+    return {.success = false, .error = status == toolbox::SaveBytesStatus::WriteFailed
+        ? tr("Could not write the complete copy.")
+        : tr("Cannot create the copy. Choose a new filename; existing files are never overwritten.")};
 }
 }

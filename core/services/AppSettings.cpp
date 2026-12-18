@@ -1,5 +1,6 @@
 #include "AppSettings.h"
 #include <QApplication>
+#include <QLibraryInfo>
 #include <QSettings>
 #include <QStyleHints>
 #include <QLocale>
@@ -42,7 +43,10 @@ AppSettings::AppSettings(const QString& path, QObject* parent) : QObject(parent)
     }
     if (qApp) qApp->installEventFilter(this);
 }
-AppSettings::~AppSettings() { if (qApp && m_translator) qApp->removeTranslator(m_translator.get()); }
+AppSettings::~AppSettings() {
+    if (qApp && m_translator) qApp->removeTranslator(m_translator.get());
+    if (qApp && m_qtTranslator) qApp->removeTranslator(m_qtTranslator.get());
+}
 QString AppSettings::textStylePreset() const {
     const auto value = m_store->value("TextStyle/preset", "medium").toString();
     return value == "light" || value == "heavy" ? value : "medium";
@@ -122,9 +126,25 @@ bool AppSettings::applyLocale(const QString& locale)
     // Load before removing the active translation, preserving it on failure.
     auto candidate = std::make_unique<QTranslator>();
     if (const auto path = QString(":/i18n/%1.qm").arg(locale); locale != "en" && !candidate->load(path)) return false;
-    if (qApp && m_translator) qApp->removeTranslator(m_translator.get());
-    m_translator.reset();
+    std::unique_ptr<QTranslator> qtCandidate;
     if (locale != "en") {
+        qtCandidate = std::make_unique<QTranslator>();
+        const auto qtFile = QStringLiteral("qt_%1.qm").arg(locale);
+        const auto appTranslations = QCoreApplication::applicationDirPath() + QStringLiteral("/translations");
+        if (!qtCandidate->load(qtFile, appTranslations) &&
+            !qtCandidate->load(qtFile, QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+            qtCandidate.reset();
+        }
+    }
+    if (qApp && m_translator) qApp->removeTranslator(m_translator.get());
+    if (qApp && m_qtTranslator) qApp->removeTranslator(m_qtTranslator.get());
+    m_translator.reset();
+    m_qtTranslator.reset();
+    if (locale != "en") {
+        if (qtCandidate) {
+            m_qtTranslator = std::move(qtCandidate);
+            if (qApp) qApp->installTranslator(m_qtTranslator.get());
+        }
         m_translator = std::move(candidate);
         if (qApp) qApp->installTranslator(m_translator.get());
     }

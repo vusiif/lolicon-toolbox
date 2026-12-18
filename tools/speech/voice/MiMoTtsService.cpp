@@ -19,16 +19,9 @@ MiMoTtsService::~MiMoTtsService() {
     if (m_reply) { static_cast<void>(m_reply->disconnect(this)); m_reply->abort(); }
 }
 QString MiMoTtsService::validate(const ai::Configuration& config, const VoiceDesignRequest& input) {
-    const QUrl url(config.baseUrl.trimmed(), QUrl::StrictMode);
-    if (const bool local = url.host() == "localhost" || QHostAddress(url.host()).isLoopback(); !url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment() ||
-        (url.scheme() != "https" && !(url.scheme() == "http" && local)))
-        return tr("Use an HTTPS API address. HTTP is allowed only for localhost. Credentials, query strings and fragments are not allowed in the address.");
-    if (config.apiKey.trimmed().isEmpty() || config.apiKey.size() > 8192 ||
-        std::ranges::any_of(config.apiKey, [](const QChar c) { return c.category() == QChar::Other_Control; }))
-        return tr("Enter a valid API key in Settings.");
-    if (config.model.trimmed().isEmpty() || config.model.size() > 256 ||
-        std::ranges::any_of(config.model, [](const QChar c) { return c.isSpace() || c.category() == QChar::Other_Control; }))
-        return tr("Choose a voice design model in Settings.");
+    if (const auto err = ai::validateBaseUrl(config.baseUrl); !err.isEmpty()) return err;
+    if (const auto err = ai::validateApiKey(config.apiKey, false); !err.isEmpty()) return err;
+    if (const auto err = ai::validateModel(config.model, false, tr("Choose a voice design model in Settings.")); !err.isEmpty()) return err;
     if (input.voiceDescription.size() > MaxDescriptionBytes || input.voiceDescription.toUtf8().size() > MaxDescriptionBytes)
         return tr("Voice description exceeds the 8 KiB UTF-8 limit.");
     if (input.previewText.size() > MaxPreviewBytes || input.previewText.toUtf8().size() > MaxPreviewBytes)
@@ -38,12 +31,7 @@ QString MiMoTtsService::validate(const ai::Configuration& config, const VoiceDes
     return {};
 }
 QUrl MiMoTtsService::endpoint(const QString& baseUrl) {
-    QUrl url(baseUrl.trimmed());
-    auto path = url.path();
-    while (path.endsWith('/')) path.chop(1);
-    if (!path.endsWith("/chat/completions")) path += "/chat/completions";
-    url.setPath(path);
-    return url;
+    return ai::chatCompletionsEndpoint(baseUrl);
 }
 QByteArray MiMoTtsService::requestBody(const VoiceDesignRequest& input, const QString& model) {
     return QJsonDocument(QJsonObject{

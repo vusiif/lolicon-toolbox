@@ -16,21 +16,8 @@
 Base64Page::Base64Page(QWidget* parent) : ToolPage(parent)
 {
     setObjectName("base64Page");
-    auto* outer = new QVBoxLayout(this);
-    outer->setContentsMargins(0, 0, 0, 0);
-    auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    auto* content = new QWidget(scroll);
-    scroll->setWidget(content);
-    // QScrollArea enables autofill on its content; inherit Ela's live backdrop
-    // instead of retaining the palette captured when the page was created.
-    content->setAutoFillBackground(false);
-    scroll->viewport()->setAutoFillBackground(false);
-    outer->addWidget(scroll);
-    auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(32, 28, 32, 28);
-    layout->setSpacing(14);
+    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 28, 32, 28}, 14);
+    Q_UNUSED(scroll); Q_UNUSED(content);
     m_title = ui::label({}, 18, ui::Tone::Primary, this);
     m_description = ui::label({}, 10, ui::Tone::Secondary, this);
     m_inputLabel = ui::label({}, 10, ui::Tone::Secondary, this);

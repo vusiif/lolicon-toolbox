@@ -1,4 +1,5 @@
 #include "PdfImageExtractor.h"
+#include "util/CoreUtils.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
@@ -24,9 +25,6 @@ struct ContextGuard {
     fz_context* ctx = nullptr;
     ContextGuard() {
         ctx = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
-        if (ctx) {
-            fz_register_document_handlers(ctx);
-        }
     }
     ~ContextGuard() {
         if (ctx) {
@@ -521,22 +519,17 @@ QByteArray PdfImageExtractor::extractImageBytes(const QString& path,
 }
 
 bool PdfImageExtractor::saveNewFile(const QString& destinationPath, const QByteArray& data, QString& error) {
-    if (QFile::exists(destinationPath)) {
+    QString ioError;
+    const auto status = toolbox::saveBytesNewOnly(destinationPath, data, &ioError);
+    if (status == toolbox::SaveBytesStatus::Saved) return true;
+    if (status == toolbox::SaveBytesStatus::AlreadyExists) {
         error = QStringLiteral("Destination file already exists. Overwrite is not permitted.");
-        return false;
-    }
-    QFile file(destinationPath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-        error = QStringLiteral("Could not create destination file: %1").arg(file.errorString());
-        return false;
-    }
-    if (file.write(data) != data.size() || !file.flush()) {
-        file.close();
-        file.remove(); // Remove incomplete residue
+    } else if (status == toolbox::SaveBytesStatus::OpenFailed) {
+        error = QStringLiteral("Could not create destination file: %1").arg(ioError);
+    } else {
         error = QStringLiteral("Failed to write complete data to file.");
-        return false;
     }
-    return true;
+    return false;
 }
 
 ExtractionResult PdfImageExtractor::exportImages(const QString& path,

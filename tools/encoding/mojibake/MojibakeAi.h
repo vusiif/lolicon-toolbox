@@ -1,6 +1,6 @@
 #pragma once
 #include "LossyGbkRecovery.h"
-#include "ai/AiProvider.h"
+#include "ai/AiService.h"
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
@@ -55,11 +55,7 @@ public:
     // residual □ and byte-overruled Partial positions annotated as 〔a|b|c〕.
     static QJsonObject polishRequest(const mojibake::LossyRecovery& verified, const QString& previousGuide,
                                      int chunk, int chunks, const QStringList& glossary);
-    struct Suggestion {
-        QString text, reason, confidence, status;
-        QStringList guesses;
-        int selectedCandidate = -1;
-    };
+    using Suggestion = ai::Suggestion;
     static QString promptForContext(const QJsonObject& context, const QString& localeOrLanguage);
     static QJsonArray requestMessages(const QJsonObject& context, const QString& localeOrLanguage);
     static ai::Request buildSuggestRequest(const QJsonObject& context, const QString& localeOrLanguage, int candidateCount);

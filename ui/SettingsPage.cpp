@@ -40,17 +40,8 @@ ai::Configuration SettingsPage::ApiForm::input() const {
 SettingsPage::SettingsPage(AppSettings& settings, QWidget* parent) : QWidget(parent), m_settings(settings)
 {
     setObjectName("settingsPage");
-    auto* outer = new QVBoxLayout(this);
-    outer->setContentsMargins(0, 0, 0, 0);
-    auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
-    auto* content = new QWidget(scroll);
-    scroll->setWidget(content);
-    content->setAutoFillBackground(false); scroll->viewport()->setAutoFillBackground(false);
-    outer->addWidget(scroll);
-    auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(32, 28, 32, 28);
-    layout->setSpacing(20);
+    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 28, 32, 28}, 20);
+    Q_UNUSED(scroll); Q_UNUSED(content);
     m_title = ui::label({}, 18, ui::Tone::Primary, this);
     layout->addWidget(m_title);
     auto row = [this, layout](QLabel*& label, ElaComboBox*& combo, const char* name) {

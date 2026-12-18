@@ -60,13 +60,13 @@ building and A/B comparison are planned next. See
 Requirements: Windows, a Qt 6 MSVC 2022 64-bit kit with Widgets private headers
 and Qt Multimedia (tested with Qt 6.12.0), MSVC Build Tools, CMake, Ninja and
 Python 3 (build-time JSON validation only). Initialize the MSVC x64 environment
-before running CMake from PowerShell 7 (`pwsh`). The PDF Image Extractor uses
-MuPDF. Install its CMake package with vcpkg before configuring, for example
-`vcpkg install libmupdf:x64-windows`. Set `VCPKG_ROOT` to your vcpkg installation,
-and set `CMAKE_TOOLCHAIN_FILE` before the first configure so that CMake can find
-the package and deploy its runtime DLLs. An existing MuPDF installation that
-exports `unofficial-libmupdf` can also be selected through CMake's package search
-paths.
+before running CMake from PowerShell 7 (`pwsh`). The PDF Image Extractor uses a trimmed PDF-only MuPDF build via the repository's
+`vcpkg.json` manifest and `cmake/vcpkg-overlays/libmupdf` overlay port (set
+automatically by `CMakePresets.json`). Set `VCPKG_ROOT` to your vcpkg
+installation and `CMAKE_TOOLCHAIN_FILE` before the first configure so CMake
+builds/finds the trimmed package and deploys its runtime DLLs. An existing
+MuPDF installation that exports `unofficial-libmupdf` can also be selected
+through CMake's package search paths.
 Secure Vault uses Windows CNG and is available on Windows.
 
 The presets contain no machine paths. On the first configure of a build
@@ -106,10 +106,10 @@ GitHub archive step described below. `-LocalOnly` explicitly opts into pruning
 verified local packages without uploading them.
 
 The output lives in `dist/`, with a SHA256 checksum beside the ZIP. Extract the
-archive and run `Toolbox.exe` in its folder. No Qt installation is needed on the
-target machine. The MSVC x64 runtime is required; if it is missing, install the
-included `vc_redist.x64.exe` before running Toolbox. This is a portable development
-package, not an installer.
+archive and run `Toolbox.exe` in its folder. No Qt installation or separate
+VC++ redistributable installer is needed on Windows 10/11: the matching MSVC
+x64 C++ runtime DLLs are bundled beside `Toolbox.exe`. This is a portable
+development package, not an installer.
 
 Packaging keeps the newest three local builds. Older ZIPs and checksum files are
 temporarily retained when that build's Toolbox executable is still running;
@@ -400,5 +400,4 @@ see [LICENSE](LICENSE) for the full text.
 
 Bundled third-party components keep their own licenses: ElaWidgetTools (MIT),
 the Maple Mono font (SIL OFL 1.1), the text style data in `resources/styles/`
-(MIT, see its `LICENSE.txt` and `DATA-NOTICES.txt`), Qt (LGPL-3.0) and the
-FFmpeg libraries deployed with Qt Multimedia (LGPL-2.1-or-later).
+(MIT, see its `LICENSE.txt` and `DATA-NOTICES.txt`) and Qt (LGPL-3.0).

@@ -212,53 +212,25 @@ QString CaseConverter::toPascalCase(const QString& input)
     });
 }
 
-QString CaseConverter::toSnakeCase(const QString& input)
+namespace {
+QString joinSeparatedWords(const QString& input, QChar separator, bool upper)
 {
-    return convertLineByLine(input, [](const QString& line) {
-        QStringList words = splitWords(line);
-        QStringList lowered;
+    return convertLineByLine(input, [separator, upper](const QString& line) {
+        const QStringList words = CaseConverter::splitWords(line);
+        QStringList converted;
+        converted.reserve(words.size());
         for (const QString& w : words) {
-            lowered.append(w.toLower());
+            converted.append(upper ? w.toUpper() : w.toLower());
         }
-        return lowered.join('_');
+        return converted.join(separator);
     });
 }
+} // namespace
 
-QString CaseConverter::toKebabCase(const QString& input)
-{
-    return convertLineByLine(input, [](const QString& line) {
-        QStringList words = splitWords(line);
-        QStringList lowered;
-        for (const QString& w : words) {
-            lowered.append(w.toLower());
-        }
-        return lowered.join('-');
-    });
-}
-
-QString CaseConverter::toConstantCase(const QString& input)
-{
-    return convertLineByLine(input, [](const QString& line) {
-        QStringList words = splitWords(line);
-        QStringList uppered;
-        for (const QString& w : words) {
-            uppered.append(w.toUpper());
-        }
-        return uppered.join('_');
-    });
-}
-
-QString CaseConverter::toDotCase(const QString& input)
-{
-    return convertLineByLine(input, [](const QString& line) {
-        QStringList words = splitWords(line);
-        QStringList lowered;
-        for (const QString& w : words) {
-            lowered.append(w.toLower());
-        }
-        return lowered.join('.');
-    });
-}
+QString CaseConverter::toSnakeCase(const QString& input) { return joinSeparatedWords(input, '_', false); }
+QString CaseConverter::toKebabCase(const QString& input) { return joinSeparatedWords(input, '-', false); }
+QString CaseConverter::toConstantCase(const QString& input) { return joinSeparatedWords(input, '_', true); }
+QString CaseConverter::toDotCase(const QString& input) { return joinSeparatedWords(input, '.', false); }
 
 QString CaseConverter::convert(const QString& input, CaseMode mode)
 {

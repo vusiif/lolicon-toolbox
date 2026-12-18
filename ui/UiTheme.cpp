@@ -1,15 +1,18 @@
 #include "UiTheme.h"
 #include <ElaTheme.h>
 #include <ElaPushButton.h>
+#include <ElaScrollArea.h>
 #include <QApplication>
 #include <QLabel>
 #include <QFrame>
 #include <QPalette>
+#include <QStyle>
 #include <QTabWidget>
 #include <QTabBar>
 #include <QScrollArea>
 #include <QTableWidget>
 #include <QHeaderView>
+#include <QVBoxLayout>
 
 namespace {
 QColor color(const ElaThemeType::ThemeColor role) { return eTheme->getThemeColor(eTheme->getThemeMode(), role); }
@@ -37,6 +40,7 @@ void applyGlobalStyleSheet()
     const QString primaryNormal = color(ElaThemeType::PrimaryNormal).name();
     const QString selectedText = color(ElaThemeType::BasicTextInvert).name();
     const QString inputBase = color(ElaThemeType::BasicBase).name();
+    const QString cardBg = color(ElaThemeType::PopupBase).name();
 
     const QString tabUnselectedBg = isDark ? "#232328" : "#EBECEF";
     const QString tabHoverBg = isDark ? "#2D2D34" : "#F4F5F7";
@@ -47,6 +51,13 @@ void applyGlobalStyleSheet()
     const QString scrollThumb = isDark ? "#404048" : "#C4C6CC";
 
     QString qss = QString(R"(
+        /* Global Cards */
+        QFrame[card="true"] {
+            background: %14;
+            border: 1px solid %1;
+            border-radius: 8px;
+        }
+
         /* Global TabWidget & TabBar */
         QTabWidget {
             background: transparent;
@@ -203,7 +214,8 @@ void applyGlobalStyleSheet()
     .arg(scrollTrack)           // %10
     .arg(scrollThumb)           // %11
     .arg(selectedText)          // %12
-    .arg(inputBase);            // %13
+    .arg(inputBase)             // %13
+    .arg(cardBg);               // %14
 
     qApp->setStyleSheet(qss);
 }
@@ -252,13 +264,18 @@ void ui::setTone(QLabel* label, Tone tone) { label->setProperty("tone", static_c
 
 void ui::styleCard(QFrame* card)
 {
-    card->setObjectName("settingsCard");
-    auto refresh = [card] {
-        card->setStyleSheet(QString("QFrame#settingsCard { background: %1; border: 1px solid %2; border-radius: 8px; }")
-            .arg(color(ElaThemeType::PopupBase).name(), color(ElaThemeType::BasicBorder).name()));
-    };
-    refresh();
-    QObject::connect(eTheme, &ElaTheme::themeModeChanged, card, refresh);
+    card->setProperty("card", true);
+    if (auto* st = card->style()) {
+        st->unpolish(card);
+        st->polish(card);
+    }
+}
+
+QFrame* ui::makeCard(QWidget* parent)
+{
+    auto* frame = new QFrame(parent);
+    styleCard(frame);
+    return frame;
 }
 
 void ui::styleToolScrollArea(QScrollArea* area)
@@ -267,6 +284,24 @@ void ui::styleToolScrollArea(QScrollArea* area)
     area->setWidgetResizable(true);
     area->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     area->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+}
+
+ui::ScrollPage ui::makeToolPageScroll(QWidget* page, const QMargins& margins, const int spacing)
+{
+    auto* outer = new QVBoxLayout(page);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* scroll = new ElaScrollArea(page);
+    styleToolScrollArea(scroll);
+    outer->addWidget(scroll);
+    auto* content = new QWidget(scroll);
+    scroll->setWidget(content);
+    // QScrollArea::setWidget() enables autoFillBackground on the widget; reset after attachment.
+    content->setAutoFillBackground(false);
+    if (auto* viewport = scroll->viewport()) viewport->setAutoFillBackground(false);
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(margins);
+    layout->setSpacing(spacing);
+    return {scroll, content, layout};
 }
 
 void ui::styleTabWidget(QTabWidget* tabWidget)
@@ -301,19 +336,15 @@ void ui::setButtonText(ElaPushButton* button, const QString& text)
 
 void ui::primaryButton(ElaPushButton* button)
 {
-    auto refresh = [button] {
-        button->setLightDefaultColor(ElaThemeColor(ElaThemeType::Light, PrimaryNormal));
-        button->setLightHoverColor(ElaThemeColor(ElaThemeType::Light, PrimaryHover));
-        button->setLightPressColor(ElaThemeColor(ElaThemeType::Light, PrimaryPress));
-        button->setLightTextColor(ElaThemeColor(ElaThemeType::Light, BasicTextInvert));
-        button->setDarkDefaultColor(ElaThemeColor(ElaThemeType::Dark, PrimaryNormal));
-        button->setDarkHoverColor(ElaThemeColor(ElaThemeType::Dark, PrimaryHover));
-        button->setDarkPressColor(ElaThemeColor(ElaThemeType::Dark, PrimaryPress));
-        button->setDarkTextColor(ElaThemeColor(ElaThemeType::Dark, BasicTextInvert));
-        button->update();
-    };
-    refresh();
-    QObject::connect(eTheme, &ElaTheme::themeModeChanged, button, refresh);
+    button->setLightDefaultColor(ElaThemeColor(ElaThemeType::Light, PrimaryNormal));
+    button->setLightHoverColor(ElaThemeColor(ElaThemeType::Light, PrimaryHover));
+    button->setLightPressColor(ElaThemeColor(ElaThemeType::Light, PrimaryPress));
+    button->setLightTextColor(ElaThemeColor(ElaThemeType::Light, BasicTextInvert));
+    button->setDarkDefaultColor(ElaThemeColor(ElaThemeType::Dark, PrimaryNormal));
+    button->setDarkHoverColor(ElaThemeColor(ElaThemeType::Dark, PrimaryHover));
+    button->setDarkPressColor(ElaThemeColor(ElaThemeType::Dark, PrimaryPress));
+    button->setDarkTextColor(ElaThemeColor(ElaThemeType::Dark, BasicTextInvert));
+    button->update();
 }
 
 void ui::styleSegmentedButton(ElaPushButton* button, const bool selected)

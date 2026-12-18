@@ -1,4 +1,5 @@
 #include "DiagnosticReport.h"
+#include "util/CoreUtils.h"
 #include "CandidateScorer.h"
 #include "MojibakeAnalyzer.h"
 #include <QCoreApplication>
@@ -167,15 +168,11 @@ bool DiagnosticReport::save(const QString& destination, QString& error) const {
     error.clear(); if (!ready) { error = tr("No diagnostic report is available."); return false; }
     auto record = data; record["exported_at_utc"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     const auto bytes = QJsonDocument(record).toJson(QJsonDocument::Indented);
-    QFile file(destination);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) { error = tr("Choose a new report filename; existing files are never overwritten."); return false; }
-    qsizetype written = 0;
-    while (written < bytes.size()) {
-        const auto count = file.write(bytes.constData() + written, bytes.size() - written);
-        if (count <= 0) { file.close(); file.remove(); error = tr("Could not write the complete report."); return false; }
-        written += count;
-    }
-    if (!file.flush()) { file.close(); file.remove(); error = tr("Could not write the complete report."); return false; }
-    return true;
+    const auto status = toolbox::saveBytesNewOnly(destination, bytes);
+    if (status == toolbox::SaveBytesStatus::Saved) return true;
+    error = status == toolbox::SaveBytesStatus::WriteFailed
+        ? tr("Could not write the complete report.")
+        : tr("Choose a new report filename; existing files are never overwritten.");
+    return false;
 }
 }

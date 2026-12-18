@@ -26,6 +26,8 @@ if(MSVC)
         message(FATAL_ERROR "Unable to detect MSVC include output: ${include_error}")
     endif()
     set(CMAKE_CXX_COMPILER_LAUNCHER "cmd;/d;/v:off;/c;${msvc_launcher}")
+    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/Gy>)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 endif()
 
 # Qt kit selection. An explicit choice always wins: -DCMAKE_PREFIX_PATH=..., -DQt6_DIR=...,
@@ -56,7 +58,7 @@ endif()
 # the exact Qt build it was compiled against. The kit is shipped with the app, so
 # that is accepted here rather than repeated as a warning on every configure.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets WidgetsPrivate LinguistTools)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets WidgetsPrivate Concurrent Network LinguistTools)
 message(STATUS "Using Qt ${Qt6_VERSION} from ${Qt6_DIR}")
 
 # Build the vendored Ela controls without the example application or a runtime DLL.
@@ -70,10 +72,10 @@ set(TS_FILES
 )
 
 
-add_subdirectory(app)
 add_subdirectory(core)
 add_subdirectory(ui)
 add_subdirectory(tools)
+add_subdirectory(app)
 
 option(TOOLBOX_BUILD_TESTS "Build tests" ON)
 if(TOOLBOX_BUILD_TESTS)
@@ -81,10 +83,4 @@ if(TOOLBOX_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
-set(translation_targets Toolbox)
-foreach(extra_target IN ITEMS TestUi TestApplication UiGallery)
-    if(TARGET ${extra_target})
-        list(APPEND translation_targets ${extra_target})
-    endif()
-endforeach()
-qt_add_translations(TARGETS ${translation_targets} TS_FILES ${TS_FILES})
+qt_add_translations(TARGETS ToolboxShell TS_FILES ${TS_FILES})

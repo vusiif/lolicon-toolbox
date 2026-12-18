@@ -24,12 +24,8 @@ const std::array<double, 256>& srgbToLinearLut() {
     return lut;
 }
 
-inline void qrgbToLab(QRgb px, double& L, double& a, double& b) {
-    const auto& lut = srgbToLinearLut();
-    const double rLin = lut[static_cast<size_t>(qRed(px))];
-    const double gLin = lut[static_cast<size_t>(qGreen(px))];
-    const double bLin = lut[static_cast<size_t>(qBlue(px))];
-
+inline void linearRgbToLab(double rLin, double gLin, double bLin, double& L, double& a, double& b) {
+    // Linear RGB to XYZ (Observer = 2°, Illuminant = D65)
     const double x = rLin * 0.4124564 + gLin * 0.3575761 + bLin * 0.1804375;
     const double y = rLin * 0.2126729 + gLin * 0.7151522 + bLin * 0.0721750;
     const double z = rLin * 0.0193339 + gLin * 0.1191920 + bLin * 0.9503041;
@@ -55,40 +51,20 @@ inline void qrgbToLab(QRgb px, double& L, double& a, double& b) {
     b = 200.0 * (fy - fz);
 }
 
+inline void qrgbToLab(QRgb px, double& L, double& a, double& b) {
+    const auto& lut = srgbToLinearLut();
+    linearRgbToLab(lut[static_cast<size_t>(qRed(px))],
+                   lut[static_cast<size_t>(qGreen(px))],
+                   lut[static_cast<size_t>(qBlue(px))], L, a, b);
+}
+
 } // namespace
 
 void CutoutEngine::rgbToLab(const QColor& rgb, double& L, double& a, double& b) {
-    // 1. sRGB to linear RGB
     auto pivotRgb = [](double c) -> double {
         return (c > 0.04045) ? std::pow((c + 0.055) / 1.055, 2.4) : (c / 12.92);
     };
-
-    double rLin = pivotRgb(rgb.redF());
-    double gLin = pivotRgb(rgb.greenF());
-    double bLin = pivotRgb(rgb.blueF());
-
-    // 2. Linear RGB to XYZ (Observer = 2°, Illuminant = D65)
-    double x = rLin * 0.4124564 + gLin * 0.3575761 + bLin * 0.1804375;
-    double y = rLin * 0.2126729 + gLin * 0.7151522 + bLin * 0.0721750;
-    double z = rLin * 0.0193339 + gLin * 0.1191920 + bLin * 0.9503041;
-
-    // D65 reference white
-    const double xn = 0.95047;
-    const double yn = 1.00000;
-    const double zn = 1.08883;
-
-    auto pivotXyz = [](double t) -> double {
-        const double delta = 6.0 / 29.0;
-        return (t > delta * delta * delta) ? std::cbrt(t) : (t / (3.0 * delta * delta) + 4.0 / 29.0);
-    };
-
-    double fx = pivotXyz(x / xn);
-    double fy = pivotXyz(y / yn);
-    double fz = pivotXyz(z / zn);
-
-    L = 116.0 * fy - 16.0;
-    a = 500.0 * (fx - fy);
-    b = 200.0 * (fy - fz);
+    linearRgbToLab(pivotRgb(rgb.redF()), pivotRgb(rgb.greenF()), pivotRgb(rgb.blueF()), L, a, b);
 }
 
 double CutoutEngine::colorDistance(const QColor& c1, const QColor& c2, ColorMetric metric) {

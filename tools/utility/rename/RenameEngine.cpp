@@ -1,4 +1,5 @@
 #include "RenameEngine.h"
+#include "util/CoreUtils.h"
 
 #include <QDir>
 #include <QFile>
@@ -13,39 +14,7 @@ namespace {
 
 QString expandReplacement(const QRegularExpressionMatch& match, int captureCount, const QString& format)
 {
-    QString out;
-    out.reserve(format.size());
-    const auto isAsciiDigit = [](const QChar ch) { return ch >= u'0' && ch <= u'9'; };
-    const qsizetype size = format.size();
-    for (qsizetype i = 0; i < size; ++i) {
-        const QChar ch = format.at(i);
-        if ((ch == u'$' || ch == u'\\') && i + 1 < size) {
-            const QChar next = format.at(i + 1);
-            if (next == ch) {
-                out += ch;
-                ++i;
-                continue;
-            }
-            if (isAsciiDigit(next)) {
-                int group = next.unicode() - u'0';
-                qsizetype advance = 1;
-                if (next != u'0' && i + 2 < size && isAsciiDigit(format.at(i + 2))) {
-                    const int twoDigit = group * 10 + (format.at(i + 2).unicode() - u'0');
-                    if (twoDigit <= captureCount) {
-                        group = twoDigit;
-                        advance = 2;
-                    }
-                }
-                if (group <= captureCount) {
-                    out += match.captured(group);
-                }
-                i += advance;
-                continue;
-            }
-        }
-        out += ch;
-    }
-    return out;
+    return toolbox::expandRegexReplacement(match, captureCount, format);
 }
 
 QString applyRegexReplacement(const QString& input, const QRegularExpression& re, const QString& format)

@@ -1,4 +1,5 @@
 #include "VaultCore.h"
+#include "util/CoreUtils.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -300,6 +301,32 @@ int VaultCore::evaluatePasswordStrength(const QString& password) {
     return std::clamp(score, 0, 4);
 }
 
+#ifdef _WIN32
+struct AesGcmKeyGuard {
+    BCRYPT_ALG_HANDLE alg = NULL;
+    BCRYPT_KEY_HANDLE key = NULL;
+    ~AesGcmKeyGuard() {
+        if (key) BCryptDestroyKey(key);
+        if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    }
+    bool init(const QByteArray& keyBytes, QString* errorOut = nullptr) {
+        if (!BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(&alg, BCRYPT_AES_ALGORITHM, NULL, 0))) {
+            if (errorOut) *errorOut = "Failed to initialize cryptographic algorithm.";
+            return false;
+        }
+        if (!BCRYPT_SUCCESS(BCryptSetProperty(alg, BCRYPT_CHAINING_MODE, (PUCHAR)BCRYPT_CHAIN_MODE_GCM, sizeof(BCRYPT_CHAIN_MODE_GCM), 0))) {
+            if (errorOut) *errorOut = "Failed to set AES-GCM chaining mode.";
+            return false;
+        }
+        if (!BCRYPT_SUCCESS(BCryptGenerateSymmetricKey(alg, &key, NULL, 0, reinterpret_cast<PUCHAR>(const_cast<char*>(keyBytes.constData())), 32, 0))) {
+            if (errorOut) *errorOut = "Failed to generate symmetric key.";
+            return false;
+        }
+        return true;
+    }
+};
+#endif
+
 QByteArray VaultCore::encryptBytes(const QByteArray& plainData,
                                    const QString& originalFilename,
                                    const QString& password,
@@ -329,22 +356,8 @@ QByteArray VaultCore::encryptBytes(const QByteArray& plainData,
     }
 
 #ifdef _WIN32
-    BCRYPT_ALG_HANDLE hAes = NULL;
-    NTSTATUS status = BCryptOpenAlgorithmProvider(&hAes, BCRYPT_AES_ALGORITHM, NULL, 0);
-    if (!BCRYPT_SUCCESS(status)) return {};
-
-    status = BCryptSetProperty(hAes, BCRYPT_CHAINING_MODE, (PUCHAR)BCRYPT_CHAIN_MODE_GCM, sizeof(BCRYPT_CHAIN_MODE_GCM), 0);
-    if (!BCRYPT_SUCCESS(status)) {
-        BCryptCloseAlgorithmProvider(hAes, 0);
-        return {};
-    }
-
-    BCRYPT_KEY_HANDLE hKey = NULL;
-    status = BCryptGenerateSymmetricKey(hAes, &hKey, NULL, 0, reinterpret_cast<PUCHAR>(key.data()), 32, 0);
-    if (!BCRYPT_SUCCESS(status)) {
-        BCryptCloseAlgorithmProvider(hAes, 0);
-        return {};
-    }
+    AesGcmKeyGuard gcm;
+    if (!gcm.init(key)) return {};
 
     QByteArray ciphertext(plainData.size(), 0);
     QByteArray tag(TAG_SIZE, 0);
@@ -359,7 +372,7 @@ QByteArray VaultCore::encryptBytes(const QByteArray& plainData,
     authInfo.pbTag = reinterpret_cast<PUCHAR>(tag.data());
     authInfo.cbTag = TAG_SIZE;
 
-    status = BCryptEncrypt(hKey,
+    const NTSTATUS status = BCryptEncrypt(gcm.key,
                            reinterpret_cast<PUCHAR>(const_cast<char*>(plainData.constData())),
                            static_cast<ULONG>(plainData.size()),
                            &authInfo,
@@ -368,9 +381,6 @@ QByteArray VaultCore::encryptBytes(const QByteArray& plainData,
                            static_cast<ULONG>(ciphertext.size()),
                            &outLen,
                            0);
-
-    BCryptDestroyKey(hKey);
-    BCryptCloseAlgorithmProvider(hAes, 0);
 
     if (!BCRYPT_SUCCESS(status)) return {};
 
@@ -435,25 +445,8 @@ VaultResult VaultCore::decryptBytes(const QByteArray& rpxBytes,
     }
 
 #ifdef _WIN32
-    BCRYPT_ALG_HANDLE hAes = NULL;
-    NTSTATUS status = BCryptOpenAlgorithmProvider(&hAes, BCRYPT_AES_ALGORITHM, NULL, 0);
-    if (!BCRYPT_SUCCESS(status)) {
-        res.errorMessage = "Failed to initialize cryptographic algorithm.";
-        return res;
-    }
-
-    status = BCryptSetProperty(hAes, BCRYPT_CHAINING_MODE, (PUCHAR)BCRYPT_CHAIN_MODE_GCM, sizeof(BCRYPT_CHAIN_MODE_GCM), 0);
-    if (!BCRYPT_SUCCESS(status)) {
-        BCryptCloseAlgorithmProvider(hAes, 0);
-        res.errorMessage = "Failed to set AES-GCM chaining mode.";
-        return res;
-    }
-
-    BCRYPT_KEY_HANDLE hKey = NULL;
-    status = BCryptGenerateSymmetricKey(hAes, &hKey, NULL, 0, reinterpret_cast<PUCHAR>(key.data()), 32, 0);
-    if (!BCRYPT_SUCCESS(status)) {
-        BCryptCloseAlgorithmProvider(hAes, 0);
-        res.errorMessage = "Failed to generate symmetric key.";
+    AesGcmKeyGuard gcm;
+    if (!gcm.init(key, &res.errorMessage)) {
         return res;
     }
 
@@ -474,7 +467,7 @@ VaultResult VaultCore::decryptBytes(const QByteArray& rpxBytes,
     authInfo.pbTag = reinterpret_cast<PUCHAR>(const_cast<char*>(tagPtr));
     authInfo.cbTag = TAG_SIZE;
 
-    status = BCryptDecrypt(hKey,
+    const NTSTATUS status = BCryptDecrypt(gcm.key,
                            reinterpret_cast<PUCHAR>(const_cast<char*>(cipherPtr)),
                            static_cast<ULONG>(expectedCipherSize),
                            &authInfo,
@@ -483,9 +476,6 @@ VaultResult VaultCore::decryptBytes(const QByteArray& rpxBytes,
                            static_cast<ULONG>(outPlainData.size()),
                            &outLen,
                            0);
-
-    BCryptDestroyKey(hKey);
-    BCryptCloseAlgorithmProvider(hAes, 0);
 
     if (!BCRYPT_SUCCESS(status)) {
         ByteArrayWiper::wipe(outPlainData);
@@ -544,19 +534,13 @@ VaultResult VaultCore::encryptFile(const QString& sourceFilePath,
         return res;
     }
 
-    QFile destFile(destRpxPath);
-    if (!destFile.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-        res.errorMessage = QString("Failed to create new destination file: %1").arg(destRpxPath);
+    const auto saveStatus = toolbox::saveBytesNewOnly(destRpxPath, encryptedRpx);
+    if (saveStatus != toolbox::SaveBytesStatus::Saved) {
+        res.errorMessage = saveStatus == toolbox::SaveBytesStatus::WriteFailed
+            ? QStringLiteral("Incomplete disk write error.")
+            : QString("Failed to create new destination file: %1").arg(destRpxPath);
         return res;
     }
-
-    if (destFile.write(encryptedRpx) != encryptedRpx.size() || !destFile.flush()) {
-        destFile.close();
-        destFile.remove();
-        res.errorMessage = "Incomplete disk write error.";
-        return res;
-    }
-    destFile.close();
 
     res.success = true;
     res.originalFilename = origFilename;
@@ -610,19 +594,13 @@ VaultResult VaultCore::decryptFile(const QString& rpxFilePath,
         finalOutputPath = dir.filePath(decRes.originalFilename);
     }
 
-    QFile outFile(finalOutputPath);
-    if (!outFile.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-        res.errorMessage = QString("Failed to create new decrypted output file: %1").arg(finalOutputPath);
+    const auto saveStatus = toolbox::saveBytesNewOnly(finalOutputPath, plainData);
+    if (saveStatus != toolbox::SaveBytesStatus::Saved) {
+        res.errorMessage = saveStatus == toolbox::SaveBytesStatus::WriteFailed
+            ? QStringLiteral("Disk write failure while extracting decrypted payload.")
+            : QString("Failed to create new decrypted output file: %1").arg(finalOutputPath);
         return res;
     }
-
-    if (outFile.write(plainData) != plainData.size() || !outFile.flush()) {
-        outFile.close();
-        outFile.remove();
-        res.errorMessage = "Disk write failure while extracting decrypted payload.";
-        return res;
-    }
-    outFile.close();
 
     res.success = true;
     res.originalFilename = decRes.originalFilename;

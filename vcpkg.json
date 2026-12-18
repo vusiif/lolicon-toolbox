@@ -1,0 +1,14 @@
+{
+  "name": "lolicon-toolbox",
+  "version": "0.2.1",
+  "dependencies": [
+    {
+      "name": "freetype",
+      "default-features": false,
+      "features": [
+        "zlib"
+      ]
+    },
+    "libmupdf"
+  ]
+}

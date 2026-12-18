@@ -1,7 +1,9 @@
-find_package(Qt6 REQUIRED COMPONENTS Network Multimedia)
-add_library(VoiceDesignLogic STATIC MiMoTtsService.h MiMoTtsService.cpp)
-target_include_directories(VoiceDesignLogic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(VoiceDesignLogic PUBLIC ToolboxCore Qt6::Network)
-add_library(ToolVoiceDesigner STATIC VoiceDesignerPage.h VoiceDesignerPage.cpp)
-target_include_directories(ToolVoiceDesigner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(ToolVoiceDesigner PUBLIC VoiceDesignLogic ToolboxUI Qt6::Multimedia)
+find_package(Qt6 REQUIRED COMPONENTS Multimedia)
+toolbox_add_tool(
+    LOGIC VoiceDesignLogic
+    LOGIC_SOURCES MiMoTtsService.h MiMoTtsService.cpp
+    LOGIC_LIBS ToolboxCore Qt6::Network
+    UI ToolVoiceDesigner
+    UI_SOURCES VoiceDesignerPage.h VoiceDesignerPage.cpp
+    UI_LIBS Qt6::Multimedia
+)

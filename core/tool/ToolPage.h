@@ -10,6 +10,10 @@ public:
     explicit ToolPage(QWidget* parent = nullptr);
     ~ToolPage() override = default;
 
-    virtual void onActivated();
     virtual void onDeactivated();
+
+protected:
+    void changeEvent(QEvent* event) override;
+    virtual void retranslate();
+    virtual void onLanguageChanged();
 };

@@ -10,6 +10,7 @@ class ClipboardSourcePage : public QWidget {
     Q_OBJECT
 public:
     explicit ClipboardSourcePage(QWidget* parent = nullptr);
+    ~ClipboardSourcePage() override;
     void inspect(const QMimeData& mime);
 signals:
     void textChosen(const QString& text);

@@ -80,7 +80,6 @@ void MojibakePage::requestReadableContext(QWidget* parent, MojibakeAi* ai) {
     if (dialog.exec() == QDialog::Accepted && safeAi && safeAi->revision() == revision) safeAi->review(before->toPlainText(), after->toPlainText());
 }
 namespace {
-QFrame* card(QWidget* parent) { auto* frame = new QFrame(parent); ui::styleCard(frame); return frame; }
 // Mode buttons look like segments: the current one uses the primary colour.
 void styleMode(ElaPushButton* b, bool selected) { ui::styleSegmentedButton(b, selected); }
 bool lossy(const Candidate& c) { return !c.path.isEmpty() && c.path.last().lossy; }
@@ -171,7 +170,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     layout->setContentsMargins(32, 12, 32, 28); layout->setSpacing(14);
     const auto button = [content](const char* name) { auto* b = new ElaPushButton(content); b->setObjectName(name); return b; };
     // Step 1: input.
-    auto* inputCard = card(content);
+    auto* inputCard = ui::makeCard(content);
     auto* inputLayout = new QVBoxLayout(inputCard); inputLayout->setContentsMargins(18, 14, 18, 16); inputLayout->setSpacing(8);
     m_inputLabel = ui::label({}, 12, ui::Tone::Primary, inputCard);
     m_inputHint = ui::label({}, 9, ui::Tone::Secondary, inputCard);
@@ -190,7 +189,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     inputLayout->addLayout(actions); inputLayout->addWidget(m_progress);
     layout->addWidget(inputCard);
     // Step 2: choose and use a result.
-    auto* resultCard = card(content);
+    auto* resultCard = ui::makeCard(content);
     auto* resultLayout = new QVBoxLayout(resultCard); resultLayout->setContentsMargins(18, 14, 18, 16); resultLayout->setSpacing(10);
     m_outputLabel = ui::label({}, 12, ui::Tone::Primary, resultCard);
     m_workspace = new RecoveryWorkspace("mojibake", "mojibakeOutput", resultCard);

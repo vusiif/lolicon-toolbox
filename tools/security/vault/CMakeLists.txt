@@ -1,23 +1,11 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
-
-add_library(VaultLogic STATIC
-    VaultTypes.h
-    VaultCore.h
-    VaultCore.cpp
-)
-target_include_directories(VaultLogic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(VaultLogic PUBLIC Qt6::Core)
+set(vault_private_libs)
 if(WIN32)
-    target_link_libraries(VaultLogic PRIVATE bcrypt)
+    list(APPEND vault_private_libs bcrypt)
 endif()
-
-add_library(ToolVault STATIC
-    VaultPage.h
-    VaultPage.cpp
-)
-target_include_directories(ToolVault PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(ToolVault PUBLIC
-    VaultLogic
-    ToolboxUI
-    Qt6::Widgets
+toolbox_add_tool(
+    LOGIC VaultLogic
+    LOGIC_SOURCES VaultTypes.h VaultCore.h VaultCore.cpp
+    LOGIC_PRIVATE_LIBS ${vault_private_libs}
+    UI ToolVault
+    UI_SOURCES VaultPage.h VaultPage.cpp
 )

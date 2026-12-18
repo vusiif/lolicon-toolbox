@@ -95,6 +95,7 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
     }
 
     QStack<StackEntry> stack;
+    result.autoClosedText.reserve(text.size() + 16);
     int currentLine = 1;
     int currentCol = 1;
     int len = static_cast<int>(text.length());
@@ -105,6 +106,8 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
 
         // 1. Escape sequences
         if (options.ignoreEscaped && c == '\\' && i + 1 < len) {
+            result.autoClosedText.append(c);
+            result.autoClosedText.append(text[i + 1]);
             i += 2;
             currentCol += 2;
             continue;
@@ -112,6 +115,7 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
 
         // 2. Newline tracking
         if (c == '\n') {
+            result.autoClosedText.append(c);
             currentLine++;
             currentCol = 1;
             i++;
@@ -128,6 +132,7 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
                     result.stats[statIndices[key]].closeCount++;
                 }
             }
+            result.autoClosedText.append(c);
             i++;
             currentCol++;
             continue;
@@ -135,45 +140,23 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
 
         // 4. English apostrophe contraction detection (don't, it's, we'll)
         if (c == '\'' && i > 0 && i + 1 < len && text[i - 1].isLetter() && text[i + 1].isLetter()) {
+            result.autoClosedText.append(c);
             i++;
             currentCol++;
             continue;
         }
 
-        // 5. Symmetric quotes (opening)
-        if (openerMap.contains(c) && openerMap[c].isSymmetricQuote) {
-            const auto& def = openerMap[c];
-            StackEntry entry;
-            entry.opener = c;
-            entry.expectedCloser = c;
-            entry.name = def.name;
-            entry.line = currentLine;
-            entry.column = currentCol;
-            entry.position = i;
-            entry.isSymmetricQuote = true;
-            stack.push(entry);
-
-            QString key = QString(def.opener) + QString(def.closer);
-            if (statIndices.contains(key)) {
-                result.stats[statIndices[key]].openCount++;
-            }
-
-            i++;
-            currentCol++;
-            continue;
-        }
-
-        // 6. Normal Openers
+        // 5. Symmetric quotes & normal openers
         if (openerMap.contains(c)) {
             const auto& def = openerMap[c];
             StackEntry entry;
             entry.opener = c;
-            entry.expectedCloser = def.closer;
+            entry.expectedCloser = def.isSymmetricQuote ? c : def.closer;
             entry.name = def.name;
             entry.line = currentLine;
             entry.column = currentCol;
             entry.position = i;
-            entry.isSymmetricQuote = false;
+            entry.isSymmetricQuote = def.isSymmetricQuote;
             stack.push(entry);
 
             QString key = QString(def.opener) + QString(def.closer);
@@ -181,6 +164,7 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
                 result.stats[statIndices[key]].openCount++;
             }
 
+            result.autoClosedText.append(c);
             i++;
             currentCol++;
             continue;
@@ -208,9 +192,11 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
                     "Line %1, column %2: extra orphan closer '%3' with no matching opener.")
                     .arg(currentLine).arg(currentCol).arg(c);
                 result.issues.append(issue);
+                result.autoClosedText.append(c);
             } else if (stack.top().expectedCloser == c) {
                 // Perfect match
                 stack.pop();
+                result.autoClosedText.append(c);
             } else {
                 // Check if closer matches an ancestor in stack
                 int foundAncestorIdx = -1;
@@ -225,6 +211,7 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
                     // All items above ancestor were unclosed!
                     while (stack.size() > foundAncestorIdx + 1) {
                         StackEntry unclosed = stack.pop();
+                        result.autoClosedText.append(unclosed.expectedCloser);
                         DelimiterIssue issue;
                         issue.type = DelimiterIssueType::Unclosed;
                         issue.line = unclosed.line;
@@ -240,6 +227,7 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
                     }
                     // Pop the matching ancestor
                     stack.pop();
+                    result.autoClosedText.append(c);
                 } else {
                     // Mismatched closer
                     StackEntry top = stack.pop();
@@ -255,6 +243,7 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
                         "Line %1, column %2: mismatched closer '%3', expected '%4' (for '%6' opened at line %5).")
                         .arg(currentLine).arg(currentCol).arg(c).arg(top.expectedCloser).arg(top.line).arg(top.opener);
                     result.issues.append(issue);
+                    result.autoClosedText.append(c);
                 }
             }
 
@@ -263,6 +252,7 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
             continue;
         }
 
+        result.autoClosedText.append(c);
         i++;
         currentCol++;
     }
@@ -270,6 +260,7 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
     // 8. Remaining unclosed openers on stack at EOF
     while (!stack.isEmpty()) {
         StackEntry unclosed = stack.pop();
+        result.autoClosedText.append(unclosed.expectedCloser);
         DelimiterIssue issue;
         issue.type = DelimiterIssueType::Unclosed;
         issue.line = unclosed.line;
@@ -290,113 +281,12 @@ DelimiterCheckResult DelimiterEngine::analyze(const QString& text, const Delimit
     }
 
     result.isBalanced = result.issues.isEmpty();
-    result.autoClosedText = autoClose(text, options);
-
     return result;
 }
 
 QString DelimiterEngine::autoClose(const QString& text, const DelimiterCheckOptions& options)
 {
-    QList<InternalDelimiterDef> defs = getActiveDefs(options);
-    QMap<QChar, InternalDelimiterDef> openerMap;
-    QMap<QChar, InternalDelimiterDef> closerMap;
-
-    for (const auto& def : defs) {
-        openerMap[def.opener] = def;
-        if (!def.isSymmetricQuote) {
-            closerMap[def.closer] = def;
-        }
-    }
-
-    QString result;
-    result.reserve(text.size() + 16);
-    QStack<QChar> stack;
-    int len = static_cast<int>(text.length());
-    int i = 0;
-
-    while (i < len) {
-        QChar c = text[i];
-
-        if (options.ignoreEscaped && c == '\\' && i + 1 < len) {
-            result.append(c);
-            result.append(text[i + 1]);
-            i += 2;
-            continue;
-        }
-
-        if (!stack.isEmpty() && openerMap.contains(stack.top()) && openerMap[stack.top()].isSymmetricQuote) {
-            if (c == stack.top()) {
-                stack.pop();
-            }
-            result.append(c);
-            i++;
-            continue;
-        }
-
-        if (c == '\'' && i > 0 && i + 1 < len && text[i - 1].isLetter() && text[i + 1].isLetter()) {
-            result.append(c);
-            i++;
-            continue;
-        }
-
-        if (openerMap.contains(c) && openerMap[c].isSymmetricQuote) {
-            stack.push(c);
-            result.append(c);
-            i++;
-            continue;
-        }
-
-        if (openerMap.contains(c)) {
-            stack.push(c);
-            result.append(c);
-            i++;
-            continue;
-        }
-
-        if (closerMap.contains(c)) {
-            if (!stack.isEmpty() && openerMap.contains(stack.top()) && openerMap[stack.top()].closer == c) {
-                stack.pop();
-                result.append(c);
-            } else {
-                int foundAncestorIdx = -1;
-                for (int s = stack.size() - 1; s >= 0; --s) {
-                    if (openerMap.contains(stack[s]) && openerMap[stack[s]].closer == c) {
-                        foundAncestorIdx = s;
-                        break;
-                    }
-                }
-                if (foundAncestorIdx != -1) {
-                    while (stack.size() > foundAncestorIdx + 1) {
-                        const QChar unclosed = stack.pop();
-                        if (openerMap.contains(unclosed)) {
-                            result.append(openerMap[unclosed].closer);
-                        }
-                    }
-                    stack.pop();
-                    result.append(c);
-                } else {
-                    if (!stack.isEmpty()) {
-                        stack.pop();
-                    }
-                    result.append(c);
-                }
-            }
-            i++;
-            continue;
-        }
-
-        result.append(c);
-        i++;
-    }
-
-    while (!stack.isEmpty()) {
-        QChar op = stack.pop();
-        if (openerMap.contains(op)) {
-            result.append(openerMap[op].closer);
-        }
-    }
-
-    return result;
+    return analyze(text, options).autoClosedText;
 }
 
 } // namespace delimiter_tool

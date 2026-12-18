@@ -126,19 +126,8 @@ CutoutPage::CutoutPage(QWidget* parent) : ToolPage(parent) {
 
     auto* content = new QWidget(scroll);
     scroll->setWidget(content);
-
-    auto backdrop = [this, scroll, content] {
-        auto palette = qApp->palette();
-        const auto background = eTheme->getThemeColor(eTheme->getThemeMode(), ElaThemeType::WindowBase);
-        palette.setColor(QPalette::Window, background);
-        palette.setColor(QPalette::Base, background);
-        for (auto* widget : {static_cast<QWidget*>(this), content, scroll->viewport()}) {
-            widget->setPalette(palette);
-            widget->setAutoFillBackground(true);
-        }
-    };
-    connect(eTheme, &ElaTheme::themeModeChanged, this, backdrop);
-    backdrop();
+    content->setAutoFillBackground(false);
+    if (auto* viewport = scroll->viewport()) viewport->setAutoFillBackground(false);
 
     setupUI(content);
     retranslate();

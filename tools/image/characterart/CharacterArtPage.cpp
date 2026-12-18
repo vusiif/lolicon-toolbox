@@ -35,13 +35,8 @@ using namespace characterart;
 CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_maple(loadMaple()) {
     setObjectName("characterArtPage");
     m_copyWriter=[](const QString& text) { auto* clipboard=QApplication::clipboard(); clipboard->setText(text); return clipboard->ownsClipboard(); };
-    auto* outer=new QVBoxLayout(this); outer->setContentsMargins(0,0,0,0);
-    auto* scroll=new ElaScrollArea(this); scroll->setWidgetResizable(true); outer->addWidget(scroll);
-    auto* content=new QWidget(scroll); scroll->setWidget(content);
-    auto backdrop=[this,content,scroll] { auto palette=qApp->palette(); const auto color=eTheme->getThemeColor(eTheme->getThemeMode(),ElaThemeType::WindowBase);
-        palette.setColor(QPalette::Window,color); for(auto* w:{static_cast<QWidget*>(this),content,scroll->viewport()}) { w->setPalette(palette); w->setAutoFillBackground(true); } };
-    connect(eTheme,&ElaTheme::themeModeChanged,this,backdrop); backdrop();
-    auto* layout=new QVBoxLayout(content); layout->setContentsMargins(32,28,32,28); layout->setSpacing(12);
+    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 28, 32, 28}, 12);
+    Q_UNUSED(scroll);
     m_title=ui::label({},18,ui::Tone::Primary,content); m_hint=ui::label({},10,ui::Tone::Secondary,content); m_hint->setWordWrap(true);
     m_info=ui::label({},10,ui::Tone::Secondary,content); m_info->setWordWrap(true); m_info->setTextFormat(Qt::PlainText);
     m_status=ui::label({},10,ui::Tone::Secondary,content); m_status->setWordWrap(true); m_status->setTextFormat(Qt::PlainText); m_status->setObjectName("artStatus");
@@ -111,7 +106,11 @@ void CharacterArtPage::updateCustom() {
     } else m_resultMaple=m_maple;
     refresh();
 }
-CharacterArtPage::~CharacterArtPage() { if(m_cancel) m_cancel->store(true); }
+CharacterArtPage::~CharacterArtPage() {
+    if (m_cancel) m_cancel->store(true);
+    m_worker.disconnect(this);
+    if (m_worker.isRunning()) m_worker.waitForFinished();
+}
 void CharacterArtPage::onDeactivated() { if(m_worker.isRunning()) invalidate(); }
 void CharacterArtPage::invalidate() {
     ++m_revision; if(m_cancel) m_cancel->store(true); m_result={}; m_rendered={}; m_canvas->setImage({}); m_message.clear(); refresh();

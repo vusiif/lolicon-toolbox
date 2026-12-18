@@ -1,4 +1,5 @@
 #include "TextStyleEngine.h"
+#include "TextStyleCommon.h"
 #include <QTextBoundaryFinder>
 #include <QElapsedTimer>
 #include <QCryptographicHash>
@@ -6,38 +7,6 @@
 #include <stdexcept>
 #include <vector>
 namespace textstyle {
-namespace {
-qsizetype utf8ByteLength(const QStringView chunk) {
-    qsizetype bytes = 0;
-    for (qsizetype i = 0; i < chunk.size(); ++i) {
-        const char16_t u = chunk[i].unicode();
-        if (u < 0x80) {
-            bytes += 1;
-        } else if (u < 0x800) {
-            bytes += 2;
-        } else if (QChar::isHighSurrogate(u) && i + 1 < chunk.size() && chunk[i + 1].isLowSurrogate()) {
-            bytes += 4;
-            ++i;
-        } else {
-            bytes += 3;
-        }
-    }
-    return bytes;
-}
-bool isBlankGrapheme(const QStringView grapheme) {
-    for (qsizetype i = 0; i < grapheme.size(); ) {
-        char32_t c = grapheme[i].unicode();
-        if (QChar::isHighSurrogate(c) && i + 1 < grapheme.size() && grapheme[i + 1].isLowSurrogate()) {
-            c = QChar::surrogateToUcs4(grapheme[i], grapheme[i + 1]);
-            i += 2;
-        } else {
-            ++i;
-        }
-        if (!white(c)) return false;
-    }
-    return true;
-}
-}
 uint64_t Random::next() { if (m_check) m_check(); ++m_calls; m_state += UINT64_C(0x9E3779B97F4A7C15); auto z = m_state; z = (z ^ (z >> 30)) * UINT64_C(0xBF58476D1CE4E5B9); z = (z ^ (z >> 27)) * UINT64_C(0x94D049BB133111EB); return z ^ (z >> 31); }
 uint64_t Random::sample(const uint64_t b, const std::function<uint64_t()>& raw) { if (!b) throw std::invalid_argument("zero random bound"); const auto threshold = (static_cast<uint64_t>(0) - b) % b; for (;;) { if (const auto x = raw(); x >= threshold) return x % b; } }
 uint64_t Random::bounded(const uint64_t b) { return sample(b, [this] { return next(); }); }

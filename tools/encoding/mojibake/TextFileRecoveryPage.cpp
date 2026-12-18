@@ -28,7 +28,6 @@ using namespace mojibake;
 namespace {
 constexpr qsizetype PreviewCharacters = 32768;
 constexpr qsizetype MaxSuggestionBytes = 16 * 1024;
-QFrame* card(QWidget* parent) { auto* frame = new QFrame(parent); ui::styleCard(frame); return frame; }
 bool lossy(const FileCandidate& c) { return !c.repairPath.isEmpty() && c.repairPath.last().lossy && c.lossy; }
 QString singleFile(const QMimeData* mime) {
     if (!mime || !mime->hasUrls() || mime->urls().size() != 1 || !mime->urls().first().isLocalFile()) return {};
@@ -38,13 +37,11 @@ QString singleFile(const QMimeData* mime) {
 TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* settings)
     : QWidget(parent), m_ai(new MojibakeAi(settings, this)), m_analysisProgress(std::make_shared<std::atomic_int>(0)), m_settings(settings) {
     setAcceptDrops(true);
-    auto* outer = new QVBoxLayout(this); outer->setContentsMargins(0, 0, 0, 0);
-    auto* scroll = new ElaScrollArea(this); scroll->setWidgetResizable(true); outer->addWidget(scroll);
-    auto* content = new QWidget(scroll); content->setAutoFillBackground(false); scroll->viewport()->setAutoFillBackground(false); scroll->setWidget(content);
-    auto* layout = new QVBoxLayout(content); layout->setContentsMargins(32, 12, 32, 28); layout->setSpacing(14);
+    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 12, 32, 28}, 14);
+    Q_UNUSED(scroll);
     const auto button = [content](const char* name) { auto* b = new ElaPushButton(content); b->setObjectName(name); return b; };
     // Step 1: the file.
-    auto* fileCard = card(content);
+    auto* fileCard = ui::makeCard(content);
     auto* fileLayout = new QVBoxLayout(fileCard); fileLayout->setContentsMargins(18, 14, 18, 16); fileLayout->setSpacing(8);
     m_fileLabel = ui::label({}, 12, ui::Tone::Primary, fileCard);
     m_description = ui::label({}, 9, ui::Tone::Secondary, fileCard);
@@ -65,7 +62,7 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     fileLayout->addLayout(sourceRow); fileLayout->addWidget(m_status); fileLayout->addWidget(m_progress);
     layout->addWidget(fileCard);
     // Step 2: choose a result and save a copy.
-    auto* resultCard = card(content);
+    auto* resultCard = ui::makeCard(content);
     auto* resultLayout = new QVBoxLayout(resultCard); resultLayout->setContentsMargins(18, 14, 18, 16); resultLayout->setSpacing(10);
     m_resultLabel = ui::label({}, 12, ui::Tone::Primary, resultCard);
     m_workspace = new RecoveryWorkspace("fileRecovery", "fileRecoveryPreview", resultCard);

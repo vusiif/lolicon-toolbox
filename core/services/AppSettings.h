@@ -4,7 +4,7 @@
 #include <QStringList>
 #include <memory>
 #include <ElaWidgetToolsDef.h>
-#include "ai/AiProvider.h"
+#include "ai/AiService.h"
 class QSettings;
 
 class AppSettings : public QObject
@@ -63,6 +63,7 @@ private:
     void refreshSystemLocale();
     void refreshSystemTheme();
     std::unique_ptr<QSettings> m_store;
+    std::unique_ptr<QTranslator> m_qtTranslator;
     std::unique_ptr<QTranslator> m_translator;
     QString m_locale = "en";
     ElaThemeType::ThemeMode m_themeMode = ElaThemeType::Light;

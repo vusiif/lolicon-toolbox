@@ -1,5 +1,5 @@
 #pragma once
-#include "ai/AiProvider.h"
+#include "ai/AiService.h"
 #include <QDateTime>
 #include <QNetworkAccessManager>
 #include <QPointer>

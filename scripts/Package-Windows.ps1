@@ -104,7 +104,44 @@ try {
     }
 
     $deployFlag = if ($Configuration -eq 'Release') { '--release' } else { '--debug' }
-    Invoke-Checked $deployTool @($deployFlag, '--compiler-runtime', (Join-Path $package 'Toolbox.exe'))
+    Invoke-Checked $deployTool @(
+        $deployFlag,
+        '--no-compiler-runtime',
+        '--no-opengl-sw',
+        '--no-system-dxc-compiler',
+        '--no-system-d3d-compiler',
+        '--no-ffmpeg',
+        '--no-svg',
+        '--exclude-plugins', 'ffmpegmediaplugin,qsvg,qsvgicon',
+        '--translations', 'en,zh_CN,zh_TW',
+        (Join-Path $package 'Toolbox.exe')
+    )
+
+    if ($Configuration -eq 'Release') {
+        $crtDir = $null
+        if ($env:VCToolsRedistDir) {
+            $crtDir = Get-ChildItem -Path (Join-Path $env:VCToolsRedistDir 'x64') -Directory -Filter 'Microsoft.VC*.CRT' -ErrorAction SilentlyContinue |
+                Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
+        }
+        if (-not $crtDir) {
+            throw 'Unable to locate MSVC x64 CRT redistributable directory from VCToolsRedistDir.'
+        }
+        $requiredCrt = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll')
+        $optionalCrt = @('vcruntime140_threads.dll', 'msvcp140_atomic_wait.dll')
+        foreach ($dll in $requiredCrt) {
+            $src = Join-Path $crtDir $dll
+            if (-not (Test-Path -LiteralPath $src)) {
+                throw "Missing required MSVC CRT DLL: $src"
+            }
+            Copy-Item -LiteralPath $src -Destination $package -Force
+        }
+        foreach ($dll in $optionalCrt) {
+            $src = Join-Path $crtDir $dll
+            if (Test-Path -LiteralPath $src) {
+                Copy-Item -LiteralPath $src -Destination $package -Force
+            }
+        }
+    }
 
     Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination $package
     Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination (Join-Path $package 'LICENSE.txt')

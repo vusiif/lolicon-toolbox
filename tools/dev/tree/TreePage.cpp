@@ -375,12 +375,13 @@ void TreePage::onSaveToFile()
         tr("Save Directory Tree"),
         QString(),
         tr("Text files (*.txt);;Markdown files (*.md);;JSON files (*.json);;All files (*.*)"),
-        &defaultFilter
+        &defaultFilter,
+        QFileDialog::DontConfirmOverwrite
     );
 
     if (!savePath.isEmpty()) {
         QFile file(savePath);
-        if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly | QIODevice::Text)) {
             m_statsState = StatsState::ExportOpenError;
             m_lastErrorMessage = file.errorString();
             updateStatsLabel();
@@ -389,11 +390,12 @@ void TreePage::onSaveToFile()
         QTextStream out(&file);
         out << text;
         out.flush();
-        const bool ok = (out.status() == QTextStream::Ok && file.error() == QFileDevice::NoError);
+        const bool ok = (out.status() == QTextStream::Ok && file.flush() && file.error() == QFileDevice::NoError);
         file.close();
         if (!ok || file.error() != QFileDevice::NoError) {
-            m_statsState = StatsState::ExportWriteError;
             m_lastErrorMessage = file.errorString();
+            file.remove();
+            m_statsState = StatsState::ExportWriteError;
             updateStatsLabel();
             return;
         }

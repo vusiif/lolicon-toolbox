@@ -503,93 +503,6 @@
     </message>
 </context>
 <context>
-    <name>DiagnosticReport</name>
-    <message>
-        <source>Diagnostic report will be available after analysis or a source read.</source>
-        <translation type="vanished">完成分析或讀取來源後，可查看診斷報告。</translation>
-    </message>
-    <message>
-        <source>Blocked; review input or plan errors</source>
-        <translation type="vanished">操作受阻，請檢查輸入或計畫錯誤</translation>
-    </message>
-    <message>
-        <source>Partial recovery; complete inverse not proven</source>
-        <translation type="vanished">部分恢復，未證明完整逆向可恢復</translation>
-    </message>
-    <message>
-        <source>Possible recovery or information loss; review required</source>
-        <translation type="vanished">可能恢復或存在資訊遺失，需要核對</translation>
-    </message>
-    <message>
-        <source>Original retained or decoded without text repair</source>
-        <translation type="vanished">保留原文或僅解碼，未進行文字逆向恢復</translation>
-    </message>
-    <message>
-        <source>Source selected; repair analysis has not run</source>
-        <translation type="vanished">已選擇來源，尚未執行亂碼恢復分析</translation>
-    </message>
-    <message>
-        <source>No usable result</source>
-        <translation type="vanished">沒有可用結果</translation>
-    </message>
-    <message>
-        <source>Diagnosis: %1.</source>
-        <translation type="vanished">診斷：%1。</translation>
-    </message>
-    <message>
-        <source>Source evidence: %1. Inverse: %2.</source>
-        <translation type="vanished">來源證據：%1。逆向驗證：%2。</translation>
-    </message>
-    <message>
-        <source>original file bytes</source>
-        <translation type="vanished">原始檔案位元組</translation>
-    </message>
-    <message>
-        <source>original bytes not captured</source>
-        <translation type="vanished">未取得原始位元組</translation>
-    </message>
-    <message>
-        <source>Unicode text or names</source>
-        <translation type="vanished">Unicode 文字或名稱</translation>
-    </message>
-    <message>
-        <source>not verified</source>
-        <translation type="vanished">未驗證</translation>
-    </message>
-    <message>
-        <source>verified</source>
-        <translation type="vanished">已驗證</translation>
-    </message>
-    <message>
-        <source>not proven for the complete text</source>
-        <translation type="vanished">未證明完整文字可逆</translation>
-    </message>
-    <message>
-        <source>Possible information loss is a warning, not proof that a replacement character was originally different.</source>
-        <translation type="vanished">可能資訊遺失是提示，不能證明替換字元原本一定是其他內容。</translation>
-    </message>
-    <message>
-        <source>Ambiguity remains: equivalent encodings, different sources or candidate scores within 5 points.</source>
-        <translation type="vanished">仍有歧義：等效編碼、來源差異或候選分數相差不超過 5 分。</translation>
-    </message>
-    <message>
-        <source>Scores are not probabilities. Reversibility does not prove the original meaning.</source>
-        <translation type="vanished">評分不是正確率。可逆性不能證明原意。</translation>
-    </message>
-    <message>
-        <source>No diagnostic report is available.</source>
-        <translation type="vanished">沒有可匯出的診斷報告。</translation>
-    </message>
-    <message>
-        <source>Choose a new report filename; existing files are never overwritten.</source>
-        <translation type="vanished">請使用新的報告檔名，不會覆寫既有檔案。</translation>
-    </message>
-    <message>
-        <source>Could not write the complete report.</source>
-        <translation type="vanished">無法完整寫入報告。</translation>
-    </message>
-</context>
-<context>
     <name>DiagnosticReportWidget</name>
     <message>
         <location filename="../tools/encoding/mojibake/DiagnosticReportWidget.cpp" line="19"/>
@@ -892,109 +805,6 @@
     </message>
 </context>
 <context>
-    <name>FilenameRecovery</name>
-    <message>
-        <source>Choose a regular directory, not a link or junction.</source>
-        <translation type="vanished">請選擇一般目錄，不支援連結或目錄接合點。</translation>
-    </message>
-    <message>
-        <source>The source directory is not accessible.</source>
-        <translation type="vanished">來源目錄無法存取。</translation>
-    </message>
-    <message>
-        <source>A source directory changed or cannot be read.</source>
-        <translation type="vanished">來源目錄發生變化或無法讀取。</translation>
-    </message>
-    <message>
-        <source>Scan limit reached: 1,000 entries, 32 levels or 256 MiB. Choose a smaller directory.</source>
-        <translation type="vanished">已達到掃描上限：1,000 個項目、32 層或 256 MiB。請選擇較小的目錄。</translation>
-    </message>
-    <message>
-        <source>Links, junctions and special files are not supported. Choose a directory without them.</source>
-        <translation type="vanished">不支援連結、目錄接合點和特殊檔案。請選擇不含這些項目的目錄。</translation>
-    </message>
-    <message>
-        <source>A source file cannot be read.</source>
-        <translation type="vanished">來源檔案無法讀取。</translation>
-    </message>
-    <message>
-        <source>Empty, invalid or overly long name.</source>
-        <translation type="vanished">名稱為空、無效或過長。</translation>
-    </message>
-    <message>
-        <source>Windows names cannot end in a space or dot.</source>
-        <translation type="vanished">Windows 名稱不能以空格或句點結尾。</translation>
-    </message>
-    <message>
-        <source>The name contains a Windows-forbidden character.</source>
-        <translation type="vanished">名稱含有 Windows 禁用字元。</translation>
-    </message>
-    <message>
-        <source>Reserved Windows device name.</source>
-        <translation type="vanished">Windows 保留裝置名稱。</translation>
-    </message>
-    <message>
-        <source>Invalid directory hierarchy.</source>
-        <translation type="vanished">目錄階層無效。</translation>
-    </message>
-    <message>
-        <source>Name conflict in the same directory (case-insensitive).</source>
-        <translation type="vanished">同一目錄下名稱衝突（不區分大小寫）。</translation>
-    </message>
-    <message>
-        <source>The plan contains errors. Fix them or scan again.</source>
-        <translation type="vanished">計畫含有錯誤，請修正或重新掃描。</translation>
-    </message>
-    <message>
-        <source>Choose a new output directory inside an existing parent directory.</source>
-        <translation type="vanished">請在既有父目錄中指定新的輸出目錄。</translation>
-    </message>
-    <message>
-        <source>The output must be outside the source directory and cannot contain it.</source>
-        <translation type="vanished">輸出目錄必須在來源目錄之外，也不能包含來源目錄。</translation>
-    </message>
-    <message>
-        <source>The output already exists. Choose a new directory; nothing is overwritten.</source>
-        <translation type="vanished">輸出已存在，請使用新目錄。不會覆寫任何既有內容。</translation>
-    </message>
-    <message>
-        <source>Copy cancelled.</source>
-        <translation type="vanished">複製已取消。</translation>
-    </message>
-    <message>
-        <source>The source tree changed or is unreadable. Scan again before copying.</source>
-        <translation type="vanished">來源目錄樹已變化或無法讀取，請重新掃描後複製。</translation>
-    </message>
-    <message>
-        <source>An output path is too long. Choose a shorter destination or name.</source>
-        <translation type="vanished">輸出路徑過長，請縮短目標路徑或名稱。</translation>
-    </message>
-    <message>
-        <source>Cannot create the output directory. Nothing is overwritten.</source>
-        <translation type="vanished">無法建立輸出目錄，不會覆寫既有內容。</translation>
-    </message>
-    <message>
-        <source>Could not create a copied directory.</source>
-        <translation type="vanished">無法建立副本中的目錄。</translation>
-    </message>
-    <message>
-        <source>Could not read a source file or exclusively create its copy.</source>
-        <translation type="vanished">無法讀取來源檔案或獨占建立副本檔案。</translation>
-    </message>
-    <message>
-        <source>Could not write the complete directory copy.</source>
-        <translation type="vanished">無法完整寫入目錄副本。</translation>
-    </message>
-    <message>
-        <source>The source tree changed during copying. The output is incomplete; scan again.</source>
-        <translation type="vanished">複製過程中來源目錄樹發生變化。輸出不完整，請重新掃描。</translation>
-    </message>
-    <message>
-        <source>The output directory changed during copying. Stop and choose a new destination.</source>
-        <translation type="vanished">複製過程中輸出目錄發生變化。請停止操作並選擇新目標。</translation>
-    </message>
-</context>
-<context>
     <name>FilenameRecoveryPage</name>
     <message>
         <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="60"/>
@@ -1268,10 +1078,6 @@ Unavailable</source>
         <translation>主頁</translation>
     </message>
     <message>
-        <source>Select a tool from the sidebar</source>
-        <translation type="vanished">從側邊欄選擇一個工具</translation>
-    </message>
-    <message>
         <location filename="../app/MainWindow.cpp" line="94"/>
         <location filename="../app/MainWindow.cpp" line="118"/>
         <source>Settings</source>
@@ -1390,10 +1196,6 @@ Unavailable</source>
         <translation>AI 精修連續失敗，已停止：%1</translation>
     </message>
     <message>
-        <source>AI refinement finished: %1 of %2 chunks verified, %3 failed. Run it again to retry the failed chunks.</source>
-        <translation type="vanished">AI 精修完成：%2 段中 %1 段已校驗，%3 段失敗。再次執行可重試失敗的段。</translation>
-    </message>
-    <message>
         <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="853"/>
         <source>AI refinement finished: all %1 chunks were checked against the surviving bytes.</source>
         <translation>AI 精修完成：全部 %1 段均已對照殘留位元組校驗。</translation>
@@ -1402,10 +1204,6 @@ Unavailable</source>
         <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="873"/>
         <source>AI refinement: %1 of %2 chunks done, %3 in progress, %4 s elapsed.</source>
         <translation>AI 精修中：已完成 %1/%2 段，進行中 %3 段，已用時 %4 秒。</translation>
-    </message>
-    <message>
-        <source>Waiting for the service to start responding… %1 s elapsed (90 s limit).</source>
-        <translation type="vanished">正在等待服務開始回覆…已等待 %1 秒（最多 90 秒）。</translation>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="877"/>
@@ -1560,26 +1358,6 @@ Unavailable</source>
         <translation>文字檔案</translation>
     </message>
     <message>
-        <source>Waiting for the service to start responding… %1 s elapsed (90 s limit).</source>
-        <translation type="vanished">正在等待服務開始回覆…已等待 %1 秒（最多 90 秒）。</translation>
-    </message>
-    <message>
-        <source>The model is thinking… %1 s elapsed, %2 reasoning characters received.</source>
-        <translation type="vanished">模型正在思考…已等待 %1 秒，已收到 %2 個思考字元。</translation>
-    </message>
-    <message>
-        <source>Receiving AI reply… %1 s elapsed, %2 output characters received. The result will be validated when complete.</source>
-        <translation type="vanished">正在接收 AI 回覆…已等待 %1 秒，已收到 %2 個輸出字元。完成後將驗證結果。</translation>
-    </message>
-    <message>
-        <source>Local analysis stays offline. AI assistance sends text only when you explicitly request it.</source>
-        <translation type="vanished">本機分析不連線，僅主動呼叫 AI 時傳送文字。</translation>
-    </message>
-    <message>
-        <source>AI suggestion (semantic inference)</source>
-        <translation type="vanished">AI 建議（語意推測）</translation>
-    </message>
-    <message>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="383"/>
         <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="308"/>
         <source>AI deep analysis</source>
@@ -1590,34 +1368,6 @@ Unavailable</source>
         <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="348"/>
         <source>Cancel AI</source>
         <translation>取消 AI</translation>
-    </message>
-    <message>
-        <source>Copy AI suggestion</source>
-        <translation type="vanished">複製 AI 建議</translation>
-    </message>
-    <message>
-        <source>AI preferred local candidate %1.</source>
-        <translation type="vanished">AI 傾向本機候選 %1。</translation>
-    </message>
-    <message>
-        <source>Contextual guesses reported by the model:</source>
-        <translation type="vanished">模型回報的語境推測：</translation>
-    </message>
-    <message>
-        <source>All AI output is a suggestion. Inferred characters are not verified byte recovery.</source>
-        <translation type="vanished">AI 輸出僅供參考，推測的字元未經位元組恢復驗證。</translation>
-    </message>
-    <message>
-        <source>AI could not propose a reliable recovery. See its explanation.</source>
-        <translation type="vanished">AI 無法提出可靠恢復結果，請查看說明。</translation>
-    </message>
-    <message>
-        <source>AI suggestion received. Verify the text and any inferred characters.</source>
-        <translation type="vanished">已收到 AI 建議，請核對正文和推測的字元。</translation>
-    </message>
-    <message>
-        <source>AI request cancelled. Local results are unchanged.</source>
-        <translation type="vanished">AI 請求已取消，本機結果保留。</translation>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="397"/>
@@ -1631,26 +1381,14 @@ Unavailable</source>
         <translation>請先在設定中配置 AI 介面位址和模型。本機分析不會上傳文字。</translation>
     </message>
     <message>
-        <source>Waiting for AI response…</source>
-        <translation type="vanished">正在等待 AI 回覆…</translation>
-    </message>
-    <message>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="421"/>
         <source>Mojibake Repair</source>
         <translation>亂碼恢復</translation>
     </message>
     <message>
-        <source>Analyze encoding mistakes locally and compare recovery candidates. Your text stays on this computer.</source>
-        <translation type="vanished">在本機分析編碼錯誤並比較恢復候選，文字不會離開這台電腦。</translation>
-    </message>
-    <message>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="90"/>
         <source>Original text</source>
         <translation>原始文字</translation>
-    </message>
-    <message>
-        <source>Recovery candidates</source>
-        <translation type="vanished">恢復候選</translation>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="428"/>
@@ -1692,26 +1430,6 @@ Unavailable</source>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="334"/>
         <source>Analyzing locally…</source>
         <translation>正在本機分析…</translation>
-    </message>
-    <message>
-        <source>Original text (unchanged)</source>
-        <translation type="vanished">原始文字（未修改）</translation>
-    </message>
-    <message>
-        <source>Candidate %1 — score %2</source>
-        <translation type="vanished">候選 %1 · 評分 %2</translation>
-    </message>
-    <message>
-        <source>Candidate %1
-%2 / 100</source>
-        <translation type="vanished">候選 %1
-%2 / 100</translation>
-    </message>
-    <message>
-        <source>Candidate %1
-Unavailable</source>
-        <translation type="vanished">候選 %1
-暫無結果</translation>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="335"/>
@@ -2058,41 +1776,10 @@ Unavailable</source>
 <context>
     <name>QObject</name>
     <message>
-        <source>Image exceeds 25M pixel limit (%1x%2).</source>
-        <translation type="vanished">圖像像素超出 25M 上限（%1×%2）。</translation>
-    </message>
-    <message>
         <location filename="../tools/image/common/ImageIoHelpers.cpp" line="28"/>
         <location filename="../tools/image/common/ImageIoHelpers.cpp" line="45"/>
         <source>Image exceeds %1 pixel limit (%2x%3).</source>
         <translation>圖像像素超出 %1 上限（%2×%3）。</translation>
-    </message>
-</context>
-<context>
-    <name>RecoveryOperation</name>
-    <message>
-        <source>No file candidate selected.</source>
-        <translation type="vanished">未選擇檔案候選。</translation>
-    </message>
-    <message>
-        <source>The selected output encoding cannot represent all characters without loss.</source>
-        <translation type="vanished">所選輸出編碼無法無損表示全部字元，請更換編碼。</translation>
-    </message>
-    <message>
-        <source>The source file is no longer readable. Analyze it again.</source>
-        <translation type="vanished">來源檔案已無法讀取，請重新分析。</translation>
-    </message>
-    <message>
-        <source>The source file changed after analysis. Analyze it again before exporting.</source>
-        <translation type="vanished">來源檔案在分析後發生了變化，請重新分析後匯出。</translation>
-    </message>
-    <message>
-        <source>Cannot create the copy. Choose a new filename; existing files are never overwritten.</source>
-        <translation type="vanished">無法建立副本，請使用新檔案名稱。不會覆寫已有檔案。</translation>
-    </message>
-    <message>
-        <source>Could not write the complete copy.</source>
-        <translation type="vanished">無法寫入完整副本。</translation>
     </message>
 </context>
 <context>
@@ -2176,26 +1863,14 @@ Unavailable</source>
         <translation>AI 介面（OpenAI 相容）</translation>
     </message>
     <message>
-        <source>AI runs only when you click AI analysis. The API key is encrypted for your Windows account. Leave the key empty only if your service requires no authentication.</source>
-        <translation type="vanished">僅點選 AI 分析時連線。金鑰使用目前 Windows 帳戶加密儲存；僅在服務無需驗證時留空。</translation>
-    </message>
-    <message>
         <location filename="../ui/SettingsPage.cpp" line="262"/>
         <source>API base URL</source>
         <translation>API 基礎位址</translation>
     </message>
     <message>
-        <source>Model</source>
-        <translation type="vanished">模型</translation>
-    </message>
-    <message>
         <location filename="../ui/SettingsPage.cpp" line="262"/>
         <source>API key</source>
         <translation>API 金鑰</translation>
-    </message>
-    <message>
-        <source>Model name supplied by your provider</source>
-        <translation type="vanished">填寫服務商提供的模型名稱</translation>
     </message>
     <message>
         <location filename="../ui/SettingsPage.cpp" line="264"/>
@@ -2221,14 +1896,6 @@ Unavailable</source>
         <location filename="../ui/SettingsPage.cpp" line="250"/>
         <source>Theme</source>
         <translation>主題</translation>
-    </message>
-    <message>
-        <source>Color Theme</source>
-        <translation type="vanished">顏色主題</translation>
-    </message>
-    <message>
-        <source>Language</source>
-        <translation type="vanished">語言</translation>
     </message>
     <message>
         <location filename="../ui/SettingsPage.cpp" line="248"/>
@@ -2405,12 +2072,6 @@ Unavailable</source>
         <translation>請核對候選後匯出。不會覆寫任何已有檔案。</translation>
     </message>
     <message>
-        <source>Candidate %1
-Unavailable</source>
-        <translation type="vanished">候選 %1
-暫無結果</translation>
-    </message>
-    <message>
         <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="261"/>
         <source>Source bytes: %1; decoded characters: %2.</source>
         <translation>來源檔案 %1 位元組，候選 %2 個字元。</translation>
@@ -2474,18 +2135,6 @@ Unavailable</source>
         <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="271"/>
         <source>Preview shows the first %1 characters. Export includes the complete candidate.</source>
         <translation>僅預覽前 %1 個字元，匯出包含完整候選。</translation>
-    </message>
-    <message>
-        <source>Scores rank possibilities, not probabilities. File contents are not sent to AI.</source>
-        <translation type="vanished">評分用於比較候選，不代表正確機率。檔案內容不會傳送給 AI。</translation>
-    </message>
-    <message>
-        <source>Text file encoding diagnosis</source>
-        <translation type="vanished">文字檔案編碼診斷</translation>
-    </message>
-    <message>
-        <source>Analyze original bytes and preview decoding or repair candidates. Save a new copy; the source stays unchanged.</source>
-        <translation type="vanished">分析原始位元組，預覽解碼或修復候選。另存新副本，保留來源檔案。</translation>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="342"/>
@@ -2706,10 +2355,6 @@ Unavailable</source>
         <translation>文字風格轉換</translation>
     </message>
     <message>
-        <source>Local, reproducible text styling. Rules are data-driven; unknown characters stay intact and newlines become LF. No AI or reverse restoration.</source>
-        <translation type="vanished">本機、可重現的文字風格轉換。規則由資料定義，未知字元保留，換行統一為 LF。不呼叫 AI，不進行反向還原。</translation>
-    </message>
-    <message>
         <location filename="../tools/text/style/TextStylePage.cpp" line="517"/>
         <source>Style</source>
         <translation>風格</translation>
@@ -2718,10 +2363,6 @@ Unavailable</source>
         <location filename="../tools/text/style/TextStylePage.cpp" line="517"/>
         <source>Intensity</source>
         <translation>強度</translation>
-    </message>
-    <message>
-        <source>Original text</source>
-        <translation type="vanished">原始文字</translation>
     </message>
     <message>
         <location filename="../tools/text/style/TextStylePage.cpp" line="481"/>
@@ -3418,13 +3059,6 @@ Uses the voice API address, key and model saved in Settings.</source>
 <context>
     <name>ai::AiService</name>
     <message>
-        <source>AI analysis requires nonempty input of at most 16 KiB. Analyze a smaller section.</source>
-        <translation type="vanished">AI 分析需要非空文字，最多 16 KiB，請分析較小的片段。</translation>
-    </message>
-</context>
-<context>
-    <name>ai::OpenAICompatibleProvider</name>
-    <message>
         <location filename="../core/ai/providers/OpenAICompatibleProvider.cpp" line="329"/>
         <source>The model reached its output limit before finishing the answer. The local result has been kept.</source>
         <translation>模型在完成回答前已達輸出上限，本機結果已保留。</translation>
@@ -3469,14 +3103,6 @@ Uses the voice API address, key and model saved in Settings.</source>
         <location filename="../core/ai/providers/OpenAICompatibleProvider.cpp" line="64"/>
         <source>Use an HTTPS API address. HTTP is allowed only for localhost. Credentials, query strings and fragments are not allowed in the address.</source>
         <translation>請使用 HTTPS 位址（本機介面可用 HTTP），位址不能包含驗證資訊、查詢參數或片段。</translation>
-    </message>
-    <message>
-        <source>Enter a model name in Settings.</source>
-        <translation type="vanished">請在設定中填寫模型名稱。</translation>
-    </message>
-    <message>
-        <source>The API key contains an invalid newline.</source>
-        <translation type="vanished">API 金鑰含非法換行符。</translation>
     </message>
     <message>
         <location filename="../core/ai/providers/OpenAICompatibleProvider.cpp" line="123"/>
@@ -4021,10 +3647,6 @@ Uses the voice API address, key and model saved in Settings.</source>
         <translation>選取要檢測的圖片</translation>
     </message>
     <message>
-        <source>No Preview</source>
-        <translation type="vanished">无預覽</translation>
-    </message>
-    <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="380"/>
         <source>Analysis Error: %1</source>
         <translation>分析失敗：%1</translation>
@@ -4206,18 +3828,6 @@ Uses the voice API address, key and model saved in Settings.</source>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="121"/>
         <source>Calculate parallel resistance, AC reactance, or LC resonance.</source>
         <translation>計算並聯電阻、交流電抗或 LC 諧振。</translation>
-    </message>
-    <message>
-        <source>Parallel Resistors &amp; Current (电阻并联与分流)</source>
-        <translation type="vanished">電阻並聯与分流</translation>
-    </message>
-    <message>
-        <source>AC Reactance &amp; Impedance (交流容抗与感抗)</source>
-        <translation type="vanished">交流容抗与感抗</translation>
-    </message>
-    <message>
-        <source>LC Resonance Solver (LC 谐振求解器)</source>
-        <translation type="vanished">LC 諧振求解器</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="128"/>
@@ -4411,18 +4021,6 @@ Uses the voice API address, key and model saved in Settings.</source>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="173"/>
         <source>Select Target to Solve:</source>
         <translation>選取求解目標：</translation>
-    </message>
-    <message>
-        <source>Resonance Frequency (求解谐振频率 f_0)</source>
-        <translation type="vanished">諧振频率 (求解 f_0)</translation>
-    </message>
-    <message>
-        <source>Inductance (求解电感 L)</source>
-        <translation type="vanished">電感量 (求解 L)</translation>
-    </message>
-    <message>
-        <source>Capacitance (求解电容 C)</source>
-        <translation type="vanished">電容量 (求解 C)</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="184"/>
@@ -4623,14 +4221,6 @@ Click on the background to sample color / set magic wand seed</source>
         <translation>正在處理去背...</translation>
     </message>
     <message>
-        <source>Magic Wand (连通魔棒 - 保护主体内部同色)</source>
-        <translation type="vanished">连通魔術棒（保护主体内部同色）</translation>
-    </message>
-    <message>
-        <source>Global Chroma (全局色度清除 - 绿幕/纯色)</source>
-        <translation type="vanished">全局色度清除（绿幕/纯色背景）</translation>
-    </message>
-    <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="234"/>
         <source>Key Color to Remove:</source>
         <translation>消除的關鍵色：</translation>
@@ -4676,10 +4266,6 @@ Click on the background to sample color / set magic wand seed</source>
         <translation>背景替换为：</translation>
     </message>
     <message>
-        <source>Transparent (透明 PNG)</source>
-        <translation type="vanished">透明 (透明 PNG)</translation>
-    </message>
-    <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="258"/>
         <source>ID Photo Blue (#438EDB)</source>
         <translation>證件蓝 (#438EDB)</translation>
@@ -4698,10 +4284,6 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="261"/>
         <source>Custom Color...</source>
         <translation>自定义颜色...</translation>
-    </message>
-    <message>
-        <source>Invert Mask (反选)</source>
-        <translation type="vanished">反選遮罩 (反轉選區)</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="267"/>
@@ -4757,12 +4339,6 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="530"/>
         <source>Select Background Replacement Color</source>
         <translation>選取背景替换颜色</translation>
-    </message>
-    <message>
-        <source>Drag &amp; drop an image here, or click Open Image
-Click on the background to sample color / set magic wand seed</source>
-        <translation type="vanished">拖曳圖片至此處，或點擊開啟圖片
-點擊背景取樣去背色 / 設定魔術棒種子點</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="228"/>
@@ -5893,18 +5469,6 @@ Click on the background to sample color / set magic wand seed</source>
         <translation>分析矩陣、執行矩陣運算或求解線性方程組。支援貼上 Excel 或 TSV 資料。</translation>
     </message>
     <message>
-        <source>Single Matrix Analysis (单矩阵分析/逆/行列式/特征值)</source>
-        <translation type="vanished">单矩陣分析与變換</translation>
-    </message>
-    <message>
-        <source>Matrix Arithmetic (矩阵运算 A±B, A×B)</source>
-        <translation type="vanished">矩陣四則運算</translation>
-    </message>
-    <message>
-        <source>Linear System Solver (线性方程组求解 Ax = b)</source>
-        <translation type="vanished">线性方程組求解</translation>
-    </message>
-    <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="140"/>
         <source>Matrix A (Rows separated by newlines, values by spaces/tabs/commas):</source>
         <translation>矩陣 A（行之间換行，数值以空格/定位字元/逗号分隔）：</translation>
@@ -6025,14 +5589,6 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="171"/>
         <source>📋 Copy Solution</source>
         <translation>📋 複製解集</translation>
-    </message>
-    <message>
-        <source>Yes (对称)</source>
-        <translation type="vanished">是 (對稱阵)</translation>
-    </message>
-    <message>
-        <source>No (非对称)</source>
-        <translation type="vanished">否 (非對稱阵)</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="588"/>
@@ -6449,14 +6005,6 @@ Click on the background to sample color / set magic wand seed</source>
         <translation>貼上剪貼簿圖片</translation>
     </message>
     <message>
-        <source>Default (1.0)</source>
-        <translation type="vanished">默认 (1.0)</translation>
-    </message>
-    <message>
-        <source>Key Multiplier:</source>
-        <translation type="vanished">密钥乘数 (Key Multiplier)：</translation>
-    </message>
-    <message>
         <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="370"/>
         <source>🍅 Obfuscate (Scramble)</source>
         <translation>🍅 混淆打亂 (加密)</translation>
@@ -6475,14 +6023,6 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="373"/>
         <source>Copy to Clipboard</source>
         <translation>複製到剪貼簿</translation>
-    </message>
-    <message>
-        <source>Image Obfuscation (Cherry Tomato)</source>
-        <translation type="vanished">圖片混淆与还原 (小番茄)</translation>
-    </message>
-    <message>
-        <source>Lossless pixel permutation and restoration 100% compatible with the community standard (Cherry Tomato / Gilbert space-filling curve).</source>
-        <translation type="vanished">基于 Gilbert 空間填充曲線的無損像素置換打亂与还原演算法，100% 兼容社区主流“小番茄”混淆格式。</translation>
     </message>
     <message>
         <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="418"/>
@@ -6513,26 +6053,6 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="453"/>
         <source>%1x%2 px (%3 pixels)</source>
         <translation>%1x%2 像素 (%3 像素)</translation>
-    </message>
-    <message>
-        <source>Obfuscating image with Gilbert curve...</source>
-        <translation type="vanished">正在使用 Gilbert 曲線打亂混淆圖片...</translation>
-    </message>
-    <message>
-        <source>Obfuscated successfully: offset=%1, time=%2 ms (Community Standard Compatible)</source>
-        <translation type="vanished">混淆成功：偏移量=%1，耗時=%2 ms（完美兼容社区標準）</translation>
-    </message>
-    <message>
-        <source>Obfuscation failed: %1</source>
-        <translation type="vanished">混淆失敗：%1</translation>
-    </message>
-    <message>
-        <source>De-obfuscating / restoring image with Gilbert curve...</source>
-        <translation type="vanished">正在使用 Gilbert 曲線逆向还原圖片...</translation>
-    </message>
-    <message>
-        <source>Restored successfully: offset=%1, time=%2 ms</source>
-        <translation type="vanished">还原成功：偏移量=%1，耗時=%2 ms</translation>
     </message>
     <message>
         <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="564"/>
@@ -6634,10 +6154,6 @@ Click on the background to sample color / set magic wand seed</source>
         <translation>乘數：</translation>
     </message>
     <message>
-        <source>Obfuscated or restored image will be previewed here</source>
-        <translation type="vanished">此處將實時預覽混淆或還原後的圖像效果</translation>
-    </message>
-    <message>
         <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="406"/>
         <source>Partitions image into 32x32 blocks and permutes block positions using MD5-derived Fisher-Yates shuffle.</source>
         <translation>將圖像劃分為 32x32 宏塊，基於 MD5 派生的 Fisher-Yates 洗牌演算法打亂塊位置。</translation>
@@ -6663,10 +6179,6 @@ Click on the background to sample color / set magic wand seed</source>
         <translation>就緒。</translation>
     </message>
     <message>
-        <source>Restored successfully in %1 ms | Size: %2x%3 px</source>
-        <translation type="vanished">還原成功！耗時 %1 ms | 尺寸：%2x%3 像素</translation>
-    </message>
-    <message>
         <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="522"/>
         <source>Restoring image...</source>
         <translation>正在解密還原圖片...</translation>
@@ -6675,10 +6187,6 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="565"/>
         <source>Scramble failed: %1</source>
         <translation>混淆失敗：%1</translation>
-    </message>
-    <message>
-        <source>Scrambled successfully in %1 ms | Size: %2x%3 px</source>
-        <translation type="vanished">混淆成功！耗時 %1 ms | 尺寸：%2x%3 像素</translation>
     </message>
     <message>
         <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="522"/>
@@ -7279,14 +6787,6 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="79"/>
         <source>Multiplicity</source>
         <translation>重數 (重根)</translation>
-    </message>
-    <message>
-        <source>Real (实根)</source>
-        <translation type="vanished">實根 (Real)</translation>
-    </message>
-    <message>
-        <source>Complex (复根)</source>
-        <translation type="vanished">複根 (Complex)</translation>
     </message>
     <message>
         <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="345"/>
@@ -9006,29 +8506,9 @@ Click on the background to sample color / set magic wand seed</source>
         <translation>精确自然日与工作日計算、全球跨時區时钟换算及日期加減偏移推算。</translation>
     </message>
     <message>
-        <source>Duration &amp; Business Days (时间跨度与工作日)</source>
-        <translation type="vanished">時間跨度与工作日</translation>
-    </message>
-    <message>
-        <source>Timezone &amp; World Clock (时区转换与世界时钟)</source>
-        <translation type="vanished">時區转换与世界时钟</translation>
-    </message>
-    <message>
-        <source>Date Offset &amp; Arithmetic (日期推移推算)</source>
-        <translation type="vanished">日期加減推算</translation>
-    </message>
-    <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="127"/>
         <source>Start Date &amp; Time:</source>
         <translation>起始日期与時間：</translation>
-    </message>
-    <message>
-        <source>Now (设为当前)</source>
-        <translation type="vanished">设为目前時間</translation>
-    </message>
-    <message>
-        <source>End Date &amp; Time:  </source>
-        <translation type="vanished">截止日期与時間：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="131"/>
@@ -9153,33 +8633,9 @@ Click on the background to sample color / set magic wand seed</source>
         <translation>基準日期：</translation>
     </message>
     <message>
-        <source>Today (今天)</source>
-        <translation type="vanished">设为今天</translation>
-    </message>
-    <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="169"/>
         <source>Offset:</source>
         <translation>偏移增減量：</translation>
-    </message>
-    <message>
-        <source>Natural Days (自然日)</source>
-        <translation type="vanished">自然日</translation>
-    </message>
-    <message>
-        <source>Business Days (工作日 - 自动跳过周末)</source>
-        <translation type="vanished">工作日（自动跳过週末）</translation>
-    </message>
-    <message>
-        <source>Weeks (周)</source>
-        <translation type="vanished">週</translation>
-    </message>
-    <message>
-        <source>Months (月)</source>
-        <translation type="vanished">月</translation>
-    </message>
-    <message>
-        <source>Years (年)</source>
-        <translation type="vanished">年</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="182"/>
@@ -9197,49 +8653,9 @@ Click on the background to sample color / set magic wand seed</source>
         <translation>📋 複製日期</translation>
     </message>
     <message>
-        <source>Ahead by</source>
-        <translation type="vanished">快了</translation>
-    </message>
-    <message>
-        <source>Behind by</source>
-        <translation type="vanished">慢了</translation>
-    </message>
-    <message>
-        <source>☀️ Daylight Saving Active (DST)</source>
-        <translation type="vanished">☀️ 夏令時間生效中 (DST)</translation>
-    </message>
-    <message>
-        <source>Standard Time</source>
-        <translation type="vanished">標準冬令時間</translation>
-    </message>
-    <message>
-        <source>Active (☀️)</source>
-        <translation type="vanished">生效中 (☀️)</translation>
-    </message>
-    <message>
-        <source>Inactive</source>
-        <translation type="vanished">未啟用</translation>
-    </message>
-    <message>
-        <source>Yes (闰年)</source>
-        <translation type="vanished">是 (閏年)</translation>
-    </message>
-    <message>
-        <source>No (平年)</source>
-        <translation type="vanished">否 (平年)</translation>
-    </message>
-    <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="168"/>
         <source>Today</source>
         <translation>今天</translation>
-    </message>
-    <message>
-        <source>In %1 days</source>
-        <translation type="vanished">%1 天後</translation>
-    </message>
-    <message>
-        <source>%1 days ago</source>
-        <translation type="vanished">%1 天前</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="115"/>
@@ -9295,10 +8711,6 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/utility/time/TimePage.cpp" line="642"/>
         <source>Yes (DST)</source>
         <translation>夏令時 (DST)</translation>
-    </message>
-    <message>
-        <source>☀ Daylight Saving Active</source>
-        <translation type="vanished">☀ 當前處於夏令時</translation>
     </message>
 </context>
 <context>
@@ -9359,10 +8771,6 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/dev/tree/TreePage.cpp" line="441"/>
         <source>Could not generate the tree: %1</source>
         <translation>產生失敗：%1</translation>
-    </message>
-    <message>
-        <source>Scan failed</source>
-        <translation type="vanished">掃描錯誤</translation>
     </message>
     <message>
         <location filename="../tools/dev/tree/TreePage.cpp" line="452"/>

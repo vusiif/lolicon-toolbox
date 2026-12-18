@@ -2,7 +2,7 @@
 #include "tool/ToolPage.h"
 #include "TextStyleEngine.h"
 #include "TextStyleRestore.h"
-#include "ai/AiProvider.h"
+#include "ai/AiService.h"
 #include <QFutureWatcher>
 #include <QElapsedTimer>
 #include <QTimer>
@@ -37,11 +37,7 @@ private:
         uint64_t revision;
         QList<textstyle::Result> results;
     };
-    struct AiSuggestion {
-        QString text, reason, confidence, status;
-        QStringList guesses;
-        int selectedCandidate = -1;
-    };
+    using AiSuggestion = ai::Suggestion;
     QString inputText() const;
     const textstyle::Loaded& currentStyle() const;
     textstyle::Control buildControl(const std::shared_ptr<std::atomic_bool>& token) const;

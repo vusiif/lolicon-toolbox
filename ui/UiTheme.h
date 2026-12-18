@@ -1,4 +1,5 @@
 #pragma once
+#include <QMargins>
 #include <QString>
 class QObject;
 class QWidget;
@@ -7,14 +8,23 @@ class QFrame;
 class QTabWidget;
 class QScrollArea;
 class QTableWidget;
+class QVBoxLayout;
 class ElaPushButton;
+class ElaScrollArea;
 namespace ui {
 enum class Tone { Primary, Secondary, Success, Danger };
+struct ScrollPage {
+    ElaScrollArea* scroll = nullptr;
+    QWidget* content = nullptr;
+    QVBoxLayout* layout = nullptr;
+};
 void initializeTheme(const QObject* lifetime);
 QLabel* label(const QString& text, int pointSize, Tone tone = Tone::Primary, QWidget* parent = nullptr);
 void setTone(QLabel* label, Tone tone);
 void styleCard(QFrame* card);
+QFrame* makeCard(QWidget* parent = nullptr);
 void styleToolScrollArea(QScrollArea* area);
+ScrollPage makeToolPageScroll(QWidget* page, const QMargins& margins = {32, 28, 32, 28}, int spacing = 12);
 void styleTabWidget(QTabWidget* tabWidget);
 void styleTableWidget(QTableWidget* tableWidget);
 void primaryButton(ElaPushButton* button);
