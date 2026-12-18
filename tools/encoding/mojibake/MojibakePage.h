@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 class AppSettings;
+class ElaComboBox;
 class ElaPlainTextEdit;
 class ElaPushButton;
 class ElaProgressBar;
@@ -58,6 +59,7 @@ private:
     ElaPlainTextEdit *m_input, *m_process;
     ElaPushButton *m_analyze, *m_clear, *m_cancel, *m_copy, *m_details, *m_aiAnalyze, *m_aiCancel, *m_aiReceived;
     ElaPushButton* m_aiReview;
+    ElaComboBox* m_aiMode;
     ElaProgressBar *m_progress, *m_aiProgress;
     QWidget* m_detailsBox;
     RecoveryWorkspace* m_workspace;

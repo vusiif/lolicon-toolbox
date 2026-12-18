@@ -73,12 +73,18 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     m_save = button("fileRecoverySave"); ui::primaryButton(m_save);
     m_aiAnalyze = button("fileRecoveryAiAnalyze");
     m_aiReview = button("fileRecoveryAiReview"); m_aiReview->hide();
+    m_aiMode = new ElaComboBox(resultCard); m_aiMode->setObjectName("fileRecoveryAiMode");
+    m_aiMode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::WholeSection));
+    m_aiMode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::MarkedUnits));
+    m_aiMode->setCurrentIndex(0);
+    m_aiMode->hide();
+    m_ai->setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
     m_aiCancel = button("fileRecoveryAiCancel"); m_aiCancel->hide();
     m_aiReceived = button("fileRecoveryAiReceived"); m_aiReceived->hide();
     m_detailsToggle = button("fileRecoveryDetailsToggle"); m_detailsToggle->setCheckable(true);
     auto* resultActions = new QHBoxLayout; resultActions->setSpacing(8);
-    resultActions->addWidget(m_save); resultActions->addWidget(m_aiAnalyze); resultActions->addWidget(m_aiCancel);
-    resultActions->addWidget(m_aiReceived);
+    resultActions->addWidget(m_save); resultActions->addWidget(m_aiAnalyze); resultActions->addWidget(m_aiMode);
+    resultActions->addWidget(m_aiCancel); resultActions->addWidget(m_aiReceived);
     resultActions->addStretch(); resultActions->addWidget(m_detailsToggle);
     m_outputLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
     m_output = new ElaComboBox(resultCard); m_output->setObjectName("fileRecoveryOutputEncoding");
@@ -127,6 +133,11 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
         if (dialog.exec() == QDialog::Accepted && safeThis && !dialog.selectedFiles().isEmpty()) safeThis->exportCopy(dialog.selectedFiles().first());
     });
     connect(m_aiAnalyze, &ElaPushButton::clicked, this, &TextFileRecoveryPage::requestAi);
+    connect(m_aiMode, &QComboBox::currentIndexChanged, this, [this](const int idx) {
+        if (idx < 0 || m_ai->busy()) return;
+        m_ai->setRefinementMode(static_cast<MojibakeAi::RefinementMode>(m_aiMode->itemData(idx).toInt()));
+        updateAiControls();
+    });
     connect(m_aiReview, &ElaPushButton::clicked, this, [this] { MojibakePage::requestReadableContext(this, m_ai); });
     connect(m_aiCancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
     connect(m_aiReceived, &ElaPushButton::clicked, this, [this] { MojibakePage::showReceivedOutput(this, m_ai->receivedText()); });
@@ -307,6 +318,8 @@ void TextFileRecoveryPage::updateAiControls() {
         (plain != m_result.candidates.end() ? plain->text : m_result.candidates.first().text).toUtf8().size() <= MaxSuggestionBytes;
     m_aiAnalyze->setText(lossyFile ? MojibakePage::tr("AI refinement (%n chunk(s))", nullptr, chunks) : MojibakePage::tr("AI deep analysis"));
     m_aiAnalyze->setEnabled(configured && !busy && !m_analysis.isRunning() && (lossyFile ? chunks > 0 : small));
+    m_aiMode->setVisible(lossyFile && !m_analysis.isRunning());
+    m_aiMode->setEnabled(!busy && !m_analysis.isRunning());
     m_aiReview->setText(MojibakePage::tr("Review with readable context…"));
     m_aiReview->setVisible(configured && lossyFile && !m_analysis.isRunning() && m_ai->canReview());
     m_aiCancel->setVisible(busy);
@@ -314,7 +327,9 @@ void TextFileRecoveryPage::updateAiControls() {
     m_aiReceived->setVisible(!m_ai->receivedText().isEmpty());
     if (!configured) m_aiHint->setText(MojibakePage::tr("Configure the AI API address and model in Settings first. Local analysis does not upload text."));
     else if (lossyFile) {
-        QString hint = MojibakePage::tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
+        QString hint = m_ai->refinementMode() == MojibakeAi::RefinementMode::WholeSection
+            ? MojibakePage::tr("AI refinement sends the raw damaged text in %n section(s) to %1, three at a time, then realigns each reply to surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target())
+            : MojibakePage::tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
         hint += '\n' + m_ai->consumptionEstimate(m_result.candidates.first().lossy);
         if (const auto warning = MojibakeAi::heavyDamageWarning(*m_result.candidates.first().lossy); !warning.isEmpty()) hint += '\n' + warning;
         m_aiHint->setText(hint);
@@ -346,6 +361,8 @@ void TextFileRecoveryPage::retranslate() {
     m_newlines->setItemText(0, tr("Preserve original")); m_newlines->setItemText(1, "LF"); m_newlines->setItemText(2, "CRLF");
     m_bom->setText(tr("Write BOM (defaults to source BOM presence)"));
     m_aiCancel->setText(MojibakePage::tr("Cancel AI"));
+    m_aiMode->setItemText(0, MojibakePage::tr("Whole-section alignment (recommended)"));
+    m_aiMode->setItemText(1, MojibakePage::tr("Span-by-span fills (legacy)"));
     m_workspace->setPlaceholder(tr("Results appear here after a file is analyzed."));
     refreshCards(); refresh();
 }

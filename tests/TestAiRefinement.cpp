@@ -71,6 +71,8 @@ private slots:
     void cancelDuringReviewAndImmediateRestart();
     void failChunkDuringReview();
     void protocolParsingAndRequestBuilders();
+    void wholeSectionProtocolAndDriftRecovery();
+    void wholeSectionSplitsOnOutputLimit();
 };
 void TestAiRefinement::boundedPlanning() {
     const auto local = fixture(150);
@@ -499,6 +501,84 @@ void TestAiRefinement::protocolParsingAndRequestBuilders() {
     QVERIFY(reviewReq.systemPrompt.contains("Review a Chinese text"));
     QVERIFY(reviewReq.acceptsReply(reviewJson, true));
     QVERIFY(!reviewReq.acceptsReply(QJsonObject{{"replacements", QJsonObject{}}}, true));
+
+    const auto secJson = QJsonDocument::fromJson(R"({"status":"recovered","recovered_text":"测试段落","confidence":"high","reason":"ok"})").object();
+    QCOMPARE(MojibakeAi::parseSectionText(secJson).value_or(QString{}), QStringLiteral("测试段落"));
+    QVERIFY(!MojibakeAi::parseSectionText(QJsonObject{{"recovered_text", "   "}}));
+    const auto secReq = MojibakeAi::buildSectionRequest({{"task", "lossy_gbk_section"}}, "zh_CN");
+    QVERIFY(secReq.boundedThinking && !secReq.allowOutputLimited);
+    QVERIFY(secReq.acceptsReply(secJson, false));
+    QVERIFY(!secReq.acceptsReply(secJson, true));
+}
+void TestAiRefinement::wholeSectionProtocolAndDriftRecovery() {
+    const QString truth = QStringLiteral(
+        "经过几年不懈的努力，扫盲运动取得了显著的成效。据统计，全国的文盲率大幅下降。\n"
+        "警察到达现场的时候，房间里的灯还开着。死者倒在书桌旁边，手里握着一支钢笔。");
+    QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+    const QByteArray gbkBytes = gbk(truth);
+    const QString damaged = mojibake::LossyGbkRecovery::lossyUtf8(gbkBytes, mojibake::Utf8Replacement::PerByte);
+    const auto local = std::make_shared<mojibake::LossyRecovery>(mojibake::LossyGbkRecovery::recover(damaged));
+    QVERIFY(local->success);
+    QCOMPARE(MojibakeAi::chunkCount(*local, MojibakeAi::RefinementMode::WholeSection), 1);
+
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    QJsonObject captured;
+    server.onRequest = [&](const QByteArray& body) {
+        captured = refinementPrompt(body);
+        // Simulate a free-form Flash reply that inserted extra words in paragraph 1 (>2 chars drift).
+        QString drifted = truth;
+        drifted.insert(10, QStringLiteral("在全社会共同推动之下"));
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"status", "recovered"}, {"confidence", "high"}, {"reason", "Context."}, {"recovered_text", drifted}
+        }).toJson(QJsonDocument::Compact)));
+    };
+    MojibakeAi ai(&settings);
+    ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    QCOMPARE(ai.cachedChunkCount(local), 1);
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(server.requests, 1);
+    QCOMPARE(captured.value("task").toString(), QStringLiteral("lossy_gbk_section"));
+    QCOMPARE(captured.value("damaged").toString(), damaged);
+    QCOMPARE(captured.value("paragraphs").toInt(), 2);
+    QVERIFY(mojibake::LossyGbkRecovery::consistent(ai.text(), damaged, mojibake::Utf8Replacement::PerByte));
+    QCOMPARE(ai.text().size(), truth.size());
+    int matches = 0;
+    for (qsizetype i = 0; i < truth.size(); ++i) matches += (ai.text()[i] == truth[i]);
+    QVERIFY2(matches * 100 >= truth.size() * 90, qPrintable(QString("matches %1/%2").arg(matches).arg(truth.size())));
+    QCOMPARE(ai.text().section(u'\n', 1, 1), truth.section(u'\n', 1, 1));
+    QVERIFY(ai.canReview());
+}
+void TestAiRefinement::wholeSectionSplitsOnOutputLimit() {
+    const QString p1 = QStringLiteral("经过几年不懈的努力，扫盲运动取得了显著的成效。");
+    const QString p2 = QStringLiteral("警察到达现场的时候，房间里的灯还开着。");
+    const QString truth = p1 + u'\n' + p2;
+    QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+    const QByteArray gbkBytes = gbk(truth);
+    const QString damaged = mojibake::LossyGbkRecovery::lossyUtf8(gbkBytes, mojibake::Utf8Replacement::PerByte);
+    const auto local = std::make_shared<mojibake::LossyRecovery>(mojibake::LossyGbkRecovery::recover(damaged));
+    QVERIFY(local->success);
+
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    server.onRequest = [&](const QByteArray& body) {
+        if (server.requests == 1) { server.response = limitResponse(); return; }
+        const auto req = refinementPrompt(body);
+        const QString chunkDmg = req.value("damaged").toString();
+        const QString replyText = chunkDmg.contains(QStringLiteral("\n")) ? p1 : p2;
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"status", "recovered"}, {"confidence", "medium"}, {"reason", "Split."}, {"recovered_text", replyText}
+        }).toJson(QJsonDocument::Compact)));
+    };
+    MojibakeAi ai(&settings);
+    ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(server.requests, 3);
+    QCOMPARE(ai.text(), truth);
 }
 }
 QTEST_GUILESS_MAIN(TestAiRefinement)

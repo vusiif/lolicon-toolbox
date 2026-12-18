@@ -271,6 +271,22 @@ void TestAi::repeatedReasoningAndInactivity() {
     for (int i = 0; i < 5000; ++i)
         QVERIFY(!guard.append(QString("Candidate %1: check the surviving byte and move to the next distinct slot.\n").arg(i)));
     QVERIFY(guard.tail().size() <= ReasoningGuard::Window);
+    // Near-loop 1: repeated clauses without newlines (MiMo-style vacillation inside one long paragraph).
+    guard.reset();
+    bool clauseTripped = false;
+    for (int i = 0; i < 400 && !clauseTripped; ++i) {
+        const QString step = (i % 2 == 0)
+            ? QStringLiteral("等等，这里再核对一下残存字节到底对应哪一个汉字才更合理。")
+            : QStringLiteral("不对，再回过头检查一遍上下文和刚才那个候选字是否冲突。");
+        clauseTripped = guard.append(step);
+    }
+    QVERIFY(clauseTripped);
+    // Near-loop 2: periodic multi-line block cycle where individual lines are short (<48 chars).
+    guard.reset();
+    bool blockTripped = false;
+    const QString cycle = QStringLiteral("Check span A:\noption 1? no.\noption 2? maybe.\nTry span B:\nstill unsure.\nBack to A.\n");
+    for (int i = 0; i < 300 && !blockTripped; ++i) blockTripped = guard.append(cycle);
+    QVERIFY(blockTripped);
     guard.reset();
     const QString repeated = QString("Repeatedly reconsider the same unresolved candidate without making any new decision.\n").repeated(300);
     auto event = [](const QJsonObject& delta, const QString& finish = {}) {

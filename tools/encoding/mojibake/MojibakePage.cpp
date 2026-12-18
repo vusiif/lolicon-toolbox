@@ -9,6 +9,7 @@
 #include "DiagnosticReportWidget.h"
 #include "UiTheme.h"
 #include "services/AppSettings.h"
+#include <ElaComboBox.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaProgressBar.h>
 #include <ElaPushButton.h>
@@ -195,13 +196,19 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_workspace = new RecoveryWorkspace("mojibake", "mojibakeOutput", resultCard);
     m_copy = button("mojibakeCopy"); ui::primaryButton(m_copy); m_copy->setEnabled(false);
     m_aiAnalyze = button("mojibakeAiAnalyze");
+    m_aiMode = new ElaComboBox(resultCard); m_aiMode->setObjectName("mojibakeAiMode");
+    m_aiMode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::WholeSection));
+    m_aiMode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::MarkedUnits));
+    m_aiMode->setCurrentIndex(0);
+    m_aiMode->hide();
+    m_ai->setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
     m_aiReview = button("mojibakeAiReview"); m_aiReview->hide();
     m_aiCancel = button("mojibakeAiCancel"); m_aiCancel->hide();
     m_aiReceived = button("mojibakeAiReceived"); m_aiReceived->hide();
     m_details = button("mojibakeDetails"); m_details->setCheckable(true); m_details->setEnabled(false);
     auto* resultActions = new QHBoxLayout; resultActions->setSpacing(8);
-    resultActions->addWidget(m_copy); resultActions->addWidget(m_aiAnalyze); resultActions->addWidget(m_aiCancel);
-    resultActions->addWidget(m_aiReceived);
+    resultActions->addWidget(m_copy); resultActions->addWidget(m_aiAnalyze); resultActions->addWidget(m_aiMode);
+    resultActions->addWidget(m_aiCancel); resultActions->addWidget(m_aiReceived);
     resultActions->addStretch(); resultActions->addWidget(m_details);
     m_aiHint = ui::label({}, 9, ui::Tone::Secondary, resultCard); m_aiHint->setObjectName("mojibakeAiHint");
     m_aiStatus = ui::label({}, 10, ui::Tone::Secondary, resultCard); m_aiStatus->setObjectName("mojibakeAiStatus");
@@ -244,6 +251,11 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
         showResult();
     });
     connect(m_aiAnalyze, &ElaPushButton::clicked, this, &MojibakePage::requestAi);
+    connect(m_aiMode, &QComboBox::currentIndexChanged, this, [this](const int idx) {
+        if (idx < 0 || m_ai->busy()) return;
+        m_ai->setRefinementMode(static_cast<MojibakeAi::RefinementMode>(m_aiMode->itemData(idx).toInt()));
+        updateAiControls();
+    });
     connect(m_aiReview, &ElaPushButton::clicked, this, [this] { requestReadableContext(this, m_ai); });
     connect(m_aiCancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
     connect(m_aiReceived, &ElaPushButton::clicked, this, [this] { showReceivedOutput(this, m_ai->receivedText()); });
@@ -382,6 +394,8 @@ void MojibakePage::updateAiControls() {
     const int chunks = lossyTop ? m_ai->cachedChunkCount(m_result.candidates.first().lossy) : 0;
     m_aiAnalyze->setText(lossyTop ? tr("AI refinement (%n chunk(s))", nullptr, chunks) : tr("AI deep analysis"));
     m_aiAnalyze->setEnabled(configured && !busy && !m_watcher.isRunning() && !m_result.candidates.isEmpty() && (!lossyTop || chunks > 0));
+    m_aiMode->setVisible(lossyTop && !m_watcher.isRunning());
+    m_aiMode->setEnabled(!busy && !m_watcher.isRunning());
     m_aiReview->setText(tr("Review with readable context…"));
     m_aiReview->setVisible(configured && lossyTop && !m_watcher.isRunning() && m_ai->canReview());
     m_aiCancel->setVisible(busy);
@@ -389,7 +403,9 @@ void MojibakePage::updateAiControls() {
     m_aiReceived->setVisible(!m_ai->receivedText().isEmpty());
     if (!configured) m_aiHint->setText(tr("Configure the AI API address and model in Settings first. Local analysis does not upload text."));
     else if (lossyTop) {
-        QString hint = tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
+        QString hint = m_ai->refinementMode() == MojibakeAi::RefinementMode::WholeSection
+            ? tr("AI refinement sends the raw damaged text in %n section(s) to %1, three at a time, then realigns each reply to surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target())
+            : tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
         hint += '\n' + m_ai->consumptionEstimate(m_result.candidates.first().lossy);
         if (const auto warning = MojibakeAi::heavyDamageWarning(*m_result.candidates.first().lossy); !warning.isEmpty()) hint += '\n' + warning;
         m_aiHint->setText(hint);
@@ -430,6 +446,8 @@ void MojibakePage::retranslate() {
     m_input->setPlaceholderText(tr("Paste garbled text here…"));
     m_workspace->setPlaceholder(tr("Results appear here after analysis."));
     m_aiCancel->setText(tr("Cancel AI"));
+    m_aiMode->setItemText(0, tr("Whole-section alignment (recommended)"));
+    m_aiMode->setItemText(1, tr("Span-by-span fills (legacy)"));
     showResult();
 }
 void MojibakePage::changeEvent(QEvent* event) {

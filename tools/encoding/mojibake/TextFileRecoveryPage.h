@@ -41,7 +41,7 @@ private:
     QLabel *m_aiHint, *m_aiStatus;
     ElaPushButton *m_open, *m_analyze, *m_cancel, *m_save, *m_detailsToggle, *m_aiAnalyze, *m_aiCancel, *m_aiReceived;
     ElaPushButton* m_aiReview;
-    ElaComboBox *m_source, *m_output, *m_newlines;
+    ElaComboBox *m_source, *m_output, *m_newlines, *m_aiMode;
     ElaCheckBox* m_bom;
     ElaPlainTextEdit* m_details;
     ElaProgressBar *m_progress, *m_aiProgress;

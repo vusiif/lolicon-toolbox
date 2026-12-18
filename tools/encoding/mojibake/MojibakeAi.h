@@ -19,7 +19,9 @@ namespace ai { class AiService; }
 class MojibakeAi : public QObject {
     Q_OBJECT
 public:
+    enum class RefinementMode { MarkedUnits, MarkedChunk, WholeSection };
     static constexpr int ChunkCharacters = 900;
+    static constexpr int SectionCharacters = 2600;
     static constexpr int MaxUnitsPerRequest = 8;
     static constexpr int MaxUncertainCharacters = 24;
     static constexpr int MaxSplitDepth = 2;
@@ -44,6 +46,11 @@ public:
     // number of characters each one takes. The model answers each id on its own.
     static QJsonObject unitsRequest(const mojibake::LossyRecovery& local, qsizetype textBegin, qsizetype textEnd,
                                     const QList<mojibake::RepairUnit>& units, int chunk, int chunks, const QStringList& glossary);
+    // Whole-section request (Route A): sends the raw damaged text of a natural
+    // paragraph group (~SectionCharacters) with exact paragraph count and pure
+    // byte-proven glossary, then realigns the reply via alignGuide() + guided().
+    static QJsonObject sectionRequest(const mojibake::LossyRecovery& local, qsizetype damagedBegin, qsizetype damagedEnd,
+                                      qsizetype textBegin, qsizetype textEnd, int chunk, int chunks, const QStringList& glossary);
     struct Suggestion {
         QString text, reason, confidence, status;
         QStringList guesses;
@@ -54,8 +61,10 @@ public:
     static ai::Request buildSuggestRequest(const QJsonObject& context, const QString& localeOrLanguage, int candidateCount);
     static ai::Request buildRefineRequest(const QJsonObject& context, const QString& localeOrLanguage);
     static ai::Request buildUnitsRequest(const QJsonObject& context, const QString& localeOrLanguage);
+    static ai::Request buildSectionRequest(const QJsonObject& context, const QString& localeOrLanguage);
     static ai::Request buildReviewRequest(const QJsonObject& context, const QString& localeOrLanguage);
     static std::optional<Suggestion> parseSuggestion(const QJsonObject& json, int candidateCount);
+    static std::optional<QString> parseSectionText(const QJsonObject& json);
     static std::optional<QJsonObject> parseFills(const QJsonObject& json);
     static std::optional<QJsonObject> parseReplacements(const QJsonObject& json);
     explicit MojibakeAi(AppSettings* settings, QObject* parent = nullptr);
@@ -64,12 +73,14 @@ public:
     QString target() const;  // "address · model"
     bool busy() const { return m_busy; }
     static int chunkCount(const mojibake::LossyRecovery& local);
+    static int chunkCount(const mojibake::LossyRecovery& local, RefinementMode mode);
     int cachedChunkCount(const std::shared_ptr<const mojibake::LossyRecovery>& local) const;
     QString consumptionEstimate(const mojibake::LossyRecovery& local) const;
     QString consumptionEstimate(const std::shared_ptr<const mojibake::LossyRecovery>& local) const;
     // Both the estimate and dispatch use this plan. Bound inference work, not
     // just readable text length, and only cut at independent source spans.
     static std::vector<mojibake::LossySpan> refinementChunks(const mojibake::LossyRecovery& local);
+    static std::vector<mojibake::LossySpan> sectionChunks(const mojibake::LossyRecovery& local);
     // Share of characters with no surviving byte from which AI refinement is not
     // worth its cost. Measured on the corpus (about 45% lost, tests/DiagnoseAiRefinement):
     // mimo-v2.6-pro and -flash guessed about 4% of lost characters right and
@@ -87,7 +98,9 @@ public:
     // On by default: the model fills each damaged span by id. Off asks it to
     // rewrite whole chunks, the earlier protocol, kept for comparison and as the
     // fallback for a reply without fills.
-    void setUnitsEnabled(bool enabled) { m_units = enabled; }
+    void setUnitsEnabled(bool enabled) { setRefinementMode(enabled ? RefinementMode::MarkedUnits : RefinementMode::MarkedChunk); }
+    void setRefinementMode(RefinementMode mode);
+    RefinementMode refinementMode() const { return m_mode; }
     void cancel();
     void reset();  // cancel and forget any result
     bool hasResult() const { return !m_text.isEmpty(); }
@@ -129,6 +142,7 @@ private:
     struct EstimateCache {
         std::weak_ptr<const mojibake::LossyRecovery> local;
         QString locale;
+        RefinementMode mode = RefinementMode::MarkedUnits;
         qint64 bytes = 0;
         qint64 requests = 0;
         int chunks = 0;
@@ -161,5 +175,6 @@ private:
     int m_reviewNext = 0, m_reviewChanged = 0;
     bool m_reviewing = false;
     bool m_queueStopped = false;
-    bool m_thinking = false, m_busy = false, m_refining = false, m_cancelled = false, m_context = true, m_units = true;
+    bool m_thinking = false, m_busy = false, m_refining = false, m_cancelled = false, m_context = true;
+    RefinementMode m_mode = RefinementMode::MarkedUnits;
 };

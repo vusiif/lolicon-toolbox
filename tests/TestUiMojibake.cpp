@@ -218,16 +218,27 @@ void TestUi::lossyRecoveryWorkflow()
         QVERIFY(MojibakeAi::heavyDamageWarning(mojibake::LossyRecovery{}).isEmpty());
     }
     QVERIFY(page.grab().save("mojibake-lossy.png"));
-    // The model answers every damaged span by id; the fills are spliced into the certain
-    // text and re-solved against the surviving bytes, so correct fills are accepted in full.
+    // Default mode is WholeSection (Route A): sends raw damaged sections and realigns replies.
+    auto* aiMode = page.findChild<ElaComboBox*>("mojibakeAiMode");
+    QVERIFY(aiMode && aiMode->isVisible() && aiMode->currentIndex() == 0);
     {
         const auto local = mojibake::LossyGbkRecovery::recover(damaged);
         QCOMPARE(local.text.size(), truth.size());  // Qt's decoder replaces per byte: counts are exact
-        const auto chunks = MojibakeAi::refinementChunks(local);
-        server.onRequest = [&, local, chunks](const QByteArray& body) {
+        const auto secChunks = MojibakeAi::sectionChunks(local);
+        const auto unitChunks = MojibakeAi::refinementChunks(local);
+        server.onRequest = [&, local, secChunks, unitChunks](const QByteArray& body) {
             const auto messages = QJsonDocument::fromJson(body).object().value("messages").toArray();
             const auto request = QJsonDocument::fromJson(messages.last().toObject().value("content").toString().toUtf8()).object();
-            const auto& chunk = chunks.at(request.value("chunk").toInt() - 1);
+            const QString task = request.value("task").toString();
+            if (task == "lossy_gbk_section") {
+                const auto& chunk = secChunks.at(request.value("chunk").toInt() - 1);
+                server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+                    {"status", "recovered"}, {"confidence", "high"}, {"reason", "Section."},
+                    {"recovered_text", truth.mid(chunk.textBegin, chunk.textEnd - chunk.textBegin)}
+                }).toJson(QJsonDocument::Compact)));
+                return;
+            }
+            const auto& chunk = unitChunks.at(request.value("chunk").toInt() - 1);
             if (!spanReplies) {
                 server.response = TestHttpServer::success(truth.mid(chunk.textBegin, chunk.textEnd - chunk.textBegin));
                 return;
@@ -244,7 +255,16 @@ void TestUi::lossyRecoveryWorkflow()
     QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
     QVERIFY(aiCard->isEnabled() && aiCard->isChecked());
     QCOMPARE(output->toPlainText(), truth);
-    QCOMPARE(server.requests, MojibakeAi::chunkCount(mojibake::LossyGbkRecovery::recover(damaged)));
+    QCOMPARE(server.requests, MojibakeAi::chunkCount(mojibake::LossyGbkRecovery::recover(damaged), MojibakeAi::RefinementMode::WholeSection));
+    QVERIFY(server.lastBody.contains("lossy_gbk_section") && server.lastBody.contains("\\\"damaged\\\""));
+    QVERIFY(page.findChild<QLabel*>("mojibakeAiStatus")->text().contains(QString::fromUtf8("校验")));
+    // Switching to legacy span-by-span fills mode still works end-to-end.
+    const int afterSection = server.requests;
+    aiMode->setCurrentIndex(1);
+    aiAnalyze->click();
+    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
+    QCOMPARE(output->toPlainText(), truth);
+    QCOMPARE(server.requests - afterSection, MojibakeAi::chunkCount(mojibake::LossyGbkRecovery::recover(damaged), MojibakeAi::RefinementMode::MarkedUnits));
     QVERIFY(server.lastBody.contains("glossary") && server.lastBody.contains("before") && server.lastBody.contains("after"));
     QVERIFY(server.lastBody.contains("lossy_gbk_units") && server.lastBody.contains("\\\"units\\\""));
     QVERIFY(page.findChild<QLabel*>("mojibakeAiStatus")->text().contains(QString::fromUtf8("校验")));

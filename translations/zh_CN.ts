@@ -1810,6 +1810,20 @@ Unavailable</source>
             <numerusform>AI 精修会把标注好的本地草稿分 %n 段发送到 %1，每次并发 3 段。每段回复都会对照残留字节校验；可能耗时较长，并产生 API 费用。</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>AI refinement sends the raw damaged text in %n section(s) to %1, three at a time, then realigns each reply to surviving bytes; this may take a while and cost API fees.</source>
+        <translation>
+            <numerusform>AI 精修会按自然段将原始损坏文本分 %n 节发送到 %1，每次并发 3 节，并对每节回复做字节兼容对齐与回放校验；可能耗时较长，并产生 API 费用。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Whole-section alignment (recommended)</source>
+        <translation>整段语义对齐（推荐）</translation>
+    </message>
+    <message>
+        <source>Span-by-span fills (legacy)</source>
+        <translation>逐段填空（兼容）</translation>
+    </message>
     <message>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="422"/>
         <source>Recover text that was saved or opened with the wrong encoding. Local analysis stays offline; AI is used only when you click it.</source>
