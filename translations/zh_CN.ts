@@ -1725,6 +1725,11 @@ Unavailable</source>
         <translation>已收到的 AI 输出</translation>
     </message>
     <message>
+        <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="396"/>
+        <source>Batch files</source>
+        <translation>批量文件</translation>
+    </message>
+    <message>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="424"/>
         <source>File and folder names</source>
         <translation>文件与文件夹名</translation>
@@ -9389,6 +9394,402 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/security/vault/VaultPage.cpp" line="471"/>
         <source>Decryption failed: %1</source>
         <translation>解密验证失败：%1</translation>
+    </message>
+</context>
+<context>
+    <name>mojibake::BatchFileRecovery</name>
+    <message>
+        <source>Choose a regular directory, not a link or junction.</source>
+        <translation>请选择普通目录，不支持符号链接或联接点。</translation>
+    </message>
+    <message>
+        <source>The source directory is not accessible.</source>
+        <translation>无法访问源目录。</translation>
+    </message>
+    <message>
+        <source>A source directory changed or cannot be read.</source>
+        <translation>源目录已发生变化或无法读取。</translation>
+    </message>
+    <message>
+        <source>Scan limit reached: 1,000 entries, 32 levels or 256 MiB. Choose a smaller directory.</source>
+        <translation>已达到扫描上限：1,000 个条目、32 层深度或 256 MiB，请选择较小的目录。</translation>
+    </message>
+    <message>
+        <source>Links, junctions and special files are not supported. Choose a directory without them.</source>
+        <translation>不支持符号链接、联接点和特殊文件，请选择不含这些条目的目录。</translation>
+    </message>
+    <message>
+        <source>A source file cannot be read.</source>
+        <translation>有源文件无法读取。</translation>
+    </message>
+    <message>
+        <source>The source tree changed during scanning. Scan again.</source>
+        <translation>扫描过程中源目录发生了变化，请重新扫描。</translation>
+    </message>
+    <message>
+        <source>Scan a valid source directory before exporting.</source>
+        <translation>请先扫描有效的源目录后再导出。</translation>
+    </message>
+    <message>
+        <source>The selected output encoding does not support a BOM. Choose Preserve source BOM or No BOM.</source>
+        <translation>所选输出编码不支持 BOM，请选择“跟随源文件 BOM”或“不写入 BOM”。</translation>
+    </message>
+    <message>
+        <source>Invalid directory hierarchy.</source>
+        <translation>目录层级无效。</translation>
+    </message>
+    <message>
+        <source>A selected file has no valid candidate to convert.</source>
+        <translation>有已选文件缺少可转换的有效候选。</translation>
+    </message>
+    <message>
+        <source>Select at least one file to convert or enable copying non-converted files.</source>
+        <translation>请至少选择一个待转换文件，或勾选原样复制未转换文件。</translation>
+    </message>
+    <message>
+        <source>Choose a new output directory inside an existing parent directory.</source>
+        <translation>请在已存在的父目录中指定一个新的输出目录。</translation>
+    </message>
+    <message>
+        <source>The output must be outside the source directory and cannot contain it.</source>
+        <translation>输出目录必须位于源目录外部，且不能包含源目录。</translation>
+    </message>
+    <message>
+        <source>The output already exists. Choose a new directory; nothing is overwritten.</source>
+        <translation>输出目录已存在，请指定新目录；不会覆盖已有文件。</translation>
+    </message>
+    <message>
+        <source>Export cancelled.</source>
+        <translation>已取消导出。</translation>
+    </message>
+    <message>
+        <source>The source tree changed or is unreadable. Scan again before exporting.</source>
+        <translation>源目录在扫描后发生了变化或不可读，请重新扫描后再导出。</translation>
+    </message>
+    <message>
+        <source>An output path is too long. Choose a shorter destination.</source>
+        <translation>有输出路径过长，请选择更短的目标路径。</translation>
+    </message>
+    <message>
+        <source>Cannot create the output directory. Nothing is overwritten.</source>
+        <translation>无法创建输出目录，未覆盖任何文件。</translation>
+    </message>
+    <message>
+        <source>The output directory changed during export. Stop and choose a new destination.</source>
+        <translation>导出过程中输出目录发生变化，已停止，请选择新的目标路径。</translation>
+    </message>
+    <message>
+        <source>Could not create an output subdirectory.</source>
+        <translation>无法创建输出子目录。</translation>
+    </message>
+    <message>
+        <source>Could not read source file: %1</source>
+        <translation>无法读取源文件：%1</translation>
+    </message>
+    <message>
+        <source>Analysis changed unexpectedly for %1. Scan again.</source>
+        <translation>%1 的分析结果与扫描计划不一致，请重新扫描。</translation>
+    </message>
+    <message>
+        <source>Could not encode %1 as %2 without loss.</source>
+        <translation>无法将 %1 无损编码为 %2。</translation>
+    </message>
+    <message>
+        <source>Cannot create output file %1. Existing files are never overwritten.</source>
+        <translation>无法创建输出文件 %1，不会覆盖已有文件。</translation>
+    </message>
+    <message>
+        <source>Could not write the complete converted file: %1</source>
+        <translation>未能完整写入转换后的文件：%1</translation>
+    </message>
+    <message>
+        <source>Could not read a source file or exclusively create its copy: %1</source>
+        <translation>无法读取源文件或独占创建副本：%1</translation>
+    </message>
+    <message>
+        <source>Could not write the complete copied file: %1</source>
+        <translation>未能完整写入复制的文件：%1</translation>
+    </message>
+    <message>
+        <source>The source tree changed during export. The output may be incomplete; scan again.</source>
+        <translation>导出期间源目录发生了变化，输出可能不完整，请重新扫描。</translation>
+    </message>
+</context>
+<context>
+    <name>BatchFileRecoveryPage</name>
+    <message>
+        <source>Choose the source directory</source>
+        <translation>选择源目录</translation>
+    </message>
+    <message>
+        <source>Create a converted directory copy</source>
+        <translation>创建转换后的目录副本</translation>
+    </message>
+    <message>
+        <source>Rebuilt GBK (lossy)</source>
+        <translation>重建受损 GBK（有损）</translation>
+    </message>
+    <message>
+        <source>%1 as %2</source>
+        <translation>%1 误作 %2</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>Binary</source>
+        <translation>二进制</translation>
+    </message>
+    <message>
+        <source>&gt; 10 MiB</source>
+        <translation>&gt; 10 MiB</translation>
+    </message>
+    <message>
+        <source>BOM mismatch</source>
+        <translation>BOM 冲突</translation>
+    </message>
+    <message>
+        <source>No valid decoding</source>
+        <translation>无有效解码</translation>
+    </message>
+    <message>
+        <source>Filtered out</source>
+        <translation>扩展名已过滤</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>就绪</translation>
+    </message>
+    <message>
+        <source>Create folder</source>
+        <translation>创建文件夹</translation>
+    </message>
+    <message>
+        <source>If needed</source>
+        <translation>按需创建</translation>
+    </message>
+    <message>
+        <source>Repair &amp; convert</source>
+        <translation>修复并转换</translation>
+    </message>
+    <message>
+        <source>Convert encoding</source>
+        <translation>转换编码</translation>
+    </message>
+    <message>
+        <source>Copy original</source>
+        <translation>原样复制</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>跳过</translation>
+    </message>
+    <message>
+        <source>No directory selected.</source>
+        <translation>尚未选择目录。</translation>
+    </message>
+    <message>
+        <source>%1 selected to convert (%2 repaired) · %3 text · %4 other</source>
+        <translation>已选 %1 个转换（%2 个含修复） · %3 个文本 · %4 个其他</translation>
+    </message>
+    <message>
+        <source>Scanning and analyzing files locally: %1 / %2 entries (%3 MiB)…</source>
+        <translation>正在本地扫描并分析文件：%1 / %2 个条目（%3 MiB）…</translation>
+    </message>
+    <message>
+        <source>Verifying and writing converted copy: %1 / %2 entries (%3 MiB)…</source>
+        <translation>正在校验并写入转换副本：%1 / %2 个条目（%3 MiB）…</translation>
+    </message>
+    <message>
+        <source> Partial output remains at %1; choose a new destination for another attempt.</source>
+        <translation> 部分输出保留在 %1；请指定新目录重试。</translation>
+    </message>
+    <message>
+        <source>Created directory copy: %1 (%2 converted, %3 copied verbatim, %4 skipped). Source files were preserved.</source>
+        <translation>已创建目录副本：%1（转换 %2 个，原样复制 %3 个，跳过 %4 个）。源文件已完整保留。</translation>
+    </message>
+    <message>
+        <source>Scan cancelled; no complete plan is available.</source>
+        <translation>扫描已取消，暂无完整计划。</translation>
+    </message>
+    <message>
+        <source>Scanned %1 entries (%2 MiB). Review selected files and candidates before exporting.</source>
+        <translation>已扫描 %1 个条目（%2 MiB）。请在导出前核对所选文件与候选结果。</translation>
+    </message>
+    <message>
+        <source>Choose or drop a directory. Files are analyzed locally; source files are never modified.</source>
+        <translation>选择或拖入目录。所有文件均在本地分析，源文件不会被修改。</translation>
+    </message>
+    <message>
+        <source>Candidate %1
+Unavailable</source>
+        <translation>候选 %1
+不可用</translation>
+    </message>
+    <message>
+        <source>Relative path: %1</source>
+        <translation>相对路径：%1</translation>
+    </message>
+    <message>
+        <source>Status: %1 · Action: %2</source>
+        <translation>状态：%1 · 操作：%2</translation>
+    </message>
+    <message>
+        <source>File size: %1</source>
+        <translation>文件大小：%1</translation>
+    </message>
+    <message>
+        <source>Source BOM: %1</source>
+        <translation>源文件 BOM：%1</translation>
+    </message>
+    <message>
+        <source>Byte evidence prefers %1.</source>
+        <translation>字节特征更倾向于 %1。</translation>
+    </message>
+    <message>
+        <source>Equivalent encodings: %1</source>
+        <translation>等效编码：%1</translation>
+    </message>
+    <message>
+        <source>Decoded characters: %1 · Score: %2 / 100 · Inverse verified: %3</source>
+        <translation>解码字数：%1 · 评分：%2 / 100 · 逆向校验：%3</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>是</translation>
+    </message>
+    <message>
+        <source>No; partial or lossy</source>
+        <translation>否（部分恢复或有损）</translation>
+    </message>
+    <message>
+        <source>Lossy GBK recovery: lost bytes are marked as □ and cannot be uniquely restored locally.</source>
+        <translation>有损 GBK 恢复：丢失字节已标为 □，离线无法唯一还原。</translation>
+    </message>
+    <message>
+        <source>Preview shows the first %1 characters. Export writes the complete file.</source>
+        <translation>预览仅显示前 %1 个字符，导出会写入完整内容。</translation>
+    </message>
+    <message>
+        <source>For files larger than 1 MiB, only direct encoding detection was performed.</source>
+        <translation>超过 1 MiB 的文件仅执行直接编码检测，不进行二次乱码逆向搜索。</translation>
+    </message>
+    <message>
+        <source>All batch processing stays offline. Source files are verified by SHA-256 before and after export.</source>
+        <translation>全部批量处理均在本地离线完成，导出前后均对源文件执行 SHA-256 校验。</translation>
+    </message>
+    <message>
+        <source>1  Choose a directory for batch conversion</source>
+        <translation>1  选择待批量转码的目录</translation>
+    </message>
+    <message>
+        <source>Scan a directory locally to detect encodings and repair mojibake in text files, then export to a new directory. Limits: 1,000 entries, 32 levels, 256 MiB total, 10 MiB per text file. Links are not followed.</source>
+        <translation>本地扫描目录并检测文本编码或修复乱码，最终导出到新目录副本。上限：1,000 个条目、32 层深度、总计 256 MiB、单文本文件 10 MiB，不跟随符号链接。</translation>
+    </message>
+    <message>
+        <source>Choose directory</source>
+        <translation>选择目录</translation>
+    </message>
+    <message>
+        <source>Scan again</source>
+        <translation>重新扫描</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Source encoding</source>
+        <translation>源编码</translation>
+    </message>
+    <message>
+        <source>Automatic comparison</source>
+        <translation>自动比较</translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation>扩展名过滤</translation>
+    </message>
+    <message>
+        <source>e.g. txt, md, csv (empty = all text files)</source>
+        <translation>如 txt, md, csv（留空表示全部文本文件）</translation>
+    </message>
+    <message>
+        <source>2  Review files and export a converted copy</source>
+        <translation>2  核对文件计划并导出转换副本</translation>
+    </message>
+    <message>
+        <source>Select all text</source>
+        <translation>全选文本</translation>
+    </message>
+    <message>
+        <source>Select repaired only</source>
+        <translation>仅选含修复</translation>
+    </message>
+    <message>
+        <source>Deselect all</source>
+        <translation>取消全选</translation>
+    </message>
+    <message>
+        <source>File / Folder</source>
+        <translation>文件 / 文件夹</translation>
+    </message>
+    <message>
+        <source>Detected encoding / repair</source>
+        <translation>检测编码 / 修复路径</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <source>Selected file preview</source>
+        <translation>当前选中文件预览</translation>
+    </message>
+    <message>
+        <source>Select a scanned text file to inspect its decoded preview.</source>
+        <translation>选择已扫描的文本文件即可查看解码预览。</translation>
+    </message>
+    <message>
+        <source>Output encoding</source>
+        <translation>输出编码</translation>
+    </message>
+    <message>
+        <source>Output newlines</source>
+        <translation>输出换行符</translation>
+    </message>
+    <message>
+        <source>Preserve original</source>
+        <translation>保持原样</translation>
+    </message>
+    <message>
+        <source>BOM</source>
+        <translation>BOM</translation>
+    </message>
+    <message>
+        <source>Preserve source BOM</source>
+        <translation>跟随源文件 BOM</translation>
+    </message>
+    <message>
+        <source>No BOM</source>
+        <translation>不写入 BOM</translation>
+    </message>
+    <message>
+        <source>Write BOM</source>
+        <translation>写入 BOM</translation>
+    </message>
+    <message>
+        <source>Copy non-converted files verbatim</source>
+        <translation>原样复制未转换文件</translation>
+    </message>
+    <message>
+        <source>Create converted directory copy…</source>
+        <translation>创建转换后的目录副本…</translation>
     </message>
 </context>
 </TS>

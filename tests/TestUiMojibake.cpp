@@ -27,6 +27,7 @@
 #include "SettingsPage.h"
 #include "MojibakePage.h"
 #include "TextFileRecoveryPage.h"
+#include "BatchFileRecoveryPage.h"
 #include "ByteEncodingAnalyzer.h"
 #include "MojibakeAi.h"
 #include "FilenameRecoveryPage.h"
@@ -647,4 +648,46 @@ void TestUi::diagnosticReportWorkflow()
     QVERIFY(page.grab().save("diagnostic-report-preview.png"));
     QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents(); QCOMPARE(nameReport->findChild<ElaPushButton*>("diagnosticExport")->text(), QString("Export diagnostic report…"));
     QVERIFY(nameReport->findChild<QLabel*>("diagnosticSummary")->text().contains("Blocked"));
+}
+void TestUi::batchFileRecoveryWorkflow()
+{
+    QTemporaryDir dir; AppSettings settings(dir.filePath("batch-ui.ini")); QVERIFY(settings.setLocale("zh_CN"));
+    const QString root = dir.filePath("src"); QVERIFY(QDir().mkpath(root));
+    const QString gbkText = QString::fromUtf8("批量文件转码界面测试内容，检验中文编码还原。");
+    const auto gbkBytes = mojibake::EncodingConverter::encode(gbkText, mojibake::Encoding::Gbk);
+    QVERIFY(gbkBytes.has_value());
+    { QFile f(root + "/a_gbk.txt"); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(*gbkBytes); }
+    const QString cleanText = QString::fromUtf8("这段文字保存成了乱码，批量修复应当自动恢复。");
+    const auto garbled = mojibake::EncodingConverter::decode(cleanText.toUtf8(), mojibake::Encoding::Latin1);
+    QVERIFY(garbled.has_value());
+    { QFile f(root + "/b_garbled.txt"); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(garbled->toUtf8()); }
+    { QFile f(root + "/c_bin.dat"); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(QByteArray("\x00\x01\x02\x03\x04\x05", 6)); }
+
+    MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1000, 1000); page.show();
+    auto* mode = page.findChild<ElaPushButton*>("mojibakeBatchMode");
+    QVERIFY(mode); QCOMPARE(mode->text(), QString::fromUtf8("批量文件"));
+    mode->click();
+    auto* batch = page.findChild<BatchFileRecoveryPage*>();
+    QVERIFY(batch);
+    batch->scanDirectory(root);
+    auto* exportBtn = batch->findChild<ElaPushButton*>("batchExport");
+    QTRY_VERIFY_WITH_TIMEOUT(exportBtn->isEnabled(), 8000);
+    QVERIFY(batch->findChild<QLabel*>("batchSummary")->text().contains("2"));
+    QVERIFY(!batch->findChild<ElaPlainTextEdit*>("batchPreview")->toPlainText().isEmpty());
+
+    // Select repaired only -> deselects plain GBK file, keeps garbled file.
+    batch->findChild<ElaPushButton*>("batchSelectRepaired")->click();
+    QVERIFY(batch->findChild<QLabel*>("batchSummary")->text().contains(QString::fromUtf8("已选 1 个转换")));
+    // Select all text -> back to 2 files.
+    batch->findChild<ElaPushButton*>("batchSelectAll")->click();
+    QVERIFY(batch->findChild<QLabel*>("batchSummary")->text().contains(QString::fromUtf8("已选 2 个转换")));
+
+    const QString out = dir.filePath("converted");
+    batch->exportCopy(out);
+    QTRY_VERIFY_WITH_TIMEOUT(batch->findChild<QLabel*>("batchStatus")->text().contains(QString::fromUtf8("已创建目录副本")), 8000);
+    { QFile f(out + "/a_gbk.txt"); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(QString::fromUtf8(f.readAll()), gbkText); }
+    { QFile f(out + "/b_garbled.txt"); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(QString::fromUtf8(f.readAll()), cleanText); }
+    { QFile f(out + "/c_bin.dat"); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("\x00\x01\x02\x03\x04\x05", 6)); }
+    QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents();
+    QCOMPARE(mode->text(), QString("Batch files"));
 }

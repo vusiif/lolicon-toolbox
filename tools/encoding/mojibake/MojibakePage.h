@@ -20,6 +20,7 @@ class RecoveryWorkspace;
 class MojibakeAi;
 class MojibakeAiPanel;
 class TextFileRecoveryPage;
+class BatchFileRecoveryPage;
 struct WorkspaceCandidate;
 class MojibakePage : public ToolPage {
     Q_OBJECT
@@ -53,7 +54,8 @@ private:
     QString selectedText() const;
     QStackedWidget* m_pages;
     TextFileRecoveryPage* m_filePage;
-    std::array<ElaPushButton*, 4> m_modes;
+    BatchFileRecoveryPage* m_batchPage;
+    std::array<ElaPushButton*, 5> m_modes;
     QButtonGroup* m_modeGroup;
     QLabel *m_title, *m_description, *m_inputLabel, *m_inputHint, *m_outputLabel, *m_status;
     ElaPlainTextEdit *m_input, *m_process;

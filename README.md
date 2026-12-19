@@ -228,10 +228,26 @@ are UTF-8, the source BOM's presence and preserved newlines. Unrepresentable
 output characters cause an error instead of substitution. Saving requires a new
 destination: existing files, including the source, are never overwritten. The
 source's SHA-256 is checked again before export; changed sources require another
-analysis. File-content batch conversion remains deferred.
+analysis.
 
 See [manual file-recovery checks](docs/File-Recovery-Testing.md) for reproducible
 fixtures and acceptance steps.
+
+### Batch text files
+
+Switch to **Batch files** and choose (or drop) a source directory. The app scans
+the tree locally, hashes every file, detects source encodings and mojibake repair
+paths for text files (up to 10 MiB per text file; tree limits of 1,000 entries,
+32 levels and 256 MiB total; links and junctions are not followed), and displays
+a reviewable tree with per-file candidate selection and decoded previews.
+
+Filter by extension or forced source encoding, choose which files to convert
+(with quick actions for all text or repaired-only files), select output encoding,
+newline convention and BOM policy (preserve source BOM, strip BOM, or write BOM),
+and decide whether non-converted/binary files are copied verbatim or skipped.
+Export writes to a new directory outside the source tree without overwriting any
+existing file, re-verifies every source SHA-256 before and after export, and
+stays completely offline.
 
 ### File and folder names
 

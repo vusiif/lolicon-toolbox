@@ -20,6 +20,7 @@ private slots:
     void lossyRecoveryWorkflow();
     void modelListingWorkflow();
     void fileRecoveryWorkflow();
+    void batchFileRecoveryWorkflow();
     void filenameRecoveryWorkflow();
     void clipboardSourceWorkflow();
     void diagnosticReportWorkflow();
