@@ -2,6 +2,7 @@
 #include "MojibakeAnalyzer.h"
 #include "LossyGbkRecovery.h"
 #include "MojibakeAi.h"
+#include "MojibakeAiPanel.h"
 #include "RecoveryWorkspace.h"
 #include "TextFileRecoveryPage.h"
 #include "FilenameRecoveryPage.h"
@@ -9,7 +10,6 @@
 #include "DiagnosticReportWidget.h"
 #include "UiTheme.h"
 #include "services/AppSettings.h"
-#include <ElaComboBox.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaProgressBar.h>
 #include <ElaPushButton.h>
@@ -194,37 +194,22 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_outputLabel = ui::label({}, 12, ui::Tone::Primary, resultCard);
     m_workspace = new RecoveryWorkspace("mojibake", "mojibakeOutput", resultCard);
     m_copy = button("mojibakeCopy"); ui::primaryButton(m_copy); m_copy->setEnabled(false);
-    m_aiAnalyze = button("mojibakeAiAnalyze");
-    m_aiMode = new ElaComboBox(resultCard); m_aiMode->setObjectName("mojibakeAiMode");
-    m_aiMode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::WholeSection));
-    m_aiMode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::MarkedUnits));
-    m_aiMode->setCurrentIndex(0);
-    m_aiMode->hide();
-    m_ai->setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
-    m_aiReview = button("mojibakeAiReview"); m_aiReview->hide();
-    m_aiPolish = button("mojibakeAiPolish"); m_aiPolish->hide();
-    m_aiCancel = button("mojibakeAiCancel"); m_aiCancel->hide();
-    m_aiReceived = button("mojibakeAiReceived"); m_aiReceived->hide();
+    m_aiPanel = new MojibakeAiPanel(QStringLiteral("mojibake"), resultCard, this, m_ai, settings, this);
     m_details = button("mojibakeDetails"); m_details->setCheckable(true); m_details->setEnabled(false);
     auto* resultActions = new QHBoxLayout; resultActions->setSpacing(8);
-    resultActions->addWidget(m_copy); resultActions->addWidget(m_aiAnalyze); resultActions->addWidget(m_aiMode);
-    resultActions->addWidget(m_aiCancel); resultActions->addWidget(m_aiReceived);
+    resultActions->addWidget(m_copy);
+    m_aiPanel->addPrimaryActions(resultActions);
     resultActions->addStretch(); resultActions->addWidget(m_details);
-    m_aiHint = ui::label({}, 9, ui::Tone::Secondary, resultCard); m_aiHint->setObjectName("mojibakeAiHint");
-    m_aiStatus = ui::label({}, 10, ui::Tone::Secondary, resultCard); m_aiStatus->setObjectName("mojibakeAiStatus");
-    m_aiProgress = new ElaProgressBar(resultCard); m_aiProgress->setObjectName("mojibakeAiProgress");
-    m_aiProgress->setTextVisible(false); m_aiProgress->setFixedHeight(6); m_aiProgress->hide();
     m_detailsBox = new QWidget(resultCard);
     auto* detailsLayout = new QVBoxLayout(m_detailsBox); detailsLayout->setContentsMargins(0, 0, 0, 0); detailsLayout->setSpacing(8);
     m_process = new ElaPlainTextEdit(m_detailsBox); m_process->setObjectName("mojibakeProcess"); m_process->setReadOnly(true); m_process->setMinimumHeight(150);
     m_report = new DiagnosticReportWidget(m_detailsBox); m_report->setObjectName("textDiagnosticReport");
     detailsLayout->addWidget(m_process); detailsLayout->addWidget(m_report);
     m_detailsBox->hide();
-    auto* followUpActions = new QHBoxLayout; followUpActions->setSpacing(8);
-    followUpActions->addWidget(m_aiPolish); followUpActions->addWidget(m_aiReview); followUpActions->addStretch();
     resultLayout->addWidget(m_outputLabel); resultLayout->addWidget(m_workspace, 1); resultLayout->addLayout(resultActions);
-    resultLayout->addLayout(followUpActions);
-    resultLayout->addWidget(m_aiHint); resultLayout->addWidget(m_aiStatus); resultLayout->addWidget(m_aiProgress); resultLayout->addWidget(m_detailsBox);
+    resultLayout->addLayout(m_aiPanel->createFollowUpLayout());
+    m_aiPanel->addFeedback(resultLayout);
+    resultLayout->addWidget(m_detailsBox);
     layout->addWidget(resultCard, 1);
     m_pages->addWidget(scroll);
     // ------------------------------------------------------ other sources
@@ -252,18 +237,8 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
         m_copied = m_clipboardWriter(text);
         showResult();
     });
-    connect(m_aiAnalyze, &ElaPushButton::clicked, this, &MojibakePage::requestAi);
-    connect(m_aiMode, &QComboBox::currentIndexChanged, this, [this](const int idx) {
-        if (idx < 0 || m_ai->busy()) return;
-        m_ai->setRefinementMode(static_cast<MojibakeAi::RefinementMode>(m_aiMode->itemData(idx).toInt()));
-        updateAiControls();
-    });
-    connect(m_aiReview, &ElaPushButton::clicked, this, [this] { requestReadableContext(this, m_ai); });
-    connect(m_aiPolish, &ElaPushButton::clicked, m_ai, &MojibakeAi::polish);
-    connect(m_aiCancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
-    connect(m_aiReceived, &ElaPushButton::clicked, this, [this] { showReceivedOutput(this, m_ai->receivedText()); });
+    connect(m_aiPanel, &MojibakeAiPanel::analyzeRequested, this, &MojibakePage::requestAi);
     connect(m_ai, &MojibakeAi::changed, this, &MojibakePage::aiChanged);
-    if (m_settings) connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] { m_ai->reset(); });
     m_progressPoll.setInterval(150);
     connect(&m_progressPoll, &QTimer::timeout, this, [this] {
         const int value = m_analysisProgress->load();
@@ -334,12 +309,7 @@ void MojibakePage::analyze() {
 void MojibakePage::refreshCards() {
     QList<WorkspaceCandidate> cards;
     for (int i = 0; i < m_result.candidates.size(); ++i) cards << describe(m_result.candidates[i], i == 0 && m_result.likelyMojibake);
-    WorkspaceCandidate ai;
-    if (m_ai->hasResult()) {
-        ai.title = m_ai->refined() ? tr("AI refined text") : tr("AI suggestion");
-        ai.badge = "AI"; ai.text = m_ai->text(); ai.evidence = m_ai->evidence();
-        ai.subtitle = m_ai->refined() ? tr("Checked against the surviving bytes") : tr("Semantic guess, not byte-verified");
-    }
+    const auto ai = m_aiPanel->card();
     m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr);
     m_aiRevision = m_ai->revision();
 }
@@ -391,38 +361,16 @@ void MojibakePage::aiChanged() {
     updateAiControls();
 }
 void MojibakePage::updateAiControls() {
-    const bool configured = m_ai->configured();
-    const bool busy = m_ai->busy();
     const bool lossyTop = !m_result.candidates.isEmpty() && lossy(m_result.candidates.first()) && m_result.candidates.first().lossy;
-    const int chunks = lossyTop ? m_ai->cachedChunkCount(m_result.candidates.first().lossy) : 0;
-    m_aiAnalyze->setText(lossyTop ? tr("AI refinement (%n chunk(s))", nullptr, chunks) : tr("AI deep analysis"));
-    m_aiAnalyze->setEnabled(configured && !busy && !m_watcher.isRunning() && !m_result.candidates.isEmpty() && (!lossyTop || chunks > 0));
-    m_aiMode->setVisible(lossyTop && !m_watcher.isRunning());
-    m_aiMode->setEnabled(!busy && !m_watcher.isRunning());
-    const int polishChunks = lossyTop ? m_ai->polishCount() : 0;
-    m_aiPolish->setText(tr("Residual polish (%n section(s))", nullptr, polishChunks));
-    m_aiPolish->setVisible(configured && lossyTop && !m_watcher.isRunning() && m_ai->canPolish());
-    m_aiReview->setText(tr("Review with readable context…"));
-    m_aiReview->setVisible(configured && lossyTop && !m_watcher.isRunning() && m_ai->canReview());
-    m_aiCancel->setVisible(busy);
-    m_aiReceived->setText(tr("Received AI output"));
-    m_aiReceived->setVisible(!m_ai->receivedText().isEmpty());
-    if (!configured) m_aiHint->setText(tr("Configure the AI API address and model in Settings first. Local analysis does not upload text."));
-    else if (lossyTop) {
-        QString hint = m_ai->refinementMode() == MojibakeAi::RefinementMode::WholeSection
-            ? tr("AI refinement sends the raw damaged text in %n section(s) to %1, three at a time, then realigns each reply to surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target())
-            : tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
-        hint += '\n' + m_ai->consumptionEstimate(m_result.candidates.first().lossy);
-        if (const auto warning = MojibakeAi::heavyDamageWarning(*m_result.candidates.first().lossy); !warning.isEmpty()) hint += '\n' + warning;
-        m_aiHint->setText(hint);
-    }
-    else m_aiHint->setText(tr("Clicking AI analysis sends the original text and local candidates to %1 using model %2. Suggestions may contain inferred characters. Run local analysis first.")
-                               .arg(m_settings ? m_settings->aiConfiguration().baseUrl : QString(), m_settings ? m_settings->aiConfiguration().model : QString()));
-    m_aiStatus->setText(m_ai->status());
-    m_aiStatus->setVisible(!m_ai->status().isEmpty());
-    m_aiProgress->setVisible(busy && m_ai->refined());
-    m_aiProgress->setRange(0, std::max(1, m_ai->progressMaximum())); m_aiProgress->setValue(m_ai->progress());
-}bool MojibakePage::openDroppedFile(const QMimeData* mime) {
+    m_aiPanel->update({
+        .analyzing = m_watcher.isRunning(),
+        .canSuggest = !m_result.candidates.isEmpty(),
+        .lossy = lossyTop ? m_result.candidates.first().lossy : nullptr,
+        .nonLossyHint = tr("Clicking AI analysis sends the original text and local candidates to %1 using model %2. Suggestions may contain inferred characters. Run local analysis first.")
+            .arg(m_settings ? m_settings->aiConfiguration().baseUrl : QString(), m_settings ? m_settings->aiConfiguration().model : QString()),
+    });
+}
+bool MojibakePage::openDroppedFile(const QMimeData* mime) {
     if (!mime || !mime->hasUrls() || mime->urls().size() != 1 || !mime->urls().first().isLocalFile()) return false;
     selectMode(1);
     m_filePage->openFile(mime->urls().first().toLocalFile());
@@ -451,9 +399,7 @@ void MojibakePage::retranslate() {
     m_copy->setText(tr("Copy result")); m_details->setText(tr("Recovery process"));
     m_input->setPlaceholderText(tr("Paste garbled text here…"));
     m_workspace->setPlaceholder(tr("Results appear here after analysis."));
-    m_aiCancel->setText(tr("Cancel AI"));
-    m_aiMode->setItemText(0, tr("Whole-section alignment (recommended)"));
-    m_aiMode->setItemText(1, tr("Span-by-span fills (legacy)"));
+    m_aiPanel->retranslate();
     showResult();
 }
 void MojibakePage::changeEvent(QEvent* event) {

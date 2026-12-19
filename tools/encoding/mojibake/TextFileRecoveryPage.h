@@ -15,6 +15,7 @@ class QLabel;
 class DiagnosticReportWidget;
 class RecoveryWorkspace;
 class MojibakeAi;
+class MojibakeAiPanel;
 class TextFileRecoveryPage : public QWidget {
     Q_OBJECT
 public:
@@ -38,17 +39,16 @@ private:
     std::optional<mojibake::Encoding> forcedEncoding() const;
     mojibake::Encoding outputEncoding() const;
     QLabel *m_fileLabel, *m_description, *m_pathLabel, *m_status, *m_sourceLabel, *m_resultLabel, *m_outputLabel, *m_newlineLabel;
-    QLabel *m_aiHint, *m_aiStatus;
-    ElaPushButton *m_open, *m_analyze, *m_cancel, *m_save, *m_detailsToggle, *m_aiAnalyze, *m_aiCancel, *m_aiReceived;
-    ElaPushButton *m_aiReview, *m_aiPolish;
-    ElaComboBox *m_source, *m_output, *m_newlines, *m_aiMode;
+    ElaPushButton *m_open, *m_analyze, *m_cancel, *m_save, *m_detailsToggle;
+    ElaComboBox *m_source, *m_output, *m_newlines;
     ElaCheckBox* m_bom;
     ElaPlainTextEdit* m_details;
-    ElaProgressBar *m_progress, *m_aiProgress;
+    ElaProgressBar* m_progress;
     QWidget* m_detailsBox;
     RecoveryWorkspace* m_workspace;
     DiagnosticReportWidget* m_report;
     MojibakeAi* m_ai;
+    MojibakeAiPanel* m_aiPanel;
     QFutureWatcher<mojibake::FileResult> m_analysis;
     QFutureWatcher<mojibake::SaveResult> m_export;
     mojibake::Cancellation m_cancelToken;

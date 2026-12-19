@@ -1231,9 +1231,24 @@ Unavailable</source>
         <translation>AI 回答了 %2 个受损片段中的 %1 个；有 %3 个回答字数不对，未被采用。</translation>
     </message>
     <message>
-        <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="384"/>
-        <source>Heavy damage: %1% of the characters lost every byte. In tests with damage like this, AI guessed only about 1 in 25 lost characters right and did not make the text more accurate; its fills make the text look complete, not correct.</source>
-        <translation>损坏严重：%1% 的字一个字节都没剩下。在同等程度损坏的测试中，AI 只猜对约 1/25 的丢失字，也没有让文本更准确；它补出的字只是让文本看起来完整，并不代表正确。</translation>
+        <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="496"/>
+        <source>Heavy damage: %1% of the characters lost every byte. Lost characters cannot be proven from bytes and results vary sharply by model tier: lightweight or non-reasoning models rarely restore fully lost spans accurately, while stronger reasoning models with whole-section alignment recover more context but still produce guesses rather than verified originals.</source>
+        <translation>损坏严重：%1% 的字符已丢失全部字节。全丢字无法由字节证实，修复效果高度取决于模型能力：轻量或未开启思考的模型很少能准确补回全丢片段，较强推理模型配合整段对齐能恢复更多语境，但补全结果仍是语义猜测而非核实原文。</translation>
+    </message>
+    <message>
+        <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="506"/>
+        <source>Reasoning is off (faster, lower token use). Enabling reasoning may improve accuracy on heavily damaged text at higher latency and cost.</source>
+        <translation>思考已关闭（速度更快、token 消耗更低）。开启思考可能提升重损文本准确率，但会增加等待时间与费用。</translation>
+    </message>
+    <message>
+        <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="509"/>
+        <source>Bounded thinking is enabled: may improve accuracy with higher latency and token usage; if reasoning stalls or hits the output cap, the request retries once without thinking.</source>
+        <translation>已开启限额思考：可能提升准确率，但会增加等待时间与 token 消耗；若思考卡顿或触发输出上限，将自动关闭思考重试一次。</translation>
+    </message>
+    <message>
+        <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="511"/>
+        <source>Reasoning effort: %1. Higher reasoning may improve accuracy on damaged text, but increases waiting time and token usage.</source>
+        <translation>当前思考强度：%1。提高思考强度可能提升受损文本准确率，但会增加等待时间与 token 消耗。</translation>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="430"/>
@@ -1929,24 +1944,14 @@ Unavailable</source>
         <translation>跟随系统</translation>
     </message>
     <message>
-        <location filename="../ui/SettingsPage.cpp" line="269"/>
+        <location filename="../ui/SettingsPage.cpp" line="260"/>
         <source>Reasoning effort</source>
         <translation>思考强度</translation>
     </message>
     <message>
-        <location filename="../ui/SettingsPage.cpp" line="270"/>
-        <source>Low</source>
-        <translation>低</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="270"/>
-        <source>High</source>
-        <translation>高</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="270"/>
-        <source>Maximum</source>
-        <translation>最高</translation>
+        <location filename="../ui/SettingsPage.cpp" line="286"/>
+        <source>Not applicable</source>
+        <translation>不适用</translation>
     </message>
     <message>
         <location filename="../ui/SettingsPage.cpp" line="280"/>
@@ -3057,7 +3062,40 @@ Uses the voice API address, key and model saved in Settings.</source>
     </message>
 </context>
 <context>
+    <name>MojibakeAiPanel</name>
+    <message>
+        <location filename="../tools/encoding/mojibake/MojibakeAiPanel.cpp" line="105"/>
+        <source>Reasoning: %1</source>
+        <translation>思考：%1</translation>
+    </message>
+</context>
+<context>
     <name>ai::AiService</name>
+    <message>
+        <location filename="../core/ai/AiService.cpp" line="269"/>
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../core/ai/AiService.cpp" line="270"/>
+        <source>On (bounded)</source>
+        <translation>开启（限时限额）</translation>
+    </message>
+    <message>
+        <location filename="../core/ai/AiService.cpp" line="271"/>
+        <source>Low</source>
+        <translation>低</translation>
+    </message>
+    <message>
+        <location filename="../core/ai/AiService.cpp" line="272"/>
+        <source>High</source>
+        <translation>高</translation>
+    </message>
+    <message>
+        <location filename="../core/ai/AiService.cpp" line="273"/>
+        <source>Maximum</source>
+        <translation>最高</translation>
+    </message>
     <message>
         <location filename="../core/ai/providers/OpenAICompatibleProvider.cpp" line="329"/>
         <source>The model reached its output limit before finishing the answer. The local result has been kept.</source>

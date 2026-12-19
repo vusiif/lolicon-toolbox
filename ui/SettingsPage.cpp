@@ -34,8 +34,11 @@ QString originKey(const QString& urlText) {
 }
 }
 ai::Configuration SettingsPage::ApiForm::input() const {
-    return {.baseUrl = url->text(), .model = model->currentText(), .apiKey = key->text(),
-            .reasoningEffort = effort ? effort->currentData().toString() : QString("low")};
+    ai::Configuration config{.baseUrl = url->text(), .model = model->currentText(), .apiKey = key->text()};
+    if (effort && effort->count() > 0 && !ai::AiService::reasoningEfforts(config).isEmpty()) {
+        config = ai::AiService::withReasoningOption(std::move(config), effort->currentData().toString());
+    }
+    return config;
 }
 SettingsPage::SettingsPage(AppSettings& settings, QWidget* parent) : QWidget(parent), m_settings(settings)
 {
@@ -136,8 +139,6 @@ QWidget* SettingsPage::buildApiForm(ApiForm& apiForm, Api api, const char* prefi
     if (api == Api::Text) {
         apiForm.effortLabel = ui::label({}, 10, ui::Tone::Secondary, card);
         apiForm.effort = new ElaComboBox(card); apiForm.effort->setObjectName("aiReasoningEffort");
-        for (const auto& level : {"low", "high", "max"}) apiForm.effort->addItem(level, level);
-        apiForm.effort->setCurrentIndex(std::max(0, apiForm.effort->findData(config.reasoningEffort)));
         layout->addRow(apiForm.effortLabel, apiForm.effort);
         connect(apiForm.url, &QLineEdit::textChanged, this, &SettingsPage::updateReasoningControl);
         connect(apiForm.model, &QComboBox::currentTextChanged, this, &SettingsPage::updateReasoningControl);
@@ -258,14 +259,37 @@ void SettingsPage::retranslate()
     m_text.url->setPlaceholderText("https://api.example.com/v1");
     m_text.model->lineEdit()->setPlaceholderText(tr("Fetch models or enter the provider's model ID"));
     m_text.effortLabel->setText(tr("Reasoning effort"));
-    m_text.effort->setItemText(0, tr("Low")); m_text.effort->setItemText(1, tr("High")); m_text.effort->setItemText(2, tr("Maximum"));
     updateReasoningControl();
     m_voice.url->setPlaceholderText(AppSettings::defaultVoiceBaseUrl());
     m_voice.model->lineEdit()->setPlaceholderText(AppSettings::defaultVoiceModel());
 }
 void SettingsPage::updateReasoningControl() {
     if (!m_text.effort) return;
-    const bool supported = !ai::AiService::reasoningEfforts(m_text.input()).isEmpty();
+    const ai::Configuration draft{.baseUrl = m_text.url->text(), .model = m_text.model->currentText()};
+    const auto options = ai::AiService::reasoningEfforts(draft);
+    const bool supported = !options.isEmpty();
+    QString desired;
+    if (supported) {
+        const auto current = m_text.effort->isEnabled() ? m_text.effort->currentData().toString() : QString();
+        const auto saved = m_settings.aiConfiguration();
+        const bool sameProvider = saved.baseUrl.trimmed().compare(draft.baseUrl.trimmed(), Qt::CaseInsensitive) == 0 &&
+                                  saved.model.trimmed().compare(draft.model.trimmed(), Qt::CaseInsensitive) == 0;
+        const auto savedOption = ai::AiService::effectiveReasoningOption(saved);
+        if (options.contains(current)) desired = current;
+        else if (sameProvider && options.contains(savedOption)) desired = savedOption;
+        else desired = options.first();
+    }
+    {
+        const QSignalBlocker blocker(m_text.effort);
+        m_text.effort->clear();
+        if (supported) {
+            for (const auto& option : options) m_text.effort->addItem(ai::AiService::reasoningOptionLabel(option), option);
+            m_text.effort->setCurrentIndex(std::max(0, m_text.effort->findData(desired)));
+        } else {
+            m_text.effort->addItem(tr("Not applicable"), QString());
+            m_text.effort->setCurrentIndex(0);
+        }
+    }
     m_text.effort->setEnabled(supported);
     m_text.effort->setToolTip(supported
         ? tr("More reasoning may improve accuracy and increase token use and waiting time. It does not guarantee a better answer.")

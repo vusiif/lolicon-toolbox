@@ -220,9 +220,16 @@ void TestUi::lossyRecoveryWorkflow()
     QVERIFY(page.grab().save("mojibake-lossy.png"));
     // Default mode is WholeSection (Route A): sends raw damaged sections and realigns replies.
     auto* aiMode = page.findChild<ElaComboBox*>("mojibakeAiMode");
+    auto* aiReasoning = page.findChild<ElaComboBox*>("mojibakeAiReasoning");
     auto* polish = page.findChild<ElaPushButton*>("mojibakeAiPolish");
     QVERIFY(aiMode && aiMode->isVisible() && aiMode->currentIndex() == 0);
+    QVERIFY(aiReasoning && !aiReasoning->isVisible()); // unknown mock endpoint hides reasoning selector
     QVERIFY(polish && !polish->isVisible());
+    // Verify reasoning hints across provider tiers without network calls.
+    QVERIFY(MojibakeAi::reasoningHint({.baseUrl = "https://example.com/v1", .model = "unknown"}).isEmpty());
+    QVERIFY(MojibakeAi::reasoningHint({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .thinking = false}).contains(QString::fromUtf8("思考已关闭")));
+    QVERIFY(MojibakeAi::reasoningHint({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .thinking = true, .reasoningEffort = "high"}).contains(QString::fromUtf8("高")));
+    QVERIFY(MojibakeAi::reasoningHint({.baseUrl = "https://api.xiaomimimo.com/v1", .model = "mimo-v2.6-flash", .thinking = true}).contains(QString::fromUtf8("限额思考")));
     {
         const auto local = mojibake::LossyGbkRecovery::recover(damaged);
         QCOMPARE(local.text.size(), truth.size());  // Qt's decoder replaces per byte: counts are exact
@@ -363,6 +370,26 @@ void TestUi::lossyRecoveryWorkflow()
     filePage->exportCopy(copy); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoverySave")->isEnabled(), 5000);
     { QFile file(copy); QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(QString::fromUtf8(file.readAll()), truth); }
     QVERIFY(page.grab().save("file-recovery-lossy-ai.png"));
+    // Verified model enables per-page reasoning selector, updates hint, and sends thinking on the wire.
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "mimo-v2.6-flash", .apiKey = "test-only-key", .thinking = false, .reasoningEffort = "off"}));
+    page.findChild<ElaPushButton*>("mojibakeTextMode")->click();
+    QVERIFY(aiReasoning->isVisible());
+    QCOMPARE(aiReasoning->currentData().toString(), QString("off"));
+    QVERIFY(page.findChild<QLabel*>("mojibakeAiHint")->text().contains(QString::fromUtf8("思考已关闭")));
+    aiReasoning->setCurrentIndex(aiReasoning->findData("on"));
+    QCOMPARE(aiReasoning->currentData().toString(), QString("on"));
+    QVERIFY(page.findChild<QLabel*>("mojibakeAiHint")->text().contains(QString::fromUtf8("限额思考")));
+    server.onRequest = [&](const QByteArray&) {
+        server.response = TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"status", "recovered"}, {"confidence", "high"}, {"reason", "Section."}, {"recovered_text", truth}
+        }).toJson(QJsonDocument::Compact)));
+    };
+    aiMode->setCurrentIndex(0);
+    aiAnalyze->click();
+    QTRY_VERIFY2_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), qPrintable(page.findChild<QLabel*>("mojibakeAiStatus")->text()), 10000);
+    const auto sentWithThinking = QJsonDocument::fromJson(server.lastBody).object();
+    QCOMPARE(sentWithThinking.value("thinking").toObject().value("type").toString(), QString("enabled"));
+    QCOMPARE(sentWithThinking.value("max_completion_tokens").toInt(), ai::AiService::MiMoRepairMaxOutput);
 }
 void TestUi::modelListingWorkflow()
 {
@@ -380,10 +407,25 @@ void TestUi::modelListingWorkflow()
     QVERIFY(effort->isEnabled()); effort->setCurrentIndex(effort->findData("high"));
     page.findChild<ElaPushButton*>("aiSaveSettings")->click();
     QCOMPARE(settings.aiConfiguration().reasoningEffort, QString("high"));
+    QVERIFY(!settings.aiConfiguration().thinking);
+    url->setText("https://api.deepseek.com"); models->setEditText("deepseek-flash");
+    QVERIFY(effort->isEnabled()); QCOMPARE(effort->count(), 4);
+    effort->setCurrentIndex(effort->findData("low"));
+    page.findChild<ElaPushButton*>("aiSaveSettings")->click();
+    QVERIFY(settings.aiConfiguration().thinking);
+    QCOMPARE(settings.aiConfiguration().reasoningEffort, QString("low"));
+    url->setText("https://api.xiaomimimo.com/v1"); models->setEditText("mimo-v2.6-flash");
+    QVERIFY(effort->isEnabled()); QCOMPARE(effort->count(), 2);
+    effort->setCurrentIndex(effort->findData("on"));
+    page.findChild<ElaPushButton*>("aiSaveSettings")->click();
+    QVERIFY(settings.aiConfiguration().thinking);
+    QCOMPARE(settings.aiConfiguration().reasoningEffort, QString("on"));
     QCOMPARE(server.requests, 0);
     url->setText(server.url()); key->setText("test-only-key");
+    models->setEditText("glm-5.3-flash");
     QVERIFY(!effort->isEnabled());
     models->setEditText("");
+    QVERIFY(!effort->isEnabled());
     QVERIFY(models->isEditable()); QCOMPARE(server.requests, 0);
     fetch->click(); QTRY_COMPARE_WITH_TIMEOUT(models->count(), 2, 3000);
     QVERIFY(models->currentText().isEmpty());

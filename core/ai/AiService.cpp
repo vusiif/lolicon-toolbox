@@ -22,6 +22,9 @@ bool glmFlash(const Configuration& c) {
     return QUrl(c.baseUrl.trimmed(), QUrl::StrictMode).host().compare("open.bigmodel.cn", Qt::CaseInsensitive) == 0 &&
            c.model.trimmed().compare("glm-5.3-flash", Qt::CaseInsensitive) == 0;
 }
+bool deepseek(const Configuration& c) {
+    return QUrl(c.baseUrl.trimmed(), QUrl::StrictMode).host().compare("api.deepseek.com", Qt::CaseInsensitive) == 0;
+}
 std::optional<Reply> parseReplyObject(const QJsonObject& outer, const bool allowOutputLimited) {
     if (outer.contains("error")) return {};
     const auto choices = outer.value("choices").toArray();
@@ -232,15 +235,57 @@ void AiService::readEvents(const QByteArray& bytes) {
     }
 }
 QStringList AiService::reasoningEfforts(const Configuration& c) {
-    return glmFlash(c) ? QStringList{"low", "high", "max"} : QStringList{};
+    if (glmFlash(c)) return QStringList{"low", "high", "max"};
+    if (deepseek(c)) return QStringList{"off", "low", "high", "max"};
+    if (mimo(c)) return QStringList{"off", "on"};
+    return {};
+}
+QString AiService::effectiveReasoningOption(const Configuration& c) {
+    if (glmFlash(c)) return reasoningEfforts(c).contains(c.reasoningEffort) ? c.reasoningEffort : QStringLiteral("low");
+    if (deepseek(c)) {
+        if (!c.thinking) return QStringLiteral("off");
+        return QStringList{"low", "high", "max"}.contains(c.reasoningEffort) ? c.reasoningEffort : QStringLiteral("high");
+    }
+    if (mimo(c)) return c.thinking ? QStringLiteral("on") : QStringLiteral("off");
+    return {};
+}
+Configuration AiService::withReasoningOption(Configuration c, const QString& option) {
+    if (glmFlash(c)) {
+        c.thinking = false;
+        c.reasoningEffort = reasoningEfforts(c).contains(option) ? option : QStringLiteral("low");
+    } else if (deepseek(c)) {
+        if (QStringList{"low", "high", "max"}.contains(option)) {
+            c.thinking = true;
+            c.reasoningEffort = option;
+        } else {
+            c.thinking = false;
+            c.reasoningEffort = QStringLiteral("off");
+        }
+    } else if (mimo(c)) {
+        c.thinking = (option == QLatin1String("on"));
+        c.reasoningEffort = c.thinking ? QStringLiteral("on") : QStringLiteral("off");
+    }
+    return c;
+}
+QString AiService::reasoningOptionLabel(const QString& option) {
+    if (option == QLatin1String("off")) return tr("Off");
+    if (option == QLatin1String("on")) return tr("On (bounded)");
+    if (option == QLatin1String("low")) return tr("Low");
+    if (option == QLatin1String("high")) return tr("High");
+    if (option == QLatin1String("max")) return tr("Maximum");
+    return option;
 }
 QByteArray AiService::requestBody(const Configuration& c, const QJsonArray& messages, const bool boundedThinking) {
     QJsonObject body{{"model", c.model.trimmed()}, {"messages", messages}, {"stream", true}};
     if (mimo(c)) {
         body.insert("thinking", QJsonObject{{"type", c.thinking ? "enabled" : "disabled"}});
         if (c.thinking && boundedThinking) body.insert("max_completion_tokens", MiMoRepairMaxOutput);
-    } else if (!c.thinking && QUrl(c.baseUrl.trimmed(), QUrl::StrictMode).host().toLower() == "api.deepseek.com") {
-        body.insert("thinking", QJsonObject{{"type", "disabled"}});
+    } else if (deepseek(c)) {
+        if (!c.thinking) {
+            body.insert("thinking", QJsonObject{{"type", "disabled"}});
+        } else if (QStringList{"low", "high", "max"}.contains(c.reasoningEffort)) {
+            body.insert("reasoning_effort", c.reasoningEffort);
+        }
     }
     // Only a verified endpoint/model gets provider-specific controls. GLM 5.3
     // Flash cannot disable thinking; use its documented low effort for the

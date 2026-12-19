@@ -56,6 +56,9 @@ public:
     static QString languageName(const QString& locale);
     static QString validate(const Configuration&);
     static QStringList reasoningEfforts(const Configuration&);
+    static QString effectiveReasoningOption(const Configuration&);
+    static Configuration withReasoningOption(Configuration, const QString& option);
+    static QString reasoningOptionLabel(const QString& option);
     static QUrl endpoint(const QString& baseUrl);
     static QUrl modelsEndpoint(const QString& baseUrl);
     static std::optional<QStringList> parseModels(const QByteArray&);

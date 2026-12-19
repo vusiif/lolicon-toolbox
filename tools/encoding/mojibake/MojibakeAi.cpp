@@ -306,7 +306,10 @@ MojibakeAi::MojibakeAi(AppSettings* settings, QObject* parent) : QObject(parent)
     }
     m_ticker.setInterval(1000);
     connect(&m_ticker, &QTimer::timeout, this, [this] { updateStatus(); emit changed(); });
-    if (m_settings) connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] { m_estimateCache = {}; });
+    if (m_settings) connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] {
+        m_reasoningOption.clear();
+        m_estimateCache = {};
+    });
 }
 MojibakeAi::~MojibakeAi() {
     cancelGuided(this, true);
@@ -331,6 +334,22 @@ QString MojibakeAi::target() const {
     if (!m_settings) return {};
     const auto c = m_settings->aiConfiguration();
     return c.baseUrl + " · " + c.model;
+}
+ai::Configuration MojibakeAi::effectiveConfiguration() const {
+    if (!m_settings) return {};
+    auto c = m_settings->aiConfiguration();
+    if (!m_reasoningOption.isEmpty() && !ai::AiService::reasoningEfforts(c).isEmpty()) {
+        c = ai::AiService::withReasoningOption(std::move(c), m_reasoningOption);
+    }
+    return c;
+}
+void MojibakeAi::setReasoningOption(const QString& option) {
+    if (m_reasoningOption == option) return;
+    m_reasoningOption = option;
+    m_estimateCache.usageValid = false;
+}
+QString MojibakeAi::reasoningOption() const {
+    return ai::AiService::effectiveReasoningOption(effectiveConfiguration());
 }
 void MojibakeAi::setRefinementMode(const RefinementMode mode) {
     if (m_mode == mode) return;
@@ -394,7 +413,7 @@ QString formatConsumptionEstimate(const qint64 bytes, const qint64 requests, con
 QString MojibakeAi::consumptionEstimate(const LossyRecovery& local) const {
     if (!m_settings) return {};
     const auto totals = computeEstimateTotals(local, m_settings->locale(), m_mode);
-    return formatConsumptionEstimate(totals.bytes, totals.requests, m_settings->aiOutputUsage(m_settings->aiConfiguration()));
+    return formatConsumptionEstimate(totals.bytes, totals.requests, m_settings->aiOutputUsage(effectiveConfiguration()));
 }
 QString MojibakeAi::consumptionEstimate(const std::shared_ptr<const LossyRecovery>& local) const {
     if (!m_settings || !local) return {};
@@ -407,7 +426,7 @@ QString MojibakeAi::consumptionEstimate(const std::shared_ptr<const LossyRecover
                            .chunks = totals.chunks, .valid = true, .usageValid = false};
     }
     m_estimateCache.estimate = formatConsumptionEstimate(
-        m_estimateCache.bytes, m_estimateCache.requests, m_settings->aiOutputUsage(m_settings->aiConfiguration()));
+        m_estimateCache.bytes, m_estimateCache.requests, m_settings->aiOutputUsage(effectiveConfiguration()));
     m_estimateCache.usageValid = true;
     return m_estimateCache.estimate;
 }
@@ -477,9 +496,23 @@ QString MojibakeAi::heavyDamageWarning(const LossyRecovery& local) {
     if (local.text.isEmpty()) return {};
     const double lost = static_cast<double>(local.unknown) / static_cast<double>(local.text.size());
     if (lost < HeavyLoss) return {};
-    return tr("Heavy damage: %1% of the characters lost every byte. In tests with damage like this, AI guessed only about "
-              "1 in 25 lost characters right and did not make the text more accurate; its fills make the text look complete, "
-              "not correct.").arg(qRound(100 * lost));
+    return tr("Heavy damage: %1% of the characters lost every byte. Lost characters cannot be proven from bytes and results vary "
+              "sharply by model tier: lightweight or non-reasoning models rarely restore fully lost spans accurately, while "
+              "stronger reasoning models with whole-section alignment recover more context but still produce guesses rather than "
+              "verified originals.").arg(qRound(100 * lost));
+}
+QString MojibakeAi::reasoningHint(const ai::Configuration& config) {
+    const auto options = ai::AiService::reasoningEfforts(config);
+    if (options.isEmpty()) return {};
+    const auto option = ai::AiService::effectiveReasoningOption(config);
+    if (option == QLatin1String("off")) {
+        return tr("Reasoning is off (faster, lower token use). Enabling reasoning may improve accuracy on heavily damaged text at higher latency and cost.");
+    }
+    if (option == QLatin1String("on")) {
+        return tr("Bounded thinking is enabled: may improve accuracy with higher latency and token usage; if reasoning stalls or hits the output cap, the request retries once without thinking.");
+    }
+    return tr("Reasoning effort: %1. Higher reasoning may improve accuracy on damaged text, but increases waiting time and token usage.")
+        .arg(ai::AiService::reasoningOptionLabel(option));
 }
 void MojibakeAi::reset() {
     ++m_generation;
@@ -547,7 +580,7 @@ void MojibakeAi::suggest(const QString& original, const QList<Candidate>& candid
     m_running[0] = 0;
     updateStatus();
     const auto generation = m_generation;
-    m_services[0]->analyze(m_settings->aiConfiguration(), buildSuggestRequest(context, m_settings->locale(), candidates.size()));
+    m_services[0]->analyze(effectiveConfiguration(), buildSuggestRequest(context, m_settings->locale(), candidates.size()));
     if (generation == m_generation && m_busy) emit changed();  // A synchronous failure has already reported.
 }
 void MojibakeAi::refine(const std::shared_ptr<const LossyRecovery>& local) {
@@ -652,7 +685,7 @@ void MojibakeAi::dispatchReview() {
     const auto generation = m_generation;
     m_running.front() = index;
     ++m_requests;
-    auto config = m_settings->aiConfiguration();
+    auto config = effectiveConfiguration();
     m_requestConfigurations.front() = config;
     m_requestConfigurations.front().apiKey.clear();
     m_services.front()->analyze(config, buildReviewRequest(request, m_settings->locale()));
@@ -750,7 +783,7 @@ void MojibakeAi::dispatchPolish() {
     const auto generation = m_generation;
     m_running.front() = index;
     ++m_requests;
-    auto config = m_settings->aiConfiguration();
+    auto config = effectiveConfiguration();
     m_requestConfigurations.front() = config;
     m_requestConfigurations.front().apiKey.clear();
     m_services.front()->analyze(config, buildPolishRequest(request, m_settings->locale()));
@@ -942,7 +975,7 @@ void MojibakeAi::dispatch() {
                 : refineRequest(*m_local, chunk.textBegin, chunk.textEnd, next + 1, static_cast<int>(m_chunks.size()), m_glossary);
             if (!m_context) { context.remove("before"); context.remove("after"); context.remove("glossary"); }
         }
-        auto config = m_settings->aiConfiguration();
+        auto config = effectiveConfiguration();
         m_requestConfigurations[i] = config;
         m_requestConfigurations[i].apiKey.clear();
         ++m_requests;

@@ -19,6 +19,7 @@ toolbox_add_tool(
     UI ToolMojibake
     UI_SOURCES MojibakePage.h MojibakePage.cpp TextFileRecoveryPage.h TextFileRecoveryPage.cpp
         FilenameRecoveryPage.h FilenameRecoveryPage.cpp ClipboardSourcePage.h ClipboardSourcePage.cpp
-        DiagnosticReportWidget.h DiagnosticReportWidget.cpp RecoveryWorkspace.h RecoveryWorkspace.cpp MojibakeAi.h MojibakeAi.cpp
+        DiagnosticReportWidget.h DiagnosticReportWidget.cpp RecoveryWorkspace.h RecoveryWorkspace.cpp
+        MojibakeAi.h MojibakeAi.cpp MojibakeAiPanel.h MojibakeAiPanel.cpp
     UI_LIBS RecoveryReporting Qt6::Concurrent
 )

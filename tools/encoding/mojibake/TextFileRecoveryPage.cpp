@@ -2,6 +2,7 @@
 #include "DiagnosticReportWidget.h"
 #include "LossyGbkRecovery.h"
 #include "MojibakeAi.h"
+#include "MojibakeAiPanel.h"
 #include "MojibakePage.h"
 #include "RecoveryWorkspace.h"
 #include "UiTheme.h"
@@ -68,21 +69,11 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     m_workspace = new RecoveryWorkspace("fileRecovery", "fileRecoveryPreview", resultCard);
     m_workspace->setPreviewLimit(PreviewCharacters);
     m_save = button("fileRecoverySave"); ui::primaryButton(m_save);
-    m_aiAnalyze = button("fileRecoveryAiAnalyze");
-    m_aiReview = button("fileRecoveryAiReview"); m_aiReview->hide();
-    m_aiPolish = button("fileRecoveryAiPolish"); m_aiPolish->hide();
-    m_aiMode = new ElaComboBox(resultCard); m_aiMode->setObjectName("fileRecoveryAiMode");
-    m_aiMode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::WholeSection));
-    m_aiMode->addItem({}, static_cast<int>(MojibakeAi::RefinementMode::MarkedUnits));
-    m_aiMode->setCurrentIndex(0);
-    m_aiMode->hide();
-    m_ai->setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
-    m_aiCancel = button("fileRecoveryAiCancel"); m_aiCancel->hide();
-    m_aiReceived = button("fileRecoveryAiReceived"); m_aiReceived->hide();
+    m_aiPanel = new MojibakeAiPanel(QStringLiteral("fileRecovery"), resultCard, this, m_ai, settings, this);
     m_detailsToggle = button("fileRecoveryDetailsToggle"); m_detailsToggle->setCheckable(true);
     auto* resultActions = new QHBoxLayout; resultActions->setSpacing(8);
-    resultActions->addWidget(m_save); resultActions->addWidget(m_aiAnalyze); resultActions->addWidget(m_aiMode);
-    resultActions->addWidget(m_aiCancel); resultActions->addWidget(m_aiReceived);
+    resultActions->addWidget(m_save);
+    m_aiPanel->addPrimaryActions(resultActions);
     resultActions->addStretch(); resultActions->addWidget(m_detailsToggle);
     m_outputLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
     m_output = new ElaComboBox(resultCard); m_output->setObjectName("fileRecoveryOutputEncoding");
@@ -94,22 +85,17 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     auto* saveOptions = new QHBoxLayout; saveOptions->setSpacing(8);
     saveOptions->addWidget(m_outputLabel); saveOptions->addWidget(m_output); saveOptions->addSpacing(12);
     saveOptions->addWidget(m_newlineLabel); saveOptions->addWidget(m_newlines); saveOptions->addSpacing(12); saveOptions->addWidget(m_bom); saveOptions->addStretch();
-    m_aiHint = ui::label({}, 9, ui::Tone::Secondary, resultCard); m_aiHint->setObjectName("fileRecoveryAiHint");
-    m_aiStatus = ui::label({}, 10, ui::Tone::Secondary, resultCard); m_aiStatus->setObjectName("fileRecoveryAiStatus");
-    m_aiProgress = new ElaProgressBar(resultCard); m_aiProgress->setObjectName("fileRecoveryAiProgress");
-    m_aiProgress->setTextVisible(false); m_aiProgress->setFixedHeight(6); m_aiProgress->hide();
     m_detailsBox = new QWidget(resultCard);
     auto* detailsLayout = new QVBoxLayout(m_detailsBox); detailsLayout->setContentsMargins(0, 0, 0, 0); detailsLayout->setSpacing(8);
     m_details = new ElaPlainTextEdit(m_detailsBox); m_details->setObjectName("fileRecoveryDetails"); m_details->setReadOnly(true); m_details->setMinimumHeight(130);
     m_report = new DiagnosticReportWidget(m_detailsBox); m_report->setObjectName("fileDiagnosticReport");
     detailsLayout->addWidget(m_details); detailsLayout->addWidget(m_report);
     m_detailsBox->hide();
-    auto* followUpActions = new QHBoxLayout; followUpActions->setSpacing(8);
-    followUpActions->addWidget(m_aiPolish); followUpActions->addWidget(m_aiReview); followUpActions->addStretch();
     resultLayout->addWidget(m_resultLabel); resultLayout->addWidget(m_workspace, 1); resultLayout->addLayout(resultActions);
-    resultLayout->addLayout(followUpActions);
-    resultLayout->addLayout(saveOptions); resultLayout->addWidget(m_aiHint); resultLayout->addWidget(m_aiStatus);
-    resultLayout->addWidget(m_aiProgress); resultLayout->addWidget(m_detailsBox);
+    resultLayout->addLayout(m_aiPanel->createFollowUpLayout());
+    resultLayout->addLayout(saveOptions);
+    m_aiPanel->addFeedback(resultLayout);
+    resultLayout->addWidget(m_detailsBox);
     layout->addWidget(resultCard, 1);
     connect(m_open, &ElaPushButton::clicked, this, [this] {
         QPointer<TextFileRecoveryPage> safeThis(this);
@@ -132,18 +118,8 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
         dialog.setOption(QFileDialog::DontConfirmOverwrite); // Backend always rejects existing paths.
         if (dialog.exec() == QDialog::Accepted && safeThis && !dialog.selectedFiles().isEmpty()) safeThis->exportCopy(dialog.selectedFiles().first());
     });
-    connect(m_aiAnalyze, &ElaPushButton::clicked, this, &TextFileRecoveryPage::requestAi);
-    connect(m_aiMode, &QComboBox::currentIndexChanged, this, [this](const int idx) {
-        if (idx < 0 || m_ai->busy()) return;
-        m_ai->setRefinementMode(static_cast<MojibakeAi::RefinementMode>(m_aiMode->itemData(idx).toInt()));
-        updateAiControls();
-    });
-    connect(m_aiReview, &ElaPushButton::clicked, this, [this] { MojibakePage::requestReadableContext(this, m_ai); });
-    connect(m_aiPolish, &ElaPushButton::clicked, m_ai, &MojibakeAi::polish);
-    connect(m_aiCancel, &ElaPushButton::clicked, m_ai, &MojibakeAi::cancel);
-    connect(m_aiReceived, &ElaPushButton::clicked, this, [this] { MojibakePage::showReceivedOutput(this, m_ai->receivedText()); });
+    connect(m_aiPanel, &MojibakeAiPanel::analyzeRequested, this, &TextFileRecoveryPage::requestAi);
     connect(m_ai, &MojibakeAi::changed, this, &TextFileRecoveryPage::aiChanged);
-    if (m_settings) connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] { m_ai->reset(); });
     m_progressPoll.setInterval(150);
     connect(&m_progressPoll, &QTimer::timeout, this, [this] {
         const int value = m_analysisProgress->load();
@@ -227,12 +203,7 @@ void TextFileRecoveryPage::refreshCards() {
         }
         cards << w;
     }
-    WorkspaceCandidate ai;
-    if (m_ai->hasResult()) {
-        ai.title = m_ai->refined() ? tr("AI refined text") : tr("AI suggestion");
-        ai.badge = "AI"; ai.text = m_ai->text(); ai.evidence = m_ai->evidence();
-        ai.subtitle = m_ai->refined() ? tr("Checked against the surviving bytes") : tr("Semantic guess, not byte-verified");
-    }
+    const auto ai = m_aiPanel->card();
     m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr);
     m_aiRevision = m_ai->revision();
 }
@@ -311,39 +282,20 @@ void TextFileRecoveryPage::aiChanged() {
     updateAiControls();
 }
 void TextFileRecoveryPage::updateAiControls() {
-    const bool configured = m_ai->configured(), busy = m_ai->busy();
     const bool lossyFile = lossyTop();
-    const int chunks = lossyFile ? m_ai->cachedChunkCount(m_result.candidates.first().lossy) : 0;
     const auto plain = std::ranges::find_if(m_result.candidates, [](const auto& c) { return c.repairPath.isEmpty(); });
     const bool small = !m_result.candidates.isEmpty() &&
         (plain != m_result.candidates.end() ? plain->text : m_result.candidates.first().text).toUtf8().size() <= MaxSuggestionBytes;
-    m_aiAnalyze->setText(lossyFile ? MojibakePage::tr("AI refinement (%n chunk(s))", nullptr, chunks) : MojibakePage::tr("AI deep analysis"));
-    m_aiAnalyze->setEnabled(configured && !busy && !m_analysis.isRunning() && (lossyFile ? chunks > 0 : small));
-    m_aiMode->setVisible(lossyFile && !m_analysis.isRunning());
-    m_aiMode->setEnabled(!busy && !m_analysis.isRunning());
-    const int polishChunks = lossyFile ? m_ai->polishCount() : 0;
-    m_aiPolish->setText(MojibakePage::tr("Residual polish (%n section(s))", nullptr, polishChunks));
-    m_aiPolish->setVisible(configured && lossyFile && !m_analysis.isRunning() && m_ai->canPolish());
-    m_aiReview->setText(MojibakePage::tr("Review with readable context…"));
-    m_aiReview->setVisible(configured && lossyFile && !m_analysis.isRunning() && m_ai->canReview());
-    m_aiCancel->setVisible(busy);
-    m_aiReceived->setText(MojibakePage::tr("Received AI output"));
-    m_aiReceived->setVisible(!m_ai->receivedText().isEmpty());
-    if (!configured) m_aiHint->setText(MojibakePage::tr("Configure the AI API address and model in Settings first. Local analysis does not upload text."));
-    else if (lossyFile) {
-        QString hint = m_ai->refinementMode() == MojibakeAi::RefinementMode::WholeSection
-            ? MojibakePage::tr("AI refinement sends the raw damaged text in %n section(s) to %1, three at a time, then realigns each reply to surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target())
-            : MojibakePage::tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
-        hint += '\n' + m_ai->consumptionEstimate(m_result.candidates.first().lossy);
-        if (const auto warning = MojibakeAi::heavyDamageWarning(*m_result.candidates.first().lossy); !warning.isEmpty()) hint += '\n' + warning;
-        m_aiHint->setText(hint);
-    }
-    else if (m_result.candidates.isEmpty()) m_aiHint->setText(tr("Analyze a file first. AI is used only when you click it."));
-    else if (!small) m_aiHint->setText(tr("AI suggestions are limited to 16 KiB of text. Damaged GBK files can be refined in chunks of any size."));
-    else m_aiHint->setText(tr("Clicking AI analysis sends the decoded text and local candidates to %1.").arg(m_ai->target()));
-    m_aiStatus->setText(m_ai->status()); m_aiStatus->setVisible(!m_ai->status().isEmpty());
-    m_aiProgress->setVisible(busy && m_ai->refined());
-    m_aiProgress->setRange(0, std::max(1, m_ai->progressMaximum())); m_aiProgress->setValue(m_ai->progress());
+    QString nonLossyHint;
+    if (m_result.candidates.isEmpty()) nonLossyHint = tr("Analyze a file first. AI is used only when you click it.");
+    else if (!small) nonLossyHint = tr("AI suggestions are limited to 16 KiB of text. Damaged GBK files can be refined in chunks of any size.");
+    else nonLossyHint = tr("Clicking AI analysis sends the decoded text and local candidates to %1.").arg(m_ai->target());
+    m_aiPanel->update({
+        .analyzing = m_analysis.isRunning(),
+        .canSuggest = small,
+        .lossy = lossyFile ? m_result.candidates.first().lossy : nullptr,
+        .nonLossyHint = std::move(nonLossyHint),
+    });
 }
 void TextFileRecoveryPage::dragEnterEvent(QDragEnterEvent* event) {
     if (!singleFile(event->mimeData()).isEmpty()) event->acceptProposedAction();
@@ -364,9 +316,7 @@ void TextFileRecoveryPage::retranslate() {
     m_outputLabel->setText(tr("Output encoding")); m_newlineLabel->setText(tr("Output newlines"));
     m_newlines->setItemText(0, tr("Preserve original")); m_newlines->setItemText(1, "LF"); m_newlines->setItemText(2, "CRLF");
     m_bom->setText(tr("Write BOM (defaults to source BOM presence)"));
-    m_aiCancel->setText(MojibakePage::tr("Cancel AI"));
-    m_aiMode->setItemText(0, MojibakePage::tr("Whole-section alignment (recommended)"));
-    m_aiMode->setItemText(1, MojibakePage::tr("Span-by-span fills (legacy)"));
+    m_aiPanel->retranslate();
     m_workspace->setPlaceholder(tr("Results appear here after a file is analyzed."));
     refreshCards(); refresh();
 }

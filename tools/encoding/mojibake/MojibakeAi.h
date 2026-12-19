@@ -72,6 +72,9 @@ public:
     ~MojibakeAi() override;
     bool configured() const;
     QString target() const;  // "address · model"
+    ai::Configuration effectiveConfiguration() const;
+    void setReasoningOption(const QString& option);
+    QString reasoningOption() const;
     bool busy() const { return m_busy; }
     static int chunkCount(const mojibake::LossyRecovery& local);
     static int chunkCount(const mojibake::LossyRecovery& local, RefinementMode mode);
@@ -89,6 +92,8 @@ public:
     static constexpr double HeavyLoss = 0.2;
     // A warning for the AI hint when local is that damaged, otherwise empty.
     static QString heavyDamageWarning(const mojibake::LossyRecovery& local);
+    // Provider-adaptive reasoning latency/cost hint for the current configuration.
+    static QString reasoningHint(const ai::Configuration& config);
     void suggest(const QString& original, const QList<mojibake::Candidate>& candidates, bool possibleLoss);
     void refine(const std::shared_ptr<const mojibake::LossyRecovery>& local);
     bool canReview() const;
@@ -179,6 +184,7 @@ private:
     Suggestion m_reply;
     QString m_text, m_status, m_lastError;
     QString m_received;
+    QString m_reasoningOption;
     QJsonObject m_readableContext;
     QString m_reviewStatus, m_polishStatus;
     QByteArray m_evidence;

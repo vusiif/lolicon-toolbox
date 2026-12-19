@@ -8,7 +8,6 @@
 #include <functional>
 #include <memory>
 class AppSettings;
-class ElaComboBox;
 class ElaPlainTextEdit;
 class ElaPushButton;
 class ElaProgressBar;
@@ -19,6 +18,7 @@ class QStackedWidget;
 class DiagnosticReportWidget;
 class RecoveryWorkspace;
 class MojibakeAi;
+class MojibakeAiPanel;
 class TextFileRecoveryPage;
 struct WorkspaceCandidate;
 class MojibakePage : public ToolPage {
@@ -55,16 +55,15 @@ private:
     TextFileRecoveryPage* m_filePage;
     std::array<ElaPushButton*, 4> m_modes;
     QButtonGroup* m_modeGroup;
-    QLabel *m_title, *m_description, *m_inputLabel, *m_inputHint, *m_outputLabel, *m_status, *m_aiHint, *m_aiStatus;
+    QLabel *m_title, *m_description, *m_inputLabel, *m_inputHint, *m_outputLabel, *m_status;
     ElaPlainTextEdit *m_input, *m_process;
-    ElaPushButton *m_analyze, *m_clear, *m_cancel, *m_copy, *m_details, *m_aiAnalyze, *m_aiCancel, *m_aiReceived;
-    ElaPushButton *m_aiReview, *m_aiPolish;
-    ElaComboBox* m_aiMode;
-    ElaProgressBar *m_progress, *m_aiProgress;
+    ElaPushButton *m_analyze, *m_clear, *m_cancel, *m_copy, *m_details;
+    ElaProgressBar* m_progress;
     QWidget* m_detailsBox;
     RecoveryWorkspace* m_workspace;
     DiagnosticReportWidget* m_report;
     MojibakeAi* m_ai;
+    MojibakeAiPanel* m_aiPanel;
     QFutureWatcher<mojibake::Result> m_watcher;
     mojibake::Cancellation m_cancellation;
     std::shared_ptr<std::atomic_int> m_analysisProgress;

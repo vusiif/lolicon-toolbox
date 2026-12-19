@@ -57,9 +57,10 @@ void TestAi::configuration() {
     QTemporaryDir dir;
     const auto path = dir.filePath("settings.ini");
     const QString fakeKey = "test-only-not-a-real-key";
-    { AppSettings settings(path); QVERIFY(settings.setAiConfiguration({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = fakeKey, .reasoningEffort = "high"})); }
+    { AppSettings settings(path); QVERIFY(settings.setAiConfiguration({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = fakeKey, .thinking = true, .reasoningEffort = "high"})); }
     AppSettings restored(path);
     QCOMPARE(restored.aiConfiguration().apiKey, fakeKey);
+    QVERIFY(restored.aiConfiguration().thinking);
     QCOMPARE(restored.aiConfiguration().reasoningEffort, QString("high"));
     auto usageConfig = restored.aiConfiguration();
     QVERIFY(restored.aiOutputUsage(usageConfig).isEmpty());
@@ -69,6 +70,7 @@ void TestAi::configuration() {
     restored.sync();
     QCOMPARE(AppSettings(path).aiOutputUsage(usageConfig).last(), 23);
     usageConfig.reasoningEffort = "low"; QVERIFY(restored.aiOutputUsage(usageConfig).isEmpty());
+    usageConfig.thinking = false; usageConfig.reasoningEffort = "high"; QVERIFY(restored.aiOutputUsage(usageConfig).isEmpty());
     QFile file(path); QVERIFY(file.open(QIODevice::ReadOnly));
     QVERIFY(!file.readAll().contains(fakeKey.toUtf8()));
     file.close();
@@ -210,8 +212,32 @@ void TestAi::streaming() {
     // DeepSeek thinks by default and then needs minutes for a repair chunk.
     const auto deepseek = QJsonDocument::fromJson(AiService::requestBody({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .apiKey = ""}, messages)).object();
     QCOMPARE(deepseek.value("thinking").toObject().value("type").toString(), QString("disabled"));
-    // Asked for, the model's own default (thinking) is left alone.
-    QVERIFY(!QJsonDocument::fromJson(AiService::requestBody({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .apiKey = "", .thinking = true}, messages)).object().contains("thinking"));
+    // Asked for, the model's own default (thinking) is left alone, with explicit effort if set.
+    const auto deepseekThinking = QJsonDocument::fromJson(AiService::requestBody({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .apiKey = "", .thinking = true}, messages)).object();
+    QVERIFY(!deepseekThinking.contains("thinking"));
+    QCOMPARE(deepseekThinking.value("reasoning_effort").toString(), QString("low"));
+    // Provider-adaptive reasoning controls and round-trip helpers.
+    const Configuration dsBase{.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash"};
+    QCOMPARE(AiService::reasoningEfforts(dsBase), QStringList({"off", "low", "high", "max"}));
+    QCOMPARE(AiService::effectiveReasoningOption(dsBase), QString("off"));
+    const auto dsHigh = AiService::withReasoningOption(dsBase, "high");
+    QVERIFY(dsHigh.thinking); QCOMPARE(dsHigh.reasoningEffort, QString("high"));
+    QCOMPARE(AiService::effectiveReasoningOption(dsHigh), QString("high"));
+    const auto dsHighBody = QJsonDocument::fromJson(AiService::requestBody(dsHigh, messages)).object();
+    QVERIFY(!dsHighBody.contains("thinking"));
+    QCOMPARE(dsHighBody.value("reasoning_effort").toString(), QString("high"));
+    const auto dsOff = AiService::withReasoningOption(dsHigh, "off");
+    QVERIFY(!dsOff.thinking); QCOMPARE(AiService::effectiveReasoningOption(dsOff), QString("off"));
+    QCOMPARE(QJsonDocument::fromJson(AiService::requestBody(dsOff, messages)).object().value("thinking").toObject().value("type").toString(), QString("disabled"));
+    const Configuration mimoBase{.baseUrl = "https://api.xiaomimimo.com/v1", .model = "mimo-v2.6-flash"};
+    QCOMPARE(AiService::reasoningEfforts(mimoBase), QStringList({"off", "on"}));
+    QCOMPARE(AiService::effectiveReasoningOption(mimoBase), QString("off"));
+    const auto mimoOn = AiService::withReasoningOption(mimoBase, "on");
+    QVERIFY(mimoOn.thinking); QCOMPARE(AiService::effectiveReasoningOption(mimoOn), QString("on"));
+    const auto mimoOnBody = QJsonDocument::fromJson(AiService::requestBody(mimoOn, messages, true)).object();
+    QCOMPARE(mimoOnBody.value("thinking").toObject().value("type").toString(), QString("enabled"));
+    QCOMPARE(mimoOnBody.value("max_completion_tokens").toInt(), AiService::MiMoRepairMaxOutput);
+    QVERIFY(AiService::reasoningEfforts({.baseUrl = "https://example.com/v1", .model = "model"}).isEmpty());
     const auto content = QJsonDocument::fromJson(TestHttpServer::success(QString::fromUtf8("你好 😀"))).object().value("choices").toArray().first().toObject().value("message").toObject().value("content").toString();
     auto event = [](const QJsonObject& delta, const QJsonValue& finish = QJsonValue(QJsonValue::Null)) {
         return "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"delta", delta}, {"finish_reason", finish}}}}}).toJson(QJsonDocument::Compact) + "\r\n\r\n";

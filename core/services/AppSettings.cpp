@@ -277,7 +277,8 @@ QString usageKey(const ai::Configuration& c) {
     auto path = url.path();
     while (path.endsWith('/')) path.chop(1);
     url.setPath(path);
-    const auto identity = url.toString() + '\n' + c.model.trimmed() + '\n' + (c.thinking ? "model-default" : c.reasoningEffort);
+    const auto modeKey = c.thinking ? ("thinking:" + c.reasoningEffort) : c.reasoningEffort;
+    const auto identity = url.toString() + '\n' + c.model.trimmed() + '\n' + modeKey;
     return "AI/usage/" + QString::fromLatin1(QCryptographicHash::hash(identity.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
 }
@@ -300,6 +301,7 @@ ai::Configuration AppSettings::aiConfiguration() const {
     config.baseUrl = m_store->value("AI/baseUrl", "https://api.openai.com/v1").toString();
     config.model = m_store->value("AI/model").toString();
     config.apiKey = unprotectKey(m_store->value("AI/protectedKey").toByteArray());
+    config.thinking = m_store->value("AI/thinking", false).toBool();
     config.reasoningEffort = m_store->value("AI/reasoningEffort", "low").toString();
     return config;
 }
@@ -308,7 +310,10 @@ bool AppSettings::storeConfiguration(const QString& group, const ai::Configurati
     if (!protectKey(config.apiKey, encrypted)) return false;
     m_store->setValue(group + "/baseUrl", config.baseUrl.trimmed());
     m_store->setValue(group + "/model", config.model.trimmed());
-    if (group == "AI") m_store->setValue(group + "/reasoningEffort", config.reasoningEffort);
+    if (group == "AI") {
+        m_store->setValue(group + "/thinking", config.thinking);
+        m_store->setValue(group + "/reasoningEffort", config.reasoningEffort);
+    }
     if (encrypted.isEmpty()) m_store->remove(group + "/protectedKey");
     else m_store->setValue(group + "/protectedKey", encrypted);
     m_store->sync();
