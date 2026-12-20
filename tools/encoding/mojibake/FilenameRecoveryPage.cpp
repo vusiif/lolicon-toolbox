@@ -1,6 +1,7 @@
 #include "FilenameRecoveryPage.h"
 #include "DiagnosticReportWidget.h"
 #include "UiTheme.h"
+#include <ElaComboBox.h>
 #include <ElaScrollArea.h>
 #include <ElaPushButton.h>
 #include <ElaTreeView.h>
@@ -17,6 +18,7 @@
 #include <QEvent>
 #include <QPointer>
 #include <QtConcurrentRun>
+#include <array>
 using namespace mojibake;
 FilenameRecoveryPage::FilenameRecoveryPage(QWidget* parent) : QWidget(parent) {
     auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 12, 32, 28}, 12);
@@ -29,6 +31,24 @@ FilenameRecoveryPage::FilenameRecoveryPage(QWidget* parent) : QWidget(parent) {
     m_open = button("filenameOpen"); ui::primaryButton(m_open);
     m_rescan = button("filenameRescan"); m_cancel = button("filenameCancel"); m_export = button("filenameExport");
     auto* actions = new QHBoxLayout; actions->addWidget(m_open); actions->addWidget(m_rescan); actions->addWidget(m_cancel); actions->addStretch();
+    m_applyRecommended = button("filenameApplyRecommended");
+    m_restoreOriginals = button("filenameRestoreOriginals");
+    m_folderEncLabel = ui::label({}, 10, ui::Tone::Secondary, content);
+    m_folderEncoding = new ElaComboBox(content);
+    m_folderEncoding->setObjectName("filenameFolderEncoding");
+    const std::array<Encoding, 7> encChoices{
+        Encoding::Utf8, Encoding::Gbk, Encoding::ShiftJis, Encoding::Big5,
+        Encoding::EucKr, Encoding::Windows1252, Encoding::Latin1
+    };
+    const auto supported = EncodingConverter::supported(false);
+    for (const Encoding e : encChoices) {
+        if (supported.contains(e)) m_folderEncoding->addItem(EncodingConverter::name(e), static_cast<int>(e));
+    }
+    m_applyFolderEncoding = button("filenameApplyFolderEncoding");
+    auto* bulkRow = new QHBoxLayout; bulkRow->setSpacing(8);
+    bulkRow->addWidget(m_applyRecommended); bulkRow->addWidget(m_restoreOriginals);
+    bulkRow->addSpacing(8); bulkRow->addWidget(m_folderEncLabel); bulkRow->addWidget(m_folderEncoding); bulkRow->addWidget(m_applyFolderEncoding);
+    bulkRow->addStretch();
     m_tree = new ElaTreeView(content); m_tree->setObjectName("filenameTree"); m_tree->setMinimumHeight(260);
     m_tree->setAnimated(false); m_tree->setIndentation(24); m_tree->setUniformRowHeights(true);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection); m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -51,7 +71,7 @@ FilenameRecoveryPage::FilenameRecoveryPage(QWidget* parent) : QWidget(parent) {
     m_details = new ElaPlainTextEdit(content); m_details->setReadOnly(true); m_details->setMinimumHeight(130); m_details->setObjectName("filenameDetails");
     m_report = new DiagnosticReportWidget(content); m_report->setObjectName("nameDiagnosticReport");
     layout->addWidget(m_title); layout->addWidget(m_description); layout->addLayout(actions); layout->addWidget(m_path);
-    layout->addWidget(m_status); layout->addWidget(m_tree); layout->addLayout(candidatesRow); layout->addLayout(nameRow);
+    layout->addWidget(m_status); layout->addLayout(bulkRow); layout->addWidget(m_tree); layout->addLayout(candidatesRow); layout->addLayout(nameRow);
     layout->addWidget(m_report); layout->addWidget(m_details); layout->addWidget(m_export, 0, Qt::AlignLeft); layout->addStretch();
     connect(m_open, &ElaPushButton::clicked, this, [this] {
         QPointer<FilenameRecoveryPage> safeThis(this);
@@ -63,6 +83,23 @@ FilenameRecoveryPage::FilenameRecoveryPage(QWidget* parent) : QWidget(parent) {
     connect(m_name, &QLineEdit::returnPressed, this, [this] { setName(m_name->text()); });
     connect(m_original, &ElaPushButton::clicked, this, [this] {
         if (m_selected >= 0) setName(m_plan.entries[m_selected].relativePath.section('/', -1));
+    });
+    connect(m_applyRecommended, &ElaPushButton::clicked, this, [this] {
+        if (busy() || m_plan.entries.isEmpty()) return;
+        if (FilenameRecovery::applyRecommendedAll(m_plan) > 0) { m_copyResult = {}; refreshPlan(); refresh(); }
+    });
+    connect(m_restoreOriginals, &ElaPushButton::clicked, this, [this] {
+        if (busy() || m_plan.entries.isEmpty()) return;
+        if (FilenameRecovery::restoreAllOriginals(m_plan) > 0) { m_copyResult = {}; refreshPlan(); refresh(); }
+    });
+    connect(m_applyFolderEncoding, &ElaPushButton::clicked, this, [this] {
+        if (busy() || m_plan.entries.isEmpty() || m_folderEncoding->count() == 0) return;
+        int targetParent = -1;
+        if (m_selected >= 0 && m_selected < m_plan.entries.size()) {
+            targetParent = m_plan.entries[m_selected].directory ? m_selected : m_plan.entries[m_selected].parent;
+        }
+        const auto enc = static_cast<Encoding>(m_folderEncoding->currentData().toInt());
+        if (FilenameRecovery::applyDecodingToDirectory(m_plan, targetParent, enc) > 0) { m_copyResult = {}; refreshPlan(); refresh(); }
     });
     connect(m_tree->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex& index) {
         selectEntry(index.isValid() ? index.siblingAtColumn(0).data(Qt::UserRole).toInt() : -1);
@@ -149,7 +186,13 @@ void FilenameRecoveryPage::refresh() {
     const bool working = busy(); const auto validation = FilenameRecovery::validate(m_plan);
     m_report->setReport(working ? DiagnosticReport{} : DiagnosticReport::names(m_plan));
     m_open->setEnabled(!working); m_rescan->setEnabled(!working && !m_directory.isEmpty()); m_tree->setEnabled(!working);
-    m_cancel->setVisible(working); m_export->setEnabled(!working && !m_plan.root.isEmpty() && m_plan.error.isEmpty() && !m_plan.cancelled && validation.valid());
+    m_cancel->setVisible(working);
+    const bool hasPlan = !m_plan.root.isEmpty() && m_plan.error.isEmpty() && !m_plan.cancelled;
+    m_applyRecommended->setEnabled(!working && hasPlan && !m_plan.entries.isEmpty());
+    m_restoreOriginals->setEnabled(!working && hasPlan && !m_plan.entries.isEmpty());
+    m_folderEncoding->setEnabled(!working && hasPlan && !m_plan.entries.isEmpty());
+    m_applyFolderEncoding->setEnabled(!working && hasPlan && !m_plan.entries.isEmpty());
+    m_export->setEnabled(!working && hasPlan && validation.valid());
     const bool selected = m_selected >= 0 && m_selected < m_plan.entries.size();
     m_name->setEnabled(selected && !working); m_apply->setEnabled(selected && !working); m_original->setEnabled(selected && !working);
     m_path->setText(m_directory.isEmpty() ? tr("No directory selected.") : m_directory);
@@ -160,9 +203,14 @@ void FilenameRecoveryPage::refresh() {
     else if (!m_plan.error.isEmpty()) m_status->setText(m_plan.error);
     else if (m_plan.cancelled) m_status->setText(tr("Scan cancelled; no complete plan is available."));
     else if (!m_plan.root.isEmpty()) {
-        int changes = 0, errors = 0;
-        for (int i = 0; i < m_plan.entries.size(); ++i) { changes += m_plan.entries[i].selectedName != m_plan.entries[i].relativePath.section('/', -1); errors += !validation.errors[i].isEmpty(); }
-        m_status->setText(tr("%1 entries, %2 MiB; %3 name changes, %4 errors. Review the plan before creating a copy.").arg(m_plan.entries.size()).arg(static_cast<double>(m_plan.totalBytes) / (1024 * 1024), 0, 'f', 1).arg(changes).arg(errors));
+        int changes = 0, errors = 0, damaged = 0;
+        for (int i = 0; i < m_plan.entries.size(); ++i) {
+            changes += m_plan.entries[i].selectedName != m_plan.entries[i].relativePath.section('/', -1);
+            errors += !validation.errors[i].isEmpty();
+            damaged += m_plan.entries[i].extractorDamageSuspected;
+        }
+        m_status->setText(tr("%1 entries, %2 MiB; %3 name changes, %4 errors. Review the plan before creating a copy.").arg(m_plan.entries.size()).arg(static_cast<double>(m_plan.totalBytes) / (1024 * 1024), 0, 'f', 1).arg(changes).arg(errors)
+            + (damaged > 0 ? tr(" %1 entries may have lost bytes during extraction; if you have the original ZIP, prefer ZIP archive mode.").arg(damaged) : QString()));
     } else m_status->setText(tr("Choose a small directory. All entries will be copied; only names selected in the plan change."));
     if (!selected) { m_name->clear(); m_details->clear(); }
     const NameEntry* entry = selected ? &m_plan.entries[m_selected] : nullptr;
@@ -184,6 +232,10 @@ void FilenameRecoveryPage::refresh() {
             if (c.text == entry->selectedName) for (const auto& step : c.path)
                 details << tr("Encode as %1, then decode as %2.").arg(EncodingConverter::name(step.encodeAs), EncodingConverter::name(step.decodeAs));
         }
+        if (entry->siblingPriorApplied)
+            details << tr("Sibling directory prior applied: candidates consistent with confident entries in the same folder were prioritized.");
+        if (entry->extractorDamageSuspected)
+            details << tr("Possible irreversible extractor damage: an external archiver may have replaced unmappable bytes with U+FFFD or '_' or split Shift-JIS 0x5C paths into folders. If the original .zip file is available, prefer ZIP archive mode to decode raw bytes directly.");
         if (entry->relativePath.contains(QChar(0xfffd)) || entry->selectedName.contains(QChar(0xfffd)))
             details << tr("Possible missing information: replacement characters do not identify the original name.");
         details << tr("Scores rank possibilities, not probabilities. Extensions are preserved in generated file-name candidates. No names or contents are sent to AI.");
@@ -195,6 +247,8 @@ void FilenameRecoveryPage::retranslate() {
     m_description->setText(tr("Scan a directory, select name candidates and review the complete plan. Create a new directory copy; file contents stay unchanged. Limits: 1,000 entries, 32 levels, 256 MiB. Links are not followed."));
     m_open->setText(tr("Choose directory")); m_rescan->setText(tr("Scan again")); m_cancel->setText(tr("Cancel"));
     m_export->setText(tr("Create directory copy…")); m_nameLabel->setText(tr("Proposed name")); m_apply->setText(tr("Apply to plan")); m_original->setText(tr("Keep original"));
+    m_applyRecommended->setText(tr("Apply all recommended")); m_restoreOriginals->setText(tr("Restore all originals"));
+    m_folderEncLabel->setText(tr("Folder decoding")); m_applyFolderEncoding->setText(tr("Apply to folder"));
     m_model->setHorizontalHeaderLabels({tr("Original name"), tr("Proposed name"), tr("Plan status"), tr("Type")});
     if (!m_rows.isEmpty()) {
         for (int i = 0; i < m_rows.size(); ++i) {

@@ -542,6 +542,11 @@ void TestUi::filenameRecoveryWorkflow()
     auto* field = page.findChild<ElaLineEdit*>("filenameProposedName");
     auto* status = page.findChild<QLabel*>("filenameStatus");
     names->scanDirectory(root); QTRY_VERIFY_WITH_TIMEOUT(rescan->isEnabled(), 5000); QVERIFY(exportButton->isEnabled());
+    // One-click apply recommended & restore originals work cleanly on the scanned tree.
+    page.findChild<ElaPushButton*>("filenameApplyRecommended")->click();
+    QCOMPARE(tree->model()->index(0, 1).data().toString(), QString::fromUtf8("你好"));
+    page.findChild<ElaPushButton*>("filenameRestoreOriginals")->click();
+    QCOMPARE(tree->model()->index(0, 1).data().toString(), QString::fromUtf8("浣犲ソ"));
     const auto folder = tree->model()->index(0, 0); QCOMPARE(folder.data().toString(), QString("浣犲ソ"));
     auto choose = [&page](const QString& name) {
         for (int i = 1; i <= 5; ++i) {

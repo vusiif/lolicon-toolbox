@@ -33,6 +33,122 @@ QList<Candidate> candidates(const QString& name, const bool directory, const Can
     }
     return result.candidates;
 }
+QString pathSignature(const QList<Transformation>& path) {
+    if (path.isEmpty()) return {};
+    QStringList parts;
+    for (const auto& step : path)
+        parts << QStringLiteral("%1>%2").arg(static_cast<int>(step.encodeAs)).arg(static_cast<int>(step.decodeAs));
+    return parts.join('|');
+}
+QString nameStem(const QString& name, const bool directory) {
+    const int dot = directory ? -1 : name.lastIndexOf('.');
+    return dot > 0 ? name.left(dot) : name;
+}
+void applySiblingPrior(QList<NameEntry>& entries) {
+    QHash<int, QHash<QString, double>> dirVotes;
+    QHash<int, double> dirTotalVotes;
+    QHash<int, QString> dirSelfConfident;
+
+    for (int i = 0; i < entries.size(); ++i) {
+        const auto& e = entries[i];
+        if (e.candidates.isEmpty()) continue;
+        const auto& top = e.candidates.first();
+        if (top.path.isEmpty() || !top.reversible || !FilenameRecovery::invalidName(top.text).isEmpty()) continue;
+        const double second = e.candidates.size() > 1 ? e.candidates[1].score : 0.0;
+        const double margin = top.score - second;
+        if (top.score >= 70.0 && margin >= 5.0) {
+            const QString sig = pathSignature(top.path);
+            const double weight = margin >= 15.0 ? 2.0 : 1.0;
+            dirVotes[e.parent][sig] += weight;
+            dirTotalVotes[e.parent] += weight;
+            if (e.directory) dirSelfConfident.insert(i, sig);
+        }
+    }
+
+    for (auto& e : entries) {
+        if (e.candidates.size() <= 1) continue;
+        const QString orig = e.relativePath.section('/', -1);
+        if (CandidateScorer::anomalies(nameStem(orig, e.directory)) == 0) continue;
+
+        const auto& topBefore = e.candidates.first();
+        const double secondBefore = e.candidates[1].score;
+        const bool selfVoted = !topBefore.path.isEmpty() && topBefore.reversible
+            && FilenameRecovery::invalidName(topBefore.text).isEmpty()
+            && topBefore.score >= 70.0 && (topBefore.score - secondBefore) >= 5.0;
+        const QString selfSig = selfVoted ? pathSignature(topBefore.path) : QString();
+        const double selfWeight = selfVoted ? ((topBefore.score - secondBefore) >= 15.0 ? 2.0 : 1.0) : 0.0;
+        const double totalOther = dirTotalVotes.value(e.parent, 0.0) - selfWeight;
+        const auto parentIt = dirSelfConfident.constFind(e.parent);
+        const bool hasParentPrior = parentIt != dirSelfConfident.cend();
+        if (totalOther <= 0.0 && !hasParentPrior) continue;
+
+        const auto& votes = dirVotes[e.parent];
+        bool boostedAny = false;
+        for (auto& c : e.candidates) {
+            if (c.path.isEmpty()) continue;
+            const QString sig = pathSignature(c.path);
+            double boost = 0.0;
+            if (totalOther > 0.0) {
+                double encVote = votes.value(sig, 0.0);
+                if (selfVoted && sig == selfSig) encVote = std::max(0.0, encVote - selfWeight);
+                const double share = encVote / totalOther;
+                if (encVote >= 1.0 && share >= 0.4) {
+                    const double cap = encVote >= 2.0 ? 5.0 : 3.0;
+                    boost += cap * share;
+                }
+            }
+            if (hasParentPrior && *parentIt == sig) boost += 1.5;
+            if (boost > 0.0) {
+                c.score = std::clamp(c.score + boost, 0.0, 100.0);
+                boostedAny = true;
+            }
+        }
+        if (boostedAny) {
+            std::ranges::stable_sort(e.candidates, [](const Candidate& a, const Candidate& b) {
+                return a.score > b.score + 1e-6;
+            });
+            e.siblingPriorApplied = true;
+        }
+    }
+}
+void detectExtractorDamage(QList<NameEntry>& entries) {
+    QHash<int, int> childCount;
+    for (const auto& e : entries) {
+        if (e.parent >= 0) childCount[e.parent] += 1;
+    }
+    for (int i = 0; i < entries.size(); ++i) {
+        auto& e = entries[i];
+        const QString orig = e.relativePath.section('/', -1);
+        const QString stem = nameStem(orig, e.directory);
+        if (orig.contains(QChar(0xfffd)) || MojibakeAnalyzer::lossyQuestionMarks(orig)) {
+            e.extractorDamageSuspected = true;
+            continue;
+        }
+        const int origAnom = CandidateScorer::anomalies(stem);
+        if (origAnom == 0) continue;
+
+        // Check if an underscore sits adjacent to non-ASCII characters inside a garbled name
+        // (common when an archiver replaces unmappable bytes with '_').
+        bool suspiciousUnderscore = false;
+        for (qsizetype pos = 0; pos < stem.size(); ++pos) {
+            if (stem[pos] != '_') continue;
+            const bool leftNonAscii = pos > 0 && stem[pos - 1].unicode() >= 0x80;
+            const bool rightNonAscii = pos + 1 < stem.size() && stem[pos + 1].unicode() >= 0x80;
+            if (leftNonAscii || rightNonAscii) {
+                suspiciousUnderscore = true;
+                break;
+            }
+        }
+        const bool noCleanRepair = e.candidates.isEmpty()
+            || !e.candidates.first().reversible
+            || e.candidates.first().anomalies > 0
+            || e.candidates.first().text == orig;
+        const bool suspiciousSplitFolder = e.directory && childCount.value(i, 0) > 0 && noCleanRepair;
+        if ((suspiciousUnderscore && noCleanRepair) || noCleanRepair || suspiciousSplitFolder) {
+            e.extractorDamageSuspected = true;
+        }
+    }
+}
 NamePlan scanTree(const QString& root, bool analyzeNames, const Cancellation& cancel, const NameProgressPtr& progress) {
     NamePlan plan;
     const QFileInfo rootInfo(root);
@@ -85,6 +201,10 @@ NamePlan scanTree(const QString& root, bool analyzeNames, const Cancellation& ca
             if (info.isDir()) pending.append({.path = info.absoluteFilePath(), .parent = index, .depth = current.depth + 1});
             if (progress) { progress->entries.store(plan.entries.size()); progress->bytes.store(plan.totalBytes); }
         }
+    }
+    if (analyzeNames && !cancelled(cancel)) {
+        applySiblingPrior(plan.entries);
+        detectExtractorDamage(plan.entries);
     }
     if (cancelled(cancel)) plan.cancelled = true;
     return plan;
@@ -202,5 +322,53 @@ NameCopyResult FilenameRecovery::copy(const NamePlan& plan, const QString& desti
     if (cancelled(cancel)) return fail(tr("Copy cancelled."));
     if (!sameSource(plan, after)) return fail(tr("The source tree changed during copying. The output is incomplete; scan again."));
     result.success = true; return result;
+}
+int FilenameRecovery::applyRecommendedAll(NamePlan& plan) {
+    int changed = 0;
+    for (auto& e : plan.entries) {
+        if (e.candidates.isEmpty()) continue;
+        const QString orig = e.relativePath.section('/', -1);
+        const auto& top = e.candidates.first();
+        if (top.path.isEmpty() || top.text == orig || !invalidName(top.text).isEmpty()) continue;
+        double origScore = -1.0;
+        int origAnom = CandidateScorer::anomalies(nameStem(orig, e.directory));
+        for (const auto& c : e.candidates) {
+            if (c.path.isEmpty()) { origScore = c.score; origAnom = c.anomalies; break; }
+        }
+        if (top.score > origScore + 1e-6 || top.anomalies < origAnom) {
+            if (e.selectedName != top.text) {
+                e.selectedName = top.text;
+                ++changed;
+            }
+        }
+    }
+    return changed;
+}
+int FilenameRecovery::restoreAllOriginals(NamePlan& plan) {
+    int changed = 0;
+    for (auto& e : plan.entries) {
+        const QString orig = e.relativePath.section('/', -1);
+        if (e.selectedName != orig) {
+            e.selectedName = orig;
+            ++changed;
+        }
+    }
+    return changed;
+}
+int FilenameRecovery::applyDecodingToDirectory(NamePlan& plan, const int parentIndex, const Encoding decodeAs) {
+    int changed = 0;
+    for (auto& e : plan.entries) {
+        if (e.parent != parentIndex) continue;
+        for (const auto& c : e.candidates) {
+            if (!c.path.isEmpty() && c.path.last().decodeAs == decodeAs && invalidName(c.text).isEmpty()) {
+                if (e.selectedName != c.text) {
+                    e.selectedName = c.text;
+                    ++changed;
+                }
+                break;
+            }
+        }
+    }
+    return changed;
 }
 }

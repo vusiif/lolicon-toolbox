@@ -24,6 +24,7 @@ private slots:
     void sourceChanges();
     void limitsCancellationAndLinks();
     void cancellationRetainsPartialCopy();
+    void bulkActionsSiblingPriorAndDamageHints();
 };
 void TestFilenameRecovery::nestedCopy() {
     const QTemporaryDir dir; const auto root = dir.filePath("source"), destination = dir.filePath("copy");
@@ -117,6 +118,57 @@ void TestFilenameRecovery::cancellationRetainsPartialCopy() {
     QCOMPARE(QFileInfo(source + "/large.bin").size(), size);
     QCOMPARE(FilenameRecovery::scan(source).entries.first().hash, plan.entries.first().hash);
     QVERIFY(!FilenameRecovery::copy(plan, destination).success); // Partial outputs cannot be reused or overwritten.
+}
+void TestFilenameRecovery::bulkActionsSiblingPriorAndDamageHints() {
+    const QTemporaryDir dir;
+    const QString root = dir.filePath("sib");
+    QVERIFY(QDir().mkpath(root));
+
+    // Create Shift-JIS filenames misdecoded as GBK (classic Japanese archive unpacked on Chinese Windows).
+    auto sjisAsGbk = [](const QString& jp) -> QString {
+        const auto bytes = EncodingConverter::encode(jp, Encoding::ShiftJis);
+        if (!bytes) return {};
+        const auto garbled = EncodingConverter::decode(*bytes, Encoding::Gbk);
+        return garbled ? *garbled : QString();
+    };
+    const QString g1 = sjisAsGbk(QString::fromUtf8("メニュー画面"));
+    const QString g2 = sjisAsGbk(QString::fromUtf8("システム設定"));
+    const QString g3 = sjisAsGbk(QString::fromUtf8("データ保存"));
+    const QString g4 = sjisAsGbk(QString::fromUtf8("設定"));
+    QVERIFY(!g1.isEmpty() && !g2.isEmpty() && !g3.isEmpty() && !g4.isEmpty());
+    QVERIFY(write(root + '/' + g1 + ".txt", "1"));
+    QVERIFY(write(root + '/' + g2 + ".txt", "2"));
+    QVERIFY(write(root + '/' + g3 + ".txt", "3"));
+    QVERIFY(write(root + '/' + g4 + ".txt", "4"));
+    // Damaged filename with U+FFFD replacement character (lost bytes during extraction).
+    const QString damagedName = QString::fromUtf8("损坏") + QChar(0xfffd) + QString::fromUtf8("文件.txt");
+    QVERIFY(write(root + '/' + damagedName, "5"));
+
+    auto plan = FilenameRecovery::scan(root);
+    QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
+    QCOMPARE(plan.entries.size(), 5);
+
+    const int idx4 = find(plan, g4 + ".txt");
+    const int idxDamaged = find(plan, damagedName);
+    QVERIFY(idx4 >= 0 && idxDamaged >= 0);
+    QVERIFY(plan.entries[idx4].siblingPriorApplied);
+    QCOMPARE(plan.entries[idx4].candidates.first().text, QString::fromUtf8("設定.txt"));
+    QVERIFY(plan.entries[idxDamaged].extractorDamageSuspected);
+
+    // applyRecommendedAll changes all 4 recoverable garbled names, leaves damaged/unrepaired name alone.
+    const int applied = FilenameRecovery::applyRecommendedAll(plan);
+    QVERIFY(applied >= 4);
+    QCOMPARE(plan.entries[idx4].selectedName, QString::fromUtf8("設定.txt"));
+    QCOMPARE(plan.entries[find(plan, g1 + ".txt")].selectedName, QString::fromUtf8("メニュー画面.txt"));
+
+    // restoreAllOriginals reverts every entry back to original.
+    QCOMPARE(FilenameRecovery::restoreAllOriginals(plan), applied);
+    QCOMPARE(plan.entries[idx4].selectedName, g4 + ".txt");
+
+    // applyDecodingToDirectory applies Shift-JIS decoding across the root directory (-1).
+    const int dirApplied = FilenameRecovery::applyDecodingToDirectory(plan, -1, Encoding::ShiftJis);
+    QVERIFY(dirApplied >= 4);
+    QCOMPARE(plan.entries[idx4].selectedName, QString::fromUtf8("設定.txt"));
 }
 }  // namespace
 QTEST_GUILESS_MAIN(TestFilenameRecovery)

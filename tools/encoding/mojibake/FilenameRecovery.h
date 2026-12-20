@@ -9,6 +9,8 @@ struct NameEntry {
     qint64 size = 0;
     QByteArray hash;
     QList<Candidate> candidates;
+    bool siblingPriorApplied = false;
+    bool extractorDamageSuspected = false;
 };
 struct NamePlan {
     QString root, error;
@@ -36,5 +38,8 @@ public:
     static NameValidation validate(const NamePlan& plan);
     static NameCopyResult copy(const NamePlan& plan, const QString& destination,
                                const Cancellation& cancel = {}, const NameProgressPtr& progress = {});
+    static int applyRecommendedAll(NamePlan& plan);
+    static int restoreAllOriginals(NamePlan& plan);
+    static int applyDecodingToDirectory(NamePlan& plan, int parentIndex, Encoding decodeAs);
 };
 }

@@ -265,8 +265,13 @@ stays completely offline.
 
 Switch to **File and folder names** and choose a source directory. The app scans
 the complete tree, hashes file bytes and generates name candidates locally.
-Original names remain selected until you choose a candidate or apply a manual
-name. Generated file-name candidates preserve the final extension. The tree
+Original names remain selected until you choose a candidate, apply a manual
+name, or use the bulk actions (**Apply all recommended**, **Restore all
+originals**, or **Apply to folder** for a specific decoding). Sibling directory
+prior voting helps disambiguate short names using confident entries in the same
+folder, and diagnostic details warn when external extraction appears to have
+irreversibly damaged bytes (recommending **ZIP archive** mode when the original
+`.zip` is available). Generated file-name candidates preserve the final extension. The tree
 shows original names, proposed names and errors; changing a folder name updates
 its descendants' planned output paths. Five candidate buttons and inverse paths
 help compare alternatives. Unicode names offer less evidence than original

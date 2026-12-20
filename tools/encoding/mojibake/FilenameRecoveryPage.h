@@ -4,6 +4,7 @@
 #include <QFutureWatcher>
 #include <QTimer>
 #include <array>
+class ElaComboBox;
 class ElaPushButton;
 class ElaTreeView;
 class ElaLineEdit;
@@ -29,8 +30,10 @@ private:
     void selectEntry(int index);
     void setName(const QString& name);
     bool busy() const;
-    QLabel *m_title, *m_description, *m_path, *m_status, *m_nameLabel;
+    QLabel *m_title, *m_description, *m_path, *m_status, *m_nameLabel, *m_folderEncLabel;
     ElaPushButton *m_open, *m_rescan, *m_cancel, *m_export, *m_apply, *m_original;
+    ElaPushButton *m_applyRecommended, *m_restoreOriginals, *m_applyFolderEncoding;
+    ElaComboBox* m_folderEncoding;
     ElaTreeView* m_tree;
     QStandardItemModel* m_model;
     ElaLineEdit* m_name;

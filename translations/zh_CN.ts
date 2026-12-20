@@ -1325,6 +1325,34 @@ Unavailable</source>
         <source>Possible missing information: replacement characters do not identify the original name.</source>
         <translation>可能存在信息丢失：替换字符无法确定原名称。</translation>
     </message>
+    <message>
+        <source> %1 entries may have lost bytes during extraction; if you have the original ZIP, prefer ZIP archive mode.</source>
+        <translation> 有 %1 个条目可能在外部解压时已丢失字节；若保留原 ZIP，建议优先使用「ZIP 压缩包」模式直解。</translation>
+    </message>
+    <message>
+        <source>Sibling directory prior applied: candidates consistent with confident entries in the same folder were prioritized.</source>
+        <translation>已应用同目录兄弟先验：优先排序与同目录高置信度条目一致的还原路径。</translation>
+    </message>
+    <message>
+        <source>Possible irreversible extractor damage: an external archiver may have replaced unmappable bytes with U+FFFD or '_' or split Shift-JIS 0x5C paths into folders. If the original .zip file is available, prefer ZIP archive mode to decode raw bytes directly.</source>
+        <translation>疑似存在不可逆的外部解压损坏：外部解压软件可能已将无法映射的字节替换为 U+FFFD 或“_”，或将 Shift-JIS 0x5C 误拆成子目录。若仍保留原始 .zip 压缩包，请优先使用「ZIP 压缩包」模式直接解析裸字节。</translation>
+    </message>
+    <message>
+        <source>Apply all recommended</source>
+        <translation>一键应用全部推荐</translation>
+    </message>
+    <message>
+        <source>Restore all originals</source>
+        <translation>全部恢复原名</translation>
+    </message>
+    <message>
+        <source>Folder decoding</source>
+        <translation>目录目标编码</translation>
+    </message>
+    <message>
+        <source>Apply to folder</source>
+        <translation>应用到当前目录</translation>
+    </message>
 </context>
 <context>
     <name>HomePage</name>
