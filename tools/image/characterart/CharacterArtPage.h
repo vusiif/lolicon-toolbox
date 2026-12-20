@@ -1,14 +1,18 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "CharacterArt.h"
+#include "ReadableLayout.h"
 #include <QFutureWatcher>
 #include <functional>
+#include <optional>
 class QLabel;
+class QFormLayout;
 class ElaPushButton;
 class ElaSpinBox;
 class ElaDoubleSpinBox;
 class ElaComboBox;
 class ElaLineEdit;
+class ElaPlainTextEdit;
 class QCheckBox;
 class ArtCanvas;
 class CharacterArtPage : public ToolPage {
@@ -25,19 +29,44 @@ public:
 protected:
     void changeEvent(QEvent* event) override;
 private:
-    struct Work { characterart::LoadedImage loaded; characterart::Result result; bool loading = false; };
+    struct Work {
+        characterart::LoadedImage loaded;
+        characterart::Result result;
+        std::optional<characterart::SilhouetteResult> silhouette;
+        bool loading = false;
+    };
+    bool isSilhouetteMode() const;
     void invalidate();
     void generate();
     void refresh();
     void retranslate();
+    void updateModeState();
+    void updateCustom();
+
     characterart::FontAsset m_font;
     characterart::FontAsset m_resultFont;
-    ElaLineEdit* m_custom;
-    QCheckBox* m_includeSpace;
-    QLabel* m_customLabel;
+    QFormLayout* m_form = nullptr;
+    ElaComboBox* m_mode = nullptr;
+    QLabel* m_modeLabel = nullptr;
+    ElaLineEdit* m_custom = nullptr;
+    QCheckBox* m_includeSpace = nullptr;
+    QLabel* m_customLabel = nullptr;
     QString m_customError;
     QStringList m_customUnsupported;
-    void updateCustom();
+
+    QCheckBox* m_autoThreshold = nullptr;
+    ElaDoubleSpinBox* m_blankThreshold = nullptr;
+    QLabel* m_thresholdLabel = nullptr;
+    QCheckBox* m_denoise = nullptr;
+    QCheckBox* m_repeatText = nullptr;
+    QLabel* m_silhouetteLabel = nullptr;
+    ElaPlainTextEdit* m_silhouetteText = nullptr;
+    QString m_silhouetteError;
+    QStringList m_silhouetteUnsupported;
+    std::optional<characterart::SilhouetteResult> m_silhouetteStats;
+    int m_classicColumns = 80;
+    int m_readableColumns = characterart::DefaultReadableColumns;
+
     QImage m_source, m_rendered;
     characterart::Result m_result;
     QFutureWatcher<Work> m_worker;

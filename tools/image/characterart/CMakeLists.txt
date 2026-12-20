@@ -1,6 +1,6 @@
 toolbox_add_tool(
     LOGIC CharacterArtLogic
-    LOGIC_SOURCES CharacterArt.h CharacterArt.cpp
+    LOGIC_SOURCES CharacterArt.h CharacterArt.cpp ReadableLayout.h ReadableLayout.cpp
     LOGIC_LIBS Qt6::Gui
     UI ToolCharacterArt
     UI_SOURCES CharacterArtPage.h CharacterArtPage.cpp

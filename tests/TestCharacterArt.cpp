@@ -3,7 +3,9 @@
 #include <QTemporaryDir>
 #include <QBuffer>
 #include <QImageReader>
+#include <QPainter>
 #include "CharacterArt.h"
+#include "ReadableLayout.h"
 using namespace characterart;
 namespace {
 class TestCharacterArt : public QObject {
@@ -82,6 +84,145 @@ private slots:
         Result bad = grid;
         bad.cells[0] = QStringLiteral("\U0010ffff");
         QVERIFY(render(bad, asset).isNull());
+    }
+    void readableGridAndSpans() {
+        const auto asset = loadFont();
+        QVERIFY(asset.valid());
+        const QSize fullCell = asset.fullCell();
+
+        // Black circle on white background: auto threshold should cleanly separate foreground.
+        QImage circle(200, 200, QImage::Format_RGB32);
+        circle.fill(Qt::white);
+        {
+            QPainter painter(&circle);
+            painter.setBrush(Qt::black);
+            painter.setPen(Qt::NoPen);
+            painter.drawEllipse(50, 50, 100, 100);
+        }
+        LayoutOptions opt;
+        opt.columns = 24;
+        const auto grid = buildReadableGrid(circle, opt, fullCell);
+        QVERIFY2(grid.valid(), qPrintable(grid.error));
+        QCOMPARE(grid.columns, 24);
+        QCOMPARE(grid.rows, rowCount(circle.size(), 24, fullCell));
+        QVERIFY(grid.foregroundCells > 0 && grid.foregroundCells < grid.columns * grid.rows);
+        QVERIFY(!grid.spans.isEmpty());
+        int spanCells = 0;
+        for (const Span& s : grid.spans) {
+            QVERIFY(s.length > 0 && s.colStart >= 0 && s.colStart + s.length <= grid.columns);
+            QCOMPARE(s.targetInk.size(), s.length);
+            spanCells += s.length;
+        }
+        QCOMPARE(spanCells, grid.foregroundCells);
+
+        // Denoise removes isolated 1-cell specks and bridges 1-cell horizontal interior gaps.
+        QImage speckAndGap(20, 20, QImage::Format_RGB32);
+        speckAndGap.fill(Qt::white);
+        // Horizontal dark bar across y=10 with a 1-cell mid-gray gap at x=10
+        for (int x = 3; x <= 16; ++x) speckAndGap.setPixel(x, 10, qRgb(20, 20, 20));
+        speckAndGap.setPixel(10, 10, qRgb(220, 220, 220));
+        // Isolated 1-cell black speck at (1, 1)
+        speckAndGap.setPixel(1, 1, qRgb(0, 0, 0));
+
+        LayoutOptions manual;
+        manual.columns = 20;
+        manual.autoThreshold = false;
+        manual.blankThreshold = 0.80;
+        manual.denoise = true;
+        const auto denoised = buildReadableGrid(speckAndGap, manual, QSize(20, 20));
+        QVERIFY(denoised.valid());
+        QVERIFY(!denoised.mask[1 * 20 + 1]); // isolated speck removed
+        QVERIFY(denoised.mask[10 * 20 + 10]); // 1-cell interior gap bridged
+
+        // Solid white -> 0 foreground cells; solid black -> all cells foreground.
+        QImage white(60, 60, QImage::Format_RGB32); white.fill(Qt::white);
+        const auto whiteGrid = buildReadableGrid(white, opt, fullCell);
+        QVERIFY(whiteGrid.valid());
+        QCOMPARE(whiteGrid.foregroundCells, 0);
+
+        QImage black(60, 60, QImage::Format_RGB32); black.fill(Qt::black);
+        const auto blackGrid = buildReadableGrid(black, opt, fullCell);
+        QVERIFY(blackGrid.valid());
+        QCOMPARE(blackGrid.foregroundCells, blackGrid.columns * blackGrid.rows);
+
+        // Invalid options & cancellation.
+        auto cancel = std::make_shared<std::atomic_bool>(true);
+        QVERIFY(!buildReadableGrid(circle, opt, fullCell, cancel).valid());
+        LayoutOptions badOpt = opt;
+        badOpt.columns = MaxReadableColumns + 1;
+        QVERIFY(!buildReadableGrid(circle, badOpt, fullCell).valid());
+    }
+    void silhouetteTextAndRender() {
+        auto asset = loadFont();
+        QVERIFY(asset.valid());
+
+        // Punctuation normalization and strict full-width glyph check.
+        const auto norm = normalizeSimplifiedText(asset, QStringLiteral("春风,吹过!  山谷.\n\"清溪\"(如画)?"));
+        QVERIFY2(norm.valid(), qPrintable(norm.error + norm.unsupported.join("|")));
+        QCOMPARE(norm.tokens.join(QString()), QStringLiteral("春风，吹过！山谷。「清溪」（如画）？"));
+
+        // Verify all allowed & mapped Chinese punctuation pass strict full-width shaping in Sarasa Fixed SC.
+        const auto allPunct = normalizeSimplifiedText(asset, QStringLiteral("，。、；：！？“”‘’（）【】《》〈〉「」『』—…～·・－"));
+        QVERIFY2(allPunct.valid(), qPrintable("Unsupported punctuation: " + allPunct.unsupported.join("|")));
+
+        // ASCII letters, digits, and invalid Unicode must be rejected clearly.
+        const auto rejected = normalizeSimplifiedText(asset, QStringLiteral("春风ABC123"));
+        QVERIFY(!rejected.valid());
+        QCOMPARE(rejected.unsupported, QStringList({"A", "B", "C", "1", "2", "3"}));
+        QVERIFY(!normalizeSimplifiedText(asset, QStringLiteral("   \n\t　")).valid());
+        QVERIFY(!normalizeSimplifiedText(asset, QString(MaxReadableTextUnits + 1, QChar(0x6625))).valid());
+
+        // Generate silhouette with repeat vs no-repeat and avoidLeadingPunct.
+        QImage box(80, 80, QImage::Format_RGB32);
+        box.fill(Qt::white);
+        {
+            QPainter painter(&box);
+            painter.fillRect(16, 16, 48, 48, Qt::black);
+        }
+        LayoutOptions lo;
+        lo.columns = 16;
+        const auto grid = buildReadableGrid(box, lo, asset.fullCell());
+        QVERIFY(grid.valid() && grid.foregroundCells > 10);
+
+        const auto shortText = normalizeSimplifiedText(asset, QStringLiteral("，山水。风月"));
+        QVERIFY(shortText.valid());
+
+        SilhouetteOptions repOpt{.repeatText = true, .avoidLeadingPunct = true};
+        const auto repRes = generateSilhouette(grid, shortText, repOpt);
+        QVERIFY2(repRes.success(), qPrintable(repRes.art.error));
+        QCOMPARE(repRes.filledCells, grid.foregroundCells);
+        QVERIFY(repRes.repeated);
+        QVERIFY(!repRes.truncated);
+        // First cell of the first span must not be leading comma.
+        const Span& firstSpan = grid.spans.first();
+        QCOMPARE(repRes.art.cells[firstSpan.row * grid.columns + firstSpan.colStart], QStringLiteral("山"));
+
+        // Every row in TXT must have exact full-width column count.
+        const auto lines = repRes.art.text.split('\n');
+        QCOMPARE(lines.size(), grid.rows);
+        for (const auto& line : lines) QCOMPARE(line.size(), grid.columns);
+
+        // Render with fullCell and verify exact PNG dimensions.
+        FontAsset fullFont = asset;
+        fullFont.cell = asset.fullCell();
+        fullFont.tiles.clear();
+        const QImage rendered = render(repRes.art, fullFont);
+        QVERIFY(!rendered.isNull());
+        QCOMPARE(rendered.size(), QSize(grid.columns * fullFont.cell.width() + 2 * Padding,
+                                        grid.rows * fullFont.cell.height() + 2 * Padding));
+
+        // No-repeat mode stops after source characters and leaves remaining cells as U+3000.
+        SilhouetteOptions noRepOpt{.repeatText = false, .avoidLeadingPunct = false};
+        const auto noRepRes = generateSilhouette(grid, shortText, noRepOpt);
+        QVERIFY(noRepRes.success());
+        QCOMPARE(noRepRes.filledCells, shortText.tokens.size());
+        QVERIFY(!noRepRes.repeated);
+        QVERIFY(!noRepRes.truncated);
+
+        // White image with 0 foreground must return a clean error.
+        QImage blank(60, 60, QImage::Format_RGB32); blank.fill(Qt::white);
+        const auto emptyGrid = buildReadableGrid(blank, lo, asset.fullCell());
+        QVERIFY(!generateSilhouette(emptyGrid, shortText, repOpt).success());
     }
     void fontAndDensity() {
         QElapsedTimer timer; timer.start();

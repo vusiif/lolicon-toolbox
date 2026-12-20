@@ -5,6 +5,7 @@
 #include <ElaDoubleSpinBox.h>
 #include <ElaComboBox.h>
 #include <ElaLineEdit.h>
+#include <ElaPlainTextEdit.h>
 #include <ElaScrollArea.h>
 #include <ElaTheme.h>
 #include <QApplication>
@@ -18,6 +19,7 @@
 #include <QPainter>
 #include <QBuffer>
 #include <QEvent>
+#include <QSignalBlocker>
 #include <QtConcurrentRun>
 
 class ArtCanvas : public QWidget {
@@ -26,145 +28,351 @@ public:
     void setImage(const QImage& image) { m_image = image; updateSize(); }
     void setZoom(const int percent) { m_zoom = percent / 100.0; updateSize(); }
 protected:
-    void paintEvent(QPaintEvent*) override { QPainter painter(this); painter.fillRect(rect(), Qt::white); painter.scale(m_zoom,m_zoom); painter.drawImage(0,0,m_image); }
+    void paintEvent(QPaintEvent*) override { QPainter painter(this); painter.fillRect(rect(), Qt::white); painter.scale(m_zoom, m_zoom); painter.drawImage(0, 0, m_image); }
 private:
-    void updateSize() { setFixedSize(m_image.isNull() ? QSize(1,1) : QSize(qRound(m_image.width()*m_zoom),qRound(m_image.height()*m_zoom))); update(); }
+    void updateSize() { setFixedSize(m_image.isNull() ? QSize(1, 1) : QSize(qRound(m_image.width() * m_zoom), qRound(m_image.height() * m_zoom))); update(); }
     QImage m_image; double m_zoom = 1;
 };
 using namespace characterart;
+
 CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(loadFont()) {
     setObjectName("characterArtPage");
-    m_copyWriter=[](const QString& text) { auto* clipboard=QApplication::clipboard(); clipboard->setText(text); return clipboard->ownsClipboard(); };
+    m_copyWriter = [](const QString& text) { auto* clipboard = QApplication::clipboard(); clipboard->setText(text); return clipboard->ownsClipboard(); };
     auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 28, 32, 28}, 12);
     Q_UNUSED(scroll);
-    m_title=ui::label({},18,ui::Tone::Primary,content); m_hint=ui::label({},10,ui::Tone::Secondary,content); m_hint->setWordWrap(true);
-    m_info=ui::label({},10,ui::Tone::Secondary,content); m_info->setWordWrap(true); m_info->setTextFormat(Qt::PlainText);
-    m_status=ui::label({},10,ui::Tone::Secondary,content); m_status->setWordWrap(true); m_status->setTextFormat(Qt::PlainText); m_status->setObjectName("artStatus");
-    const auto button=[content](const char* name) { auto* w=new ElaPushButton(content); w->setObjectName(name); return w; };
-    m_open=button("artOpen"); m_generate=button("artGenerate"); ui::primaryButton(m_generate); m_stop=button("artCancel"); m_clear=button("artClear");
-    m_copy=button("artCopy"); m_txt=button("artSaveText"); m_png=button("artSavePng");
-    auto* actions=new QHBoxLayout; for(auto* b:{m_open,m_generate,m_stop,m_clear}) actions->addWidget(b); actions->addStretch();
-    m_columns=new ElaSpinBox(content); m_columns->setObjectName("artColumns"); m_columns->setRange(10,MaxColumns); m_columns->setValue(80);
-    m_palette=new ElaComboBox(content); m_palette->setObjectName("artPalette"); for(const auto& palette:m_font.palettes) m_palette->addItem({},palette.id);
-    m_palette->addItem(QString(),QStringLiteral("custom"));
-    m_custom=new ElaLineEdit(content); m_custom->setObjectName("artCustomCharacters"); m_custom->setMaxLength(2048);
-    m_custom->setText(QStringLiteral("春夏秋冬山水风月")); m_customLabel=ui::label({},10,ui::Tone::Secondary,content);
-    m_includeSpace=new QCheckBox(content); m_includeSpace->setObjectName("artIncludeSpace"); m_includeSpace->setChecked(true);
-    m_brightness=new ElaDoubleSpinBox(content); m_brightness->setObjectName("artBrightness"); m_brightness->setRange(-1,1); m_brightness->setSingleStep(.1);
-    m_contrast=new ElaDoubleSpinBox(content); m_contrast->setObjectName("artContrast"); m_contrast->setRange(0,3); m_contrast->setSingleStep(.1); m_contrast->setValue(1);
-    m_zoom=new ElaSpinBox(content); m_zoom->setObjectName("artZoom"); m_zoom->setRange(25,200); m_zoom->setSingleStep(25); m_zoom->setValue(100); m_zoom->setSuffix("%");
-    m_invert=new QCheckBox(content); m_invert->setObjectName("artInvert");
-    auto label=[content] { return ui::label({},10,ui::Tone::Secondary,content); };
-    m_columnsLabel=label(); m_paletteLabel=label(); m_brightnessLabel=label(); m_contrastLabel=label(); m_zoomLabel=label();
-    auto* form=new QFormLayout; form->addRow(m_columnsLabel,m_columns); form->addRow(m_paletteLabel,m_palette);
-    form->addRow(m_customLabel,m_custom); form->addRow(m_includeSpace);
-    form->addRow(m_brightnessLabel,m_brightness); form->addRow(m_contrastLabel,m_contrast); form->addRow(m_zoomLabel,m_zoom); form->addRow(m_invert);
-    m_sourcePreview=new QLabel(content); m_sourcePreview->setObjectName("artSourcePreview"); m_sourcePreview->setAlignment(Qt::AlignCenter); m_sourcePreview->setFixedSize(160,160);
-    auto* options=new QHBoxLayout; options->addLayout(form,1); options->addWidget(m_sourcePreview);
-    auto* preview=new ElaScrollArea(content); preview->setObjectName("artPreview"); preview->setMinimumHeight(240); preview->setWidgetResizable(false);
-    m_canvas=new ArtCanvas(preview); preview->setWidget(m_canvas); m_canvas->setImage({});
-    auto* exports=new QHBoxLayout; for(auto* b:{m_copy,m_txt,m_png}) exports->addWidget(b); exports->addStretch();
+    m_title = ui::label({}, 18, ui::Tone::Primary, content);
+    m_hint = ui::label({}, 10, ui::Tone::Secondary, content); m_hint->setWordWrap(true);
+    m_info = ui::label({}, 10, ui::Tone::Secondary, content); m_info->setWordWrap(true); m_info->setTextFormat(Qt::PlainText);
+    m_status = ui::label({}, 10, ui::Tone::Secondary, content); m_status->setWordWrap(true); m_status->setTextFormat(Qt::PlainText); m_status->setObjectName("artStatus");
+    const auto button = [content](const char* name) { auto* w = new ElaPushButton(content); w->setObjectName(name); return w; };
+    m_open = button("artOpen"); m_generate = button("artGenerate"); ui::primaryButton(m_generate); m_stop = button("artCancel"); m_clear = button("artClear");
+    m_copy = button("artCopy"); m_txt = button("artSaveText"); m_png = button("artSavePng");
+    auto* actions = new QHBoxLayout; for (auto* b : {m_open, m_generate, m_stop, m_clear}) actions->addWidget(b); actions->addStretch();
+
+    auto label = [content] { return ui::label({}, 10, ui::Tone::Secondary, content); };
+    m_modeLabel = label();
+    m_mode = new ElaComboBox(content); m_mode->setObjectName("artMode");
+    m_mode->addItem(QString(), QStringLiteral("classic"));
+    m_mode->addItem(QString(), QStringLiteral("silhouette"));
+
+    m_columns = new ElaSpinBox(content); m_columns->setObjectName("artColumns"); m_columns->setRange(10, MaxColumns); m_columns->setValue(m_classicColumns);
+    m_palette = new ElaComboBox(content); m_palette->setObjectName("artPalette");
+    for (const auto& palette : m_font.palettes) m_palette->addItem({}, palette.id);
+    m_palette->addItem(QString(), QStringLiteral("custom"));
+    m_custom = new ElaLineEdit(content); m_custom->setObjectName("artCustomCharacters"); m_custom->setMaxLength(2048);
+    m_custom->setText(QStringLiteral("春夏秋冬山水风月")); m_customLabel = label();
+    m_includeSpace = new QCheckBox(content); m_includeSpace->setObjectName("artIncludeSpace"); m_includeSpace->setChecked(true);
+
+    m_autoThreshold = new QCheckBox(content); m_autoThreshold->setObjectName("artAutoThreshold"); m_autoThreshold->setChecked(true);
+    m_blankThreshold = new ElaDoubleSpinBox(content); m_blankThreshold->setObjectName("artBlankThreshold");
+    m_blankThreshold->setRange(0.05, 0.98); m_blankThreshold->setSingleStep(0.05); m_blankThreshold->setValue(0.85);
+    m_thresholdLabel = label();
+    m_denoise = new QCheckBox(content); m_denoise->setObjectName("artDenoise"); m_denoise->setChecked(true);
+    m_repeatText = new QCheckBox(content); m_repeatText->setObjectName("artRepeatText"); m_repeatText->setChecked(true);
+    m_silhouetteLabel = label();
+    m_silhouetteText = new ElaPlainTextEdit(content); m_silhouetteText->setObjectName("artSilhouetteText");
+    m_silhouetteText->setFixedHeight(88);
+    m_silhouetteText->setPlainText(QStringLiteral("春风吹过山谷，云影落在清溪之上。远峰如墨，近树含烟，岁月静静流淌在字里行间。"));
+
+    m_brightness = new ElaDoubleSpinBox(content); m_brightness->setObjectName("artBrightness"); m_brightness->setRange(-1, 1); m_brightness->setSingleStep(.1);
+    m_contrast = new ElaDoubleSpinBox(content); m_contrast->setObjectName("artContrast"); m_contrast->setRange(0, 3); m_contrast->setSingleStep(.1); m_contrast->setValue(1);
+    m_zoom = new ElaSpinBox(content); m_zoom->setObjectName("artZoom"); m_zoom->setRange(25, 200); m_zoom->setSingleStep(25); m_zoom->setValue(100); m_zoom->setSuffix("%");
+    m_invert = new QCheckBox(content); m_invert->setObjectName("artInvert");
+    m_columnsLabel = label(); m_paletteLabel = label(); m_brightnessLabel = label(); m_contrastLabel = label(); m_zoomLabel = label();
+
+    m_form = new QFormLayout;
+    m_form->addRow(m_modeLabel, m_mode);
+    m_form->addRow(m_columnsLabel, m_columns);
+    m_form->addRow(m_paletteLabel, m_palette);
+    m_form->addRow(m_customLabel, m_custom);
+    m_form->addRow(m_includeSpace);
+    m_form->addRow(m_autoThreshold);
+    m_form->addRow(m_thresholdLabel, m_blankThreshold);
+    m_form->addRow(m_denoise);
+    m_form->addRow(m_repeatText);
+    m_form->addRow(m_silhouetteLabel, m_silhouetteText);
+    m_form->addRow(m_brightnessLabel, m_brightness);
+    m_form->addRow(m_contrastLabel, m_contrast);
+    m_form->addRow(m_zoomLabel, m_zoom);
+    m_form->addRow(m_invert);
+
+    m_sourcePreview = new QLabel(content); m_sourcePreview->setObjectName("artSourcePreview"); m_sourcePreview->setAlignment(Qt::AlignCenter); m_sourcePreview->setFixedSize(160, 160);
+    auto* options = new QHBoxLayout; options->addLayout(m_form, 1); options->addWidget(m_sourcePreview);
+    auto* preview = new ElaScrollArea(content); preview->setObjectName("artPreview"); preview->setMinimumHeight(240); preview->setWidgetResizable(false);
+    m_canvas = new ArtCanvas(preview); preview->setWidget(m_canvas); m_canvas->setImage({});
+    auto* exports = new QHBoxLayout; for (auto* b : {m_copy, m_txt, m_png}) exports->addWidget(b); exports->addStretch();
     layout->addWidget(m_title); layout->addWidget(m_hint); layout->addLayout(actions); layout->addWidget(m_info); layout->addLayout(options); layout->addWidget(preview); layout->addLayout(exports); layout->addWidget(m_status); layout->addStretch();
-    connect(m_open,&ElaPushButton::clicked,this,[this] { if(const auto path=QFileDialog::getOpenFileName(this,tr("Open image"),{},tr("Images (*.png *.jpg *.jpeg)")); !path.isEmpty()) openImage(path); });
-    connect(m_generate,&ElaPushButton::clicked,this,&CharacterArtPage::generate);
-    connect(m_stop,&ElaPushButton::clicked,this,[this] { invalidate(); m_message=tr("Generation cancelled."); refresh(); });
-    connect(m_clear,&ElaPushButton::clicked,this,[this] { invalidate(); m_source={}; m_path.clear(); m_sourcePreview->clear(); refresh(); });
-    connect(m_columns,qOverload<int>(&QSpinBox::valueChanged),this,&CharacterArtPage::invalidate);
-    connect(m_palette,&QComboBox::currentIndexChanged,this,[this] { updateCustom(); });
-    connect(m_custom,&QLineEdit::textChanged,this,[this] { updateCustom(); });
-    connect(m_includeSpace,&QCheckBox::toggled,this,[this] { updateCustom(); });
-    connect(m_brightness,qOverload<double>(&QDoubleSpinBox::valueChanged),this,&CharacterArtPage::invalidate);
-    connect(m_contrast,qOverload<double>(&QDoubleSpinBox::valueChanged),this,&CharacterArtPage::invalidate);
-    connect(m_invert,&QCheckBox::toggled,this,&CharacterArtPage::invalidate);
-    connect(m_zoom,qOverload<int>(&QSpinBox::valueChanged),this,[this](const int value) { m_canvas->setZoom(value); });
-    connect(m_copy,&ElaPushButton::clicked,this,[this] { if(m_result.success()) { m_message=m_copyWriter(m_result.text) ? tr("Text copied.") : tr("Could not obtain clipboard ownership. Retry copying."); refresh(); } });
-    connect(m_txt,&ElaPushButton::clicked,this,[this] { if(const auto path=QFileDialog::getSaveFileName(this,tr("Save TXT"),"character-art.txt",tr("Text files (*.txt)"),nullptr,QFileDialog::DontConfirmOverwrite); !path.isEmpty()) saveText(path); });
-    connect(m_png,&ElaPushButton::clicked,this,[this] { if(const auto path=QFileDialog::getSaveFileName(this,tr("Export PNG"),"character-art.png",tr("PNG images (*.png)"),nullptr,QFileDialog::DontConfirmOverwrite); !path.isEmpty()) savePng(path); });
-    connect(&m_worker,&QFutureWatcher<Work>::finished,this,[this] {
-        if(m_submitted!=m_revision) { refresh(); return; }
-        if(const auto work=m_worker.result(); work.loading) {
-            m_source=work.loaded.image; m_message=work.loaded.error;
-            if(!m_source.isNull()) m_sourcePreview->setPixmap(QPixmap::fromImage(m_source.scaled(160,160,Qt::KeepAspectRatio,Qt::SmoothTransformation)));
+
+    connect(m_open, &ElaPushButton::clicked, this, [this] { if (const auto path = QFileDialog::getOpenFileName(this, tr("Open image"), {}, tr("Images (*.png *.jpg *.jpeg)")); !path.isEmpty()) openImage(path); });
+    connect(m_generate, &ElaPushButton::clicked, this, &CharacterArtPage::generate);
+    connect(m_stop, &ElaPushButton::clicked, this, [this] { invalidate(); m_message = tr("Generation cancelled."); refresh(); });
+    connect(m_clear, &ElaPushButton::clicked, this, [this] { invalidate(); m_source = {}; m_path.clear(); m_sourcePreview->clear(); refresh(); });
+    connect(m_mode, &QComboBox::currentIndexChanged, this, [this] { updateModeState(); });
+    connect(m_columns, qOverload<int>(&QSpinBox::valueChanged), this, [this](const int value) {
+        if (isSilhouetteMode()) m_readableColumns = value;
+        else m_classicColumns = value;
+        invalidate();
+    });
+    connect(m_palette, &QComboBox::currentIndexChanged, this, [this] { updateCustom(); });
+    connect(m_custom, &QLineEdit::textChanged, this, [this] { updateCustom(); });
+    connect(m_includeSpace, &QCheckBox::toggled, this, [this] { updateCustom(); });
+    connect(m_autoThreshold, &QCheckBox::toggled, this, [this] { invalidate(); });
+    connect(m_blankThreshold, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &CharacterArtPage::invalidate);
+    connect(m_denoise, &QCheckBox::toggled, this, &CharacterArtPage::invalidate);
+    connect(m_repeatText, &QCheckBox::toggled, this, &CharacterArtPage::invalidate);
+    connect(m_silhouetteText, &QPlainTextEdit::textChanged, this, [this] {
+        m_silhouetteError.clear();
+        m_silhouetteUnsupported.clear();
+        invalidate();
+    });
+    connect(m_brightness, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &CharacterArtPage::invalidate);
+    connect(m_contrast, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &CharacterArtPage::invalidate);
+    connect(m_invert, &QCheckBox::toggled, this, &CharacterArtPage::invalidate);
+    connect(m_zoom, qOverload<int>(&QSpinBox::valueChanged), this, [this](const int value) { m_canvas->setZoom(value); });
+    connect(m_copy, &ElaPushButton::clicked, this, [this] { if (m_result.success()) { m_message = m_copyWriter(m_result.text) ? tr("Text copied.") : tr("Could not obtain clipboard ownership. Retry copying."); refresh(); } });
+    connect(m_txt, &ElaPushButton::clicked, this, [this] { if (const auto path = QFileDialog::getSaveFileName(this, tr("Save TXT"), "character-art.txt", tr("Text files (*.txt)"), nullptr, QFileDialog::DontConfirmOverwrite); !path.isEmpty()) saveText(path); });
+    connect(m_png, &ElaPushButton::clicked, this, [this] { if (const auto path = QFileDialog::getSaveFileName(this, tr("Export PNG"), "character-art.png", tr("PNG images (*.png)"), nullptr, QFileDialog::DontConfirmOverwrite); !path.isEmpty()) savePng(path); });
+    connect(&m_worker, &QFutureWatcher<Work>::finished, this, [this] {
+        if (m_submitted != m_revision) { refresh(); return; }
+        if (const auto work = m_worker.result(); work.loading) {
+            m_source = work.loaded.image; m_message = work.loaded.error;
+            if (!m_source.isNull()) m_sourcePreview->setPixmap(QPixmap::fromImage(m_source.scaled(160, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
         } else {
-            m_result=work.result; m_message=m_result.error;
-            if(m_result.success()) { m_rendered=characterart::render(m_result,m_resultFont); if(m_rendered.isNull()) { m_result={}; m_message=tr("Could not render the character art."); } m_canvas->setImage(m_rendered); }
+            m_silhouetteStats = work.silhouette;
+            m_result = work.silhouette ? work.silhouette->art : work.result;
+            m_message = m_result.error;
+            if (m_result.success()) {
+                m_rendered = characterart::render(m_result, m_resultFont);
+                if (m_rendered.isNull()) {
+                    m_result = {};
+                    m_silhouetteStats.reset();
+                    m_message = tr("Could not render the character art.");
+                }
+                m_canvas->setImage(m_rendered);
+            }
         }
         refresh();
     });
-    retranslate(); updateCustom();
+    retranslate();
+    updateModeState();
 }
+
+bool CharacterArtPage::isSilhouetteMode() const {
+    return m_mode && m_mode->currentData().toString() == QLatin1String("silhouette");
+}
+
+void CharacterArtPage::updateModeState() {
+    m_silhouetteError.clear();
+    m_silhouetteUnsupported.clear();
+    const bool silhouette = isSilhouetteMode();
+    {
+        const QSignalBlocker block(m_columns);
+        if (silhouette) {
+            m_columns->setRange(MinReadableColumns, MaxReadableColumns);
+            m_columns->setValue(m_readableColumns);
+        } else {
+            m_columns->setRange(10, MaxColumns);
+            m_columns->setValue(m_classicColumns);
+        }
+    }
+    m_form->setRowVisible(m_palette, !silhouette);
+    m_form->setRowVisible(m_autoThreshold, silhouette);
+    m_form->setRowVisible(m_blankThreshold, silhouette);
+    m_form->setRowVisible(m_denoise, silhouette);
+    m_form->setRowVisible(m_repeatText, silhouette);
+    m_form->setRowVisible(m_silhouetteText, silhouette);
+    updateCustom();
+}
+
 void CharacterArtPage::updateCustom() {
     invalidate(); m_customError.clear(); m_customUnsupported.clear();
-    const bool custom=m_palette->currentData().toString()=="custom";
-    m_custom->setVisible(custom); m_customLabel->setVisible(custom); m_includeSpace->setVisible(custom);
-    if(custom) {
-        const auto calibrated=calibrateCustom(m_font,m_custom->text(),m_includeSpace->isChecked());
-        m_customUnsupported=calibrated.unsupported;
-        m_customError=calibrated.unsupported.isEmpty() ? calibrated.error : QStringLiteral("unsupported");
-        m_resultFont=calibrated.font;
-        if(calibrated.success()) { m_resultFont.palettes={calibrated.palette}; }
-    } else m_resultFont=m_font;
+    const bool silhouette = isSilhouetteMode();
+    const bool custom = !silhouette && m_palette->currentData().toString() == "custom";
+    m_form->setRowVisible(m_custom, custom);
+    m_form->setRowVisible(m_includeSpace, custom);
+    if (silhouette) {
+        m_resultFont = m_font;
+        m_resultFont.cell = m_font.fullCell();
+    } else if (custom) {
+        const auto calibrated = calibrateCustom(m_font, m_custom->text(), m_includeSpace->isChecked());
+        m_customUnsupported = calibrated.unsupported;
+        m_customError = calibrated.unsupported.isEmpty() ? calibrated.error : QStringLiteral("unsupported");
+        m_resultFont = calibrated.font;
+        if (calibrated.success()) { m_resultFont.palettes = {calibrated.palette}; }
+    } else {
+        m_resultFont = m_font;
+    }
     refresh();
 }
+
 CharacterArtPage::~CharacterArtPage() {
     if (m_cancel) m_cancel->store(true);
     m_worker.disconnect(this);
     if (m_worker.isRunning()) m_worker.waitForFinished();
 }
-void CharacterArtPage::onDeactivated() { if(m_worker.isRunning()) invalidate(); }
+
+void CharacterArtPage::onDeactivated() { if (m_worker.isRunning()) invalidate(); }
+
 void CharacterArtPage::invalidate() {
-    ++m_revision; if(m_cancel) m_cancel->store(true); m_result={}; m_rendered={}; m_canvas->setImage({}); m_message.clear(); refresh();
+    ++m_revision;
+    if (m_cancel) m_cancel->store(true);
+    m_result = {};
+    m_silhouetteStats.reset();
+    m_rendered = {};
+    m_canvas->setImage({});
+    m_message.clear();
+    refresh();
 }
+
 void CharacterArtPage::openImage(const QString& path) {
-    if(m_worker.isRunning() || !m_font.valid()) return;
-    invalidate(); m_source={}; m_sourcePreview->clear(); m_path=path; m_submitted=m_revision;
-    m_cancel=std::make_shared<std::atomic_bool>(false);
-    m_worker.setFuture(QtConcurrent::run([path] { Work work; work.loading=true; work.loaded=loadImage(path); return work; })); refresh();
+    if (m_worker.isRunning() || !m_font.valid()) return;
+    invalidate(); m_source = {}; m_sourcePreview->clear(); m_path = path; m_submitted = m_revision;
+    m_cancel = std::make_shared<std::atomic_bool>(false);
+    m_worker.setFuture(QtConcurrent::run([path] { Work work; work.loading = true; work.loaded = loadImage(path); return work; }));
+    refresh();
 }
+
 void CharacterArtPage::generate() {
-    if(m_source.isNull() || m_worker.isRunning() || !m_font.valid() || !m_customError.isEmpty()) return;
-    invalidate(); m_submitted=m_revision; m_cancel=std::make_shared<std::atomic_bool>(false);
+    if (m_source.isNull() || m_worker.isRunning() || !m_font.valid()) return;
+    if (isSilhouetteMode()) {
+        m_silhouetteError.clear();
+        m_silhouetteUnsupported.clear();
+        const auto normalized = normalizeSimplifiedText(m_font, m_silhouetteText->toPlainText());
+        if (!normalized.valid()) {
+            invalidate();
+            m_silhouetteUnsupported = normalized.unsupported;
+            m_silhouetteError = normalized.unsupported.isEmpty() ? normalized.error : QStringLiteral("unsupported");
+            refresh();
+            return;
+        }
+        invalidate();
+        m_submitted = m_revision;
+        m_cancel = std::make_shared<std::atomic_bool>(false);
+        const LayoutOptions layoutOptions{
+            .columns = m_columns->value(),
+            .brightness = m_brightness->value(),
+            .contrast = m_contrast->value(),
+            .inverted = m_invert->isChecked(),
+            .autoThreshold = m_autoThreshold->isChecked(),
+            .blankThreshold = m_blankThreshold->value(),
+            .denoise = m_denoise->isChecked()
+        };
+        const SilhouetteOptions silhouetteOptions{
+            .repeatText = m_repeatText->isChecked(),
+            .avoidLeadingPunct = true
+        };
+        const auto source = m_source;
+        const auto fullCell = m_font.fullCell();
+        const auto cancel = m_cancel;
+        m_worker.setFuture(QtConcurrent::run([source, layoutOptions, silhouetteOptions, normalized, fullCell, cancel] {
+            Work work;
+            const auto grid = buildReadableGrid(source, layoutOptions, fullCell, cancel);
+            work.silhouette = generateSilhouette(grid, normalized, silhouetteOptions);
+            return work;
+        }));
+        refresh();
+        return;
+    }
+
+    if (!m_customError.isEmpty()) return;
+    invalidate(); m_submitted = m_revision; m_cancel = std::make_shared<std::atomic_bool>(false);
     const Options options{.columns = m_columns->value(), .brightness = m_brightness->value(), .contrast = m_contrast->value(), .inverted = m_invert->isChecked()};
-    const bool custom=m_palette->currentData().toString()=="custom";
-    const auto source=m_source; const auto palette=custom ? m_resultFont.palettes.first() : m_font.palettes[m_palette->currentIndex()]; const auto cell=m_resultFont.cell; const auto cancel=m_cancel;
-    m_worker.setFuture(QtConcurrent::run([source,options,palette,cell,cancel] { Work work; work.result=characterart::generate(source,options,palette,cell,cancel); return work; })); refresh();
+    const bool custom = m_palette->currentData().toString() == "custom";
+    const auto source = m_source;
+    const auto palette = custom ? m_resultFont.palettes.first() : m_font.palettes[m_palette->currentIndex()];
+    const auto cell = m_resultFont.cell;
+    const auto cancel = m_cancel;
+    m_worker.setFuture(QtConcurrent::run([source, options, palette, cell, cancel] { Work work; work.result = characterart::generate(source, options, palette, cell, cancel); return work; }));
+    refresh();
 }
+
 bool CharacterArtPage::saveText(const QString& path) {
-    if(!m_result.success()) return false;
-    QString error; const bool ok=saveNewFile(path,m_result.text.toUtf8(),error); m_message=ok ? tr("Saved a new file.") : error; refresh(); return ok;
+    if (!m_result.success()) return false;
+    QString error; const bool ok = saveNewFile(path, m_result.text.toUtf8(), error); m_message = ok ? tr("Saved a new file.") : error; refresh(); return ok;
 }
+
 bool CharacterArtPage::savePng(const QString& path) {
-    if(!m_result.success() || m_rendered.isNull()) return false;
+    if (!m_result.success() || m_rendered.isNull()) return false;
     QByteArray bytes; QBuffer buffer(&bytes); buffer.open(QIODevice::WriteOnly);
-    if(!m_rendered.save(&buffer,"PNG")) { m_message=tr("Could not encode PNG."); refresh(); return false; }
-    QString error; const bool ok=saveNewFile(path,bytes,error); m_message=ok ? tr("Saved a new file.") : error; refresh(); return ok;
+    if (!m_rendered.save(&buffer, "PNG")) { m_message = tr("Could not encode PNG."); refresh(); return false; }
+    QString error; const bool ok = saveNewFile(path, bytes, error); m_message = ok ? tr("Saved a new file.") : error; refresh(); return ok;
 }
+
 void CharacterArtPage::refresh() {
-    const bool busy=m_worker.isRunning(); m_open->setEnabled(!busy && m_font.valid()); m_generate->setEnabled(!busy && !m_source.isNull() && m_font.valid() && m_customError.isEmpty()); m_stop->setEnabled(busy);
+    const bool busy = m_worker.isRunning();
+    const bool silhouette = isSilhouetteMode();
+    const bool canGenerate = !busy && !m_source.isNull() && m_font.valid() &&
+                             (silhouette ? !m_silhouetteText->toPlainText().trimmed().isEmpty() : m_customError.isEmpty());
+    m_open->setEnabled(!busy && m_font.valid());
+    m_generate->setEnabled(canGenerate);
+    m_stop->setEnabled(busy);
     // Parameter edits must not invalidate a pending image load and lose the selection.
-    const bool loading=busy && m_source.isNull();
-    for(auto* field:{static_cast<QWidget*>(m_columns),static_cast<QWidget*>(m_palette),static_cast<QWidget*>(m_brightness),static_cast<QWidget*>(m_contrast),static_cast<QWidget*>(m_invert)}) field->setEnabled(!loading);
-    m_custom->setEnabled(!loading); m_includeSpace->setEnabled(!loading);
-    for(auto* b:{m_copy,m_txt,m_png}) b->setEnabled(!busy && m_result.success());
+    const bool loading = busy && m_source.isNull();
+    for (auto* field : {static_cast<QWidget*>(m_mode), static_cast<QWidget*>(m_columns), static_cast<QWidget*>(m_palette),
+                        static_cast<QWidget*>(m_brightness), static_cast<QWidget*>(m_contrast), static_cast<QWidget*>(m_invert),
+                        static_cast<QWidget*>(m_autoThreshold), static_cast<QWidget*>(m_denoise), static_cast<QWidget*>(m_repeatText),
+                        static_cast<QWidget*>(m_silhouetteText)}) {
+        field->setEnabled(!loading);
+    }
+    m_blankThreshold->setEnabled(!loading && !m_autoThreshold->isChecked());
+    m_custom->setEnabled(!loading);
+    m_includeSpace->setEnabled(!loading);
+    for (auto* b : {m_copy, m_txt, m_png}) b->setEnabled(!busy && m_result.success());
     m_clear->setEnabled(busy || !m_path.isEmpty());
-    m_info->setText(m_source.isNull() ? tr("Select a PNG or JPEG image. Nothing is uploaded.") : tr("%1 · %2 × %3 pixels · Sarasa cell %4 × %5").arg(QFileInfo(m_path).fileName()).arg(m_source.width()).arg(m_source.height()).arg(m_resultFont.cell.width()).arg(m_resultFont.cell.height()));
+
+    m_info->setText(m_source.isNull()
+        ? tr("Select a PNG or JPEG image. Nothing is uploaded.")
+        : tr("%1 · %2 × %3 pixels · Sarasa cell %4 × %5")
+              .arg(QFileInfo(m_path).fileName())
+              .arg(m_source.width())
+              .arg(m_source.height())
+              .arg(m_resultFont.cell.width())
+              .arg(m_resultFont.cell.height()));
+
     QString message;
-    if(!m_font.valid()) message=m_font.error;
-    else if(!m_customUnsupported.isEmpty()) message=tr("Sarasa Fixed SC cannot render these grapheme clusters in the fixed grid: %1").arg(m_customUnsupported.join(" "));
-    else if(!m_customError.isEmpty()) message=m_customError;
-    else if(busy) message=tr("Working… You can cancel or clear.");
-    else if(!m_message.isEmpty()) message=m_message;
-    else if(m_result.success()) message=tr("Generated %1 columns × %2 rows. TXT uses UTF-8; PNG preserves the Sarasa layout.").arg(m_result.columns).arg(m_result.rows);
-    else message=tr("Choose an image and click Generate.");
-    m_status->setText(QCoreApplication::translate("CharacterArtErrors",message.toUtf8().constData()));
+    if (!m_font.valid()) message = m_font.error;
+    else if (!silhouette && !m_customUnsupported.isEmpty()) message = tr("Sarasa Fixed SC cannot render these grapheme clusters in the fixed grid: %1").arg(m_customUnsupported.join(" "));
+    else if (!silhouette && !m_customError.isEmpty()) message = m_customError;
+    else if (silhouette && !m_silhouetteUnsupported.isEmpty()) message = tr("Silhouette mode only accepts Simplified Chinese and full-width punctuation in Sarasa Fixed SC. Unsupported: %1").arg(m_silhouetteUnsupported.join(" "));
+    else if (silhouette && !m_silhouetteError.isEmpty()) message = m_silhouetteError;
+    else if (busy) message = tr("Working… You can cancel or clear.");
+    else if (!m_message.isEmpty()) message = m_message;
+    else if (m_result.success() && m_silhouetteStats) {
+        QString detail = tr("Generated %1 × %2 full-width grid (%3/%4 foreground cells filled, blank threshold %5).")
+                             .arg(m_result.columns)
+                             .arg(m_result.rows)
+                             .arg(m_silhouetteStats->filledCells)
+                             .arg(m_silhouetteStats->foregroundCells)
+                             .arg(m_silhouetteStats->usedThreshold, 0, 'f', 2);
+        if (m_silhouetteStats->repeated) detail += ' ' + tr("Source text was repeated to fill the silhouette.");
+        else if (m_silhouetteStats->truncated) detail += ' ' + tr("Remaining source text did not fit and was truncated.");
+        message = detail;
+    } else if (m_result.success()) message = tr("Generated %1 columns × %2 rows. TXT uses UTF-8; PNG preserves the Sarasa layout.").arg(m_result.columns).arg(m_result.rows);
+    else message = tr("Choose an image and click Generate.");
+    m_status->setText(QCoreApplication::translate("CharacterArtErrors", message.toUtf8().constData()));
 }
+
 void CharacterArtPage::retranslate() {
-    m_title->setText(tr("Character Art Generator")); m_hint->setText(tr("Local image-to-text conversion using Sarasa Fixed SC. Copied text may look different in another font; PNG keeps the exact preview layout."));
-    m_open->setText(tr("Open image")); m_generate->setText(tr("Generate")); m_stop->setText(tr("Cancel")); m_clear->setText(tr("Clear")); m_copy->setText(tr("Copy text")); m_txt->setText(tr("Save TXT")); m_png->setText(tr("Export PNG"));
-    m_columnsLabel->setText(tr("Columns")); m_paletteLabel->setText(tr("Character set")); m_brightnessLabel->setText(tr("Brightness")); m_contrastLabel->setText(tr("Contrast")); m_zoomLabel->setText(tr("Preview zoom")); m_invert->setText(tr("Invert"));
-    if(m_palette->count()>0) m_palette->setItemText(0,tr("Basic")); if(m_palette->count()>1) m_palette->setItemText(1,tr("Dense"));
-    if(m_palette->count()>2) m_palette->setItemText(2,tr("Custom"));
+    m_title->setText(tr("Character Art Generator"));
+    m_hint->setText(tr("Local image-to-text conversion using Sarasa Fixed SC. Copied text may look different in another font; PNG keeps the exact preview layout."));
+    m_open->setText(tr("Open image")); m_generate->setText(tr("Generate")); m_stop->setText(tr("Cancel")); m_clear->setText(tr("Clear"));
+    m_copy->setText(tr("Copy text")); m_txt->setText(tr("Save TXT")); m_png->setText(tr("Export PNG"));
+    m_modeLabel->setText(tr("Mode"));
+    if (m_mode->count() > 0) m_mode->setItemText(0, tr("Classic character art"));
+    if (m_mode->count() > 1) m_mode->setItemText(1, tr("Silhouette text (Simplified Chinese)"));
+    m_columnsLabel->setText(tr("Columns")); m_paletteLabel->setText(tr("Character set"));
+    m_brightnessLabel->setText(tr("Brightness")); m_contrastLabel->setText(tr("Contrast")); m_zoomLabel->setText(tr("Preview zoom")); m_invert->setText(tr("Invert"));
+    if (m_palette->count() > 0) m_palette->setItemText(0, tr("Basic"));
+    if (m_palette->count() > 1) m_palette->setItemText(1, tr("Dense"));
+    if (m_palette->count() > 2) m_palette->setItemText(2, tr("Custom"));
     m_customLabel->setText(tr("Custom characters")); m_includeSpace->setText(tr("Include blank space"));
     m_custom->setToolTip(tr("Up to 128 distinct grapheme clusters. Density is calibrated automatically; narrow glyphs are padded in TXT to match the fixed grid."));
+    m_autoThreshold->setText(tr("Auto blank threshold"));
+    m_thresholdLabel->setText(tr("Blank threshold"));
+    m_denoise->setText(tr("Smooth isolated specks"));
+    m_repeatText->setText(tr("Repeat text to fill silhouette"));
+    m_silhouetteLabel->setText(tr("Silhouette text"));
+    m_silhouetteText->setPlaceholderText(tr("Enter Simplified Chinese text (ASCII punctuation is converted to full-width automatically)."));
 }
-void CharacterArtPage::changeEvent(QEvent* event) { ToolPage::changeEvent(event); if(event->type()==QEvent::LanguageChange) { retranslate(); refresh(); } }
+
+void CharacterArtPage::changeEvent(QEvent* event) { ToolPage::changeEvent(event); if (event->type() == QEvent::LanguageChange) { retranslate(); refresh(); } }

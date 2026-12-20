@@ -184,6 +184,41 @@
         <source>Invalid Unicode in custom characters.</source>
         <translation>自定义字符包含无效 Unicode。</translation>
     </message>
+    <message>
+        <location filename="../tools/image/characterart/ReadableLayout.cpp"/>
+        <source>Invalid readable layout options.</source>
+        <translation>可读文本排版参数无效。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/ReadableLayout.cpp"/>
+        <source>Readable text exceeds the 32,768 UTF-16 unit limit.</source>
+        <translation>可读文本超过 32,768 个 UTF-16 单元限制。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/ReadableLayout.cpp"/>
+        <source>Invalid Unicode in readable text.</source>
+        <translation>可读文本包含无效 Unicode。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/ReadableLayout.cpp"/>
+        <source>Enter Simplified Chinese text to fill the silhouette.</source>
+        <translation>请输入用于填充剪影的简体中文文本。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/ReadableLayout.cpp"/>
+        <source>Invalid readable grid.</source>
+        <translation>可读字符网格无效。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/ReadableLayout.cpp"/>
+        <source>Invalid readable text.</source>
+        <translation>可读文本无效。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/ReadableLayout.cpp"/>
+        <source>No foreground area detected. Adjust the blank threshold or invert the image.</source>
+        <translation>未检测到前景区域，请调高留白阈值或开启反色。</translation>
+    </message>
 </context>
 <context>
     <name>CharacterArtPage</name>
@@ -370,6 +405,71 @@
         <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="169"/>
         <source>Up to 128 distinct grapheme clusters. Density is calibrated automatically; narrow glyphs are padded in TXT to match the fixed grid.</source>
         <translation>最多 128 个不同字素，自动校准密度；TXT 给窄字符补空格以对齐网格。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Silhouette mode only accepts Simplified Chinese and full-width punctuation in Sarasa Fixed SC. Unsupported: %1</source>
+        <translation>剪影排文模式仅支持 Sarasa Fixed SC 中的简体中文与全角标点，不支持：%1</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Generated %1 × %2 full-width grid (%3/%4 foreground cells filled, blank threshold %5).</source>
+        <translation>已生成 %1 × %2 全角网格（已填充 %3/%4 个前景格，留白阈值 %5）。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Source text was repeated to fill the silhouette.</source>
+        <translation>文本已循环续排以填满剪影。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Remaining source text did not fit and was truncated.</source>
+        <translation>剩余文本超出前景格数，已截断。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Mode</source>
+        <translation>模式</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Classic character art</source>
+        <translation>经典字符画</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Silhouette text (Simplified Chinese)</source>
+        <translation>剪影排文（简体中文）</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Auto blank threshold</source>
+        <translation>自动留白阈值</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Blank threshold</source>
+        <translation>留白阈值</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Smooth isolated specks</source>
+        <translation>平滑孤立碎点</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Repeat text to fill silhouette</source>
+        <translation>文本不足时循环填充</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Silhouette text</source>
+        <translation>剪影正文</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Enter Simplified Chinese text (ASCII punctuation is converted to full-width automatically).</source>
+        <translation>输入简体中文正文（常见半角标点将自动转换为全角标点）。</translation>
     </message>
 </context>
 <context>

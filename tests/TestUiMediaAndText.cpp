@@ -197,6 +197,33 @@ void TestUi::characterArtWorkflow()
     custom->setText(QStringLiteral("A\U0010ffff")); QVERIFY(!generate->isEnabled()); QVERIFY(!copy->isEnabled());
     QVERIFY(page->findChild<QLabel*>("artStatus")->text().contains(QStringLiteral("\U0010ffff")));
     palette->setCurrentIndex(0); QVERIFY(generate->isEnabled()); QVERIFY(!custom->isVisible());
+
+    // Silhouette text mode workflow (Stage 1).
+    auto* mode = page->findChild<ElaComboBox*>("artMode");
+    auto* silhouetteText = page->findChild<ElaPlainTextEdit*>("artSilhouetteText");
+    QVERIFY(mode && silhouetteText);
+    mode->setCurrentIndex(1);
+    QVERIFY(silhouetteText->isVisible());
+    QVERIFY(!palette->isVisible());
+    QCOMPARE(columns->value(), characterart::DefaultReadableColumns);
+    QVERIFY(generate->isEnabled());
+    generate->click();
+    QTRY_VERIFY_WITH_TIMEOUT(copy->isEnabled(), 3000);
+    QVERIFY(page->result().success());
+    QCOMPARE(page->result().columns, characterart::DefaultReadableColumns);
+    QVERIFY(page->saveText(dir.filePath("silhouette.txt")));
+    QVERIFY(page->savePng(dir.filePath("silhouette.png")));
+    QVERIFY(!QImage(dir.filePath("silhouette.png")).isNull());
+    // Unsupported ASCII letters in silhouette mode must be rejected cleanly.
+    silhouetteText->setPlainText(QStringLiteral("春风ABC"));
+    generate->click();
+    QVERIFY(!page->result().success());
+    QVERIFY(page->findChild<QLabel*>("artStatus")->text().contains("A"));
+    // Switch back to classic mode and confirm classic column count was preserved.
+    mode->setCurrentIndex(0);
+    QVERIFY(!silhouetteText->isVisible());
+    QVERIFY(palette->isVisible());
+    QCOMPARE(columns->value(), 100);
 }
 void TestUi::voiceDesignerWorkflow()
 {

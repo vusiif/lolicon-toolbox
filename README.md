@@ -46,6 +46,9 @@ contrast and inversion controls. Copy plain text, save UTF-8 TXT, or export a PN
 matching the bundled font preview. See [usage and tests](docs/Character-Art-Testing.md).
 Custom character sets are also supported: Unicode grapheme segmentation, native
 Sarasa Fixed SC shaping/density calibration and fixed-width padding for mixed ASCII/CJK TXT.
+Silhouette text mode fills detected image foreground spans with Simplified Chinese and full-width
+punctuation on a unified full-width Sarasa grid (`U+3000` blank background), with auto/manual
+blank threshold, speck smoothing, repeat/truncate options, and on-demand glyph tile rendering.
 
 Voice Designer is available under Audio and Speech as an online tool:
 describe a voice, enter preview text, generate/cancel and validate the returned WAV,
