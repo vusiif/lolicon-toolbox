@@ -1260,6 +1260,14 @@ Unavailable</source>
         <translation>以 %1 編碼，再以 %2 解碼。</translation>
     </message>
     <message>
+        <source>Unescape HTML character entities.</source>
+        <translation>反跳脫 HTML 字元實體。</translation>
+    </message>
+    <message>
+        <source>Unescape JSON Unicode sequences.</source>
+        <translation>反跳脫 JSON Unicode 跳脫序列。</translation>
+    </message>
+    <message>
         <location filename="../tools/encoding/mojibake/FilenameRecoveryPage.cpp" line="191"/>
         <source>Scores rank possibilities, not probabilities. Extensions are preserved in generated file-name candidates. No names or contents are sent to AI.</source>
         <translation>評分用於排序，不是正確率。產生檔名候選時保留副檔名。名稱和檔案內容不會傳送給 AI。</translation>
@@ -1876,6 +1884,22 @@ Unavailable</source>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="129"/>
         <source>Step %1: encode as %2, then decode as %3.</source>
         <translation>步驟 %1：按 %2 還原位元組，再按 %3 解碼。</translation>
+    </message>
+    <message>
+        <source>HTML entities</source>
+        <translation>HTML 實體反跳脫</translation>
+    </message>
+    <message>
+        <source>JSON Unicode escapes</source>
+        <translation>JSON Unicode 反跳脫</translation>
+    </message>
+    <message>
+        <source>Step %1: unescape HTML character entities.</source>
+        <translation>步驟 %1：反跳脫 HTML 字元實體。</translation>
+    </message>
+    <message>
+        <source>Step %1: unescape JSON Unicode sequences.</source>
+        <translation>步驟 %1：反跳脫 JSON Unicode 跳脫序列。</translation>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="131"/>
@@ -2505,6 +2529,14 @@ Unavailable</source>
         <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="268"/>
         <source>Text repair: encode as %1, then decode as %2.</source>
         <translation>文字修復：按 %1 還原位元組，再按 %2 解碼。</translation>
+    </message>
+    <message>
+        <source>Text repair: unescape HTML character entities.</source>
+        <translation>文字修復：反跳脫 HTML 字元實體。</translation>
+    </message>
+    <message>
+        <source>Text repair: unescape JSON Unicode sequences.</source>
+        <translation>文字修復：反跳脫 JSON Unicode 跳脫序列。</translation>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="269"/>
@@ -9934,6 +9966,14 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <source>%1 as %2</source>
         <translation>%1 誤作 %2</translation>
+    </message>
+    <message>
+        <source>HTML entities</source>
+        <translation>HTML 實體</translation>
+    </message>
+    <message>
+        <source>JSON escapes</source>
+        <translation>JSON 跳脫</translation>
     </message>
     <message>
         <source>Folder</source>

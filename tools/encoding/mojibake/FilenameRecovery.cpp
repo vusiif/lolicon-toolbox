@@ -36,8 +36,12 @@ QList<Candidate> candidates(const QString& name, const bool directory, const Can
 QString pathSignature(const QList<Transformation>& path) {
     if (path.isEmpty()) return {};
     QStringList parts;
-    for (const auto& step : path)
-        parts << QStringLiteral("%1>%2").arg(static_cast<int>(step.encodeAs)).arg(static_cast<int>(step.decodeAs));
+    for (const auto& step : path) {
+        if (step.escape != EscapeKind::None)
+            parts << QStringLiteral("E%1").arg(static_cast<int>(step.escape));
+        else
+            parts << QStringLiteral("%1>%2").arg(static_cast<int>(step.encodeAs)).arg(static_cast<int>(step.decodeAs));
+    }
     return parts.join('|');
 }
 QString nameStem(const QString& name, const bool directory) {

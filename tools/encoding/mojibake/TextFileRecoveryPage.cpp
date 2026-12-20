@@ -260,7 +260,11 @@ void TextFileRecoveryPage::showSelection() {
     }
     if (m_result.preferredEncoding) details << tr("Byte evidence prefers %1. This does not prove the original meaning.").arg(EncodingConverter::name(*m_result.preferredEncoding));
     if (lossy(c)) details << MojibakePage::processLines(Candidate{.text = c.text, .path = c.repairPath, .score = c.score, .anomalies = c.anomalies, .reversible = c.reversible, .evidence = c.evidence, .lossy = c.lossy}, 0, false);
-    else for (const auto& step : c.repairPath) details << tr("Text repair: encode as %1, then decode as %2.").arg(EncodingConverter::name(step.encodeAs), EncodingConverter::name(step.decodeAs));
+    else for (const auto& step : c.repairPath) {
+        if (step.escape == EscapeKind::HtmlEntity) details << tr("Text repair: unescape HTML character entities.");
+        else if (step.escape == EscapeKind::JsonUnicode) details << tr("Text repair: unescape JSON Unicode sequences.");
+        else details << tr("Text repair: encode as %1, then decode as %2.").arg(EncodingConverter::name(step.encodeAs), EncodingConverter::name(step.decodeAs));
+    }
     if (c.text.contains(QChar(0xfffd)) || !c.reversible) details << tr("Possible missing information. Unknown characters cannot be uniquely restored.");
     if (m_result.inverseRepairSkipped) details << tr("For large text, only byte encoding detection was performed; further mojibake search is limited to 1 MiB.");
     if (c.text.size() > m_workspace->shownCharacters()) details << tr("Preview shows the first %1 characters. Export includes the complete candidate.").arg(m_workspace->shownCharacters());

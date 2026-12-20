@@ -349,8 +349,11 @@ QString BatchFileRecoveryPage::candidateLabel(const BatchCandidateSummary& c) co
     }
     if (c.lossy) return tr("Rebuilt GBK (lossy)");
     QStringList steps;
-    for (const auto& step : c.repairPath)
-        steps << tr("%1 as %2").arg(EncodingConverter::name(step.decodeAs), EncodingConverter::name(step.encodeAs));
+    for (const auto& step : c.repairPath) {
+        if (step.escape == EscapeKind::HtmlEntity) steps << tr("HTML entities");
+        else if (step.escape == EscapeKind::JsonUnicode) steps << tr("JSON escapes");
+        else steps << tr("%1 as %2").arg(EncodingConverter::name(step.decodeAs), EncodingConverter::name(step.encodeAs));
+    }
     return EncodingConverter::name(c.encoding) + QStringLiteral(" · ") + steps.join(QStringLiteral(" → "));
 }
 

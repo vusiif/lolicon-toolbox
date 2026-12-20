@@ -29,7 +29,8 @@ bool samePath(const QList<Transformation>& a, const QList<Transformation>& b) {
     if (a.size() != b.size()) return false;
     for (int i = 0; i < a.size(); ++i) {
         if (a[i].encodeAs != b[i].encodeAs || a[i].decodeAs != b[i].decodeAs ||
-            a[i].segmented != b[i].segmented || a[i].partial != b[i].partial || a[i].lossy != b[i].lossy)
+            a[i].segmented != b[i].segmented || a[i].partial != b[i].partial ||
+            a[i].lossy != b[i].lossy || a[i].escape != b[i].escape)
             return false;
     }
     return true;

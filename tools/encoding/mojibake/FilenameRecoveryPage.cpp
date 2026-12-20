@@ -229,8 +229,11 @@ void FilenameRecoveryPage::refresh() {
         for (int i = 0; i < entry->candidates.size(); ++i) {
             const auto& c = entry->candidates[i];
             details << tr("Candidate %1: %2 — %3").arg(i + 1).arg(c.text, c.reversible ? tr("Exact inverse verified") : tr("Partial recovery; not reversible"));
-            if (c.text == entry->selectedName) for (const auto& step : c.path)
-                details << tr("Encode as %1, then decode as %2.").arg(EncodingConverter::name(step.encodeAs), EncodingConverter::name(step.decodeAs));
+            if (c.text == entry->selectedName) for (const auto& step : c.path) {
+                if (step.escape == EscapeKind::HtmlEntity) details << tr("Unescape HTML character entities.");
+                else if (step.escape == EscapeKind::JsonUnicode) details << tr("Unescape JSON Unicode sequences.");
+                else details << tr("Encode as %1, then decode as %2.").arg(EncodingConverter::name(step.encodeAs), EncodingConverter::name(step.decodeAs));
+            }
         }
         if (entry->siblingPriorApplied)
             details << tr("Sibling directory prior applied: candidates consistent with confident entries in the same folder were prioritized.");

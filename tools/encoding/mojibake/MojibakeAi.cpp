@@ -568,9 +568,14 @@ void MojibakeAi::suggest(const QString& original, const QList<Candidate>& candid
     for (int i = 0; i < candidates.size(); ++i) {
         const auto& candidate = candidates[i];
         QJsonArray path;
-        for (const auto& step : candidate.path) path.append(QJsonObject{
-            {"encode_as", EncodingConverter::name(step.encodeAs)}, {"decode_as", EncodingConverter::name(step.decodeAs)},
-            {"segmented", step.segmented}, {"partial", step.partial}});
+        for (const auto& step : candidate.path) {
+            QJsonObject item{
+                {"encode_as", EncodingConverter::name(step.encodeAs)}, {"decode_as", EncodingConverter::name(step.decodeAs)},
+                {"segmented", step.segmented}, {"partial", step.partial}};
+            if (step.escape == EscapeKind::HtmlEntity) item["escape_decode"] = QStringLiteral("html_entity");
+            else if (step.escape == EscapeKind::JsonUnicode) item["escape_decode"] = QStringLiteral("json_unicode");
+            path.append(item);
+        }
         list.append(QJsonObject{{"index", i + 1}, {"text", candidate.text}, {"quality_score", candidate.score},
                                 {"inverse_verified", candidate.reversible}, {"path", path}});
     }

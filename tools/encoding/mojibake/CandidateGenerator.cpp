@@ -1,5 +1,6 @@
 #include "CandidateGenerator.h"
 #include "CandidateScorer.h"
+#include "EscapeRecovery.h"
 #include "MojibakeAnalyzer.h"
 #include "text/ZhWordLm.h"
 #include <QSet>
@@ -588,6 +589,23 @@ QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel,
         QList<Candidate> next;
         for (const auto& parent : frontier) {
             if (std::ranges::any_of(parent.path, [](const auto& step) { return step.partial; })) continue;
+            for (const auto kind : {EscapeKind::HtmlEntity, EscapeKind::JsonUnicode}) {
+                if (cancel && cancel->load()) return all;
+                if (kind == EscapeKind::HtmlEntity && !parent.text.contains(u'&')) continue;
+                if (kind == EscapeKind::JsonUnicode && !parent.text.contains(QStringView(u"\\u"))) continue;
+                const auto decoded = EscapeRecovery::decode(parent.text, kind);
+                if (!decoded || seen.contains(decoded->text)) continue;
+                Candidate candidate{.text = decoded->text, .path = parent.path};
+                candidate.path.append(Transformation{.encodeAs = Encoding::Utf8, .decodeAs = Encoding::Utf8, .escape = kind});
+                candidate.anomalies = CandidateScorer::anomalies(candidate.text);
+                if (candidate.anomalies >= parent.anomalies) continue;
+                candidate.reversible = decoded->reversible && parent.reversible;
+                candidate.score = CandidateScorer::score(candidate);
+                seen.insert(candidate.text);
+                next.append(candidate);
+                all.append(candidate);
+                if (all.size() >= 100) { limited = true; return all; }
+            }
             const auto cjk = std::ranges::count_if(parent.text, [](QChar c) {
                 return c.unicode() >= 0x3400 && c.unicode() <= 0x9fff;
             });
@@ -687,7 +705,8 @@ std::optional<Candidate> tryMixedLineRepair(const QString& text, const int origi
         step.segmented = true;
         for (int i = 0; i < distinctSteps.size(); ++i) {
             const auto& existing = distinctSteps[i];
-            if (existing.encodeAs == step.encodeAs && existing.decodeAs == step.decodeAs && existing.partial == step.partial) {
+            if (existing.encodeAs == step.encodeAs && existing.decodeAs == step.decodeAs &&
+                existing.partial == step.partial && existing.escape == step.escape) {
                 ++stepCounts[i];
                 return;
             }
@@ -798,6 +817,10 @@ std::optional<Candidate> tryMixedLineRepair(const QString& text, const int origi
 }
 }
 std::optional<QString> CandidateGenerator::transform(const QString& text, const Transformation& step) {
+    if (step.escape != EscapeKind::None) {
+        const auto decoded = EscapeRecovery::decode(text, step.escape);
+        return decoded ? std::optional<QString>(decoded->text) : std::nullopt;
+    }
     if (step.partial) return partialUtf8(text, step.encodeAs);
     if (!step.segmented) {
         const auto bytes = EncodingConverter::encode(text, step.encodeAs);

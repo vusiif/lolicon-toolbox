@@ -5,9 +5,17 @@
 #include <memory>
 namespace mojibake {
 struct LossyRecovery;
+enum class EscapeKind { None, HtmlEntity, JsonUnicode };
 // lossy: decodeAs bytes were read as encodeAs with replacement characters, which
 // destroyed bytes; the step rebuilds them (LossyGbkRecovery). Never reversible.
-struct Transformation { Encoding encodeAs; Encoding decodeAs; bool segmented = false; bool partial = false; bool lossy = false; };
+struct Transformation {
+    Encoding encodeAs = Encoding::Utf8;
+    Encoding decodeAs = Encoding::Utf8;
+    bool segmented = false;
+    bool partial = false;
+    bool lossy = false;
+    EscapeKind escape = EscapeKind::None;
+};
 struct Candidate {
     QString text;
     QList<Transformation> path;

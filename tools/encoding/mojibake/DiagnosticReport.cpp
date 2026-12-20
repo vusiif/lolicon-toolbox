@@ -22,9 +22,14 @@ QJsonObject base(const char* kind, bool bytes) {
 }
 QJsonArray steps(const QList<Transformation>& path) {
     QJsonArray result;
-    for (const auto& [encodeAs, decodeAs, segmented, partial, lossy] : path) result.append(QJsonObject{
-        {"encode_as", EncodingConverter::name(encodeAs)}, {"decode_as", EncodingConverter::name(decodeAs)},
-        {"segmented", segmented}, {"partial", partial}, {"lossy_reconstruction", lossy}});
+    for (const auto& step : path) {
+        QJsonObject item{
+            {"encode_as", EncodingConverter::name(step.encodeAs)}, {"decode_as", EncodingConverter::name(step.decodeAs)},
+            {"segmented", step.segmented}, {"partial", step.partial}, {"lossy_reconstruction", step.lossy}};
+        if (step.escape == EscapeKind::HtmlEntity) item["escape_decode"] = QStringLiteral("html_entity");
+        else if (step.escape == EscapeKind::JsonUnicode) item["escape_decode"] = QStringLiteral("json_unicode");
+        result.append(item);
+    }
     return result;
 }
 QJsonObject candidate(double score, bool reversible, const QList<Transformation>& path) {

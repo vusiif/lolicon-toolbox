@@ -1,4 +1,5 @@
 #include "CandidateScorer.h"
+#include "EscapeRecovery.h"
 #include <QRegularExpression>
 #include <QSet>
 #include <QStringDecoder>
@@ -78,7 +79,7 @@ int CandidateScorer::anomalies(const QString& text) {
         "|銆[傘備]|鈥[檚滙]|縺[薙繧]|锟斤拷|[\\x{00A0}-\\x{00BF}]{2,}|[\\x{00C0}-\\x{00FF}]{3,}"));
     auto matches = patterns.globalMatch(text);
     while (matches.hasNext()) { matches.next(); ++count; }
-    return count + rareCharacters(text);
+    return count + rareCharacters(text) + EscapeRecovery::anomalies(text);
 }
 double CandidateScorer::score(const Candidate& candidate, const std::optional<Encoding> plainCodec) {
     double bad = anomalies(candidate.text);

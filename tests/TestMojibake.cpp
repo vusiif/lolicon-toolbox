@@ -28,6 +28,8 @@ private slots:
     void damagedUtf8AsCp1252();
     void damagedUtf8AsEastAsianLegacy();
     void mixedLineTextRepair();
+    void htmlAndJsonEscapeRecovery();
+    void escapeFalsePositiveGuards();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -304,6 +306,103 @@ void TestMojibake::mixedLineTextRepair() {
     QVERIFY(result.likelyMojibake);
     QCOMPARE(result.candidates.first().text, clean1 + "\r\n" + target2 + "\n" + target3);
     QVERIFY(!result.candidates.first().reversible);
+}
+void TestMojibake::htmlAndJsonEscapeRecovery() {
+    // 1. Single-layer hex & decimal HTML numeric entities (including non-BMP emoji).
+    {
+        const QString input = QStringLiteral("&#x4F60;&#x597D;&#xFF0C;&#x4E16;&#x754C;&#x1F600;");
+        const auto res = MojibakeAnalyzer::analyze(input);
+        QVERIFY(res.likelyMojibake);
+        QCOMPARE(res.confidence, Confidence::High);
+        QCOMPARE(res.candidates.first().text, QString::fromUtf8("你好，世界😀"));
+        QVERIFY(res.candidates.first().reversible);
+        QCOMPARE(res.candidates.first().path.size(), 1);
+        QCOMPARE(res.candidates.first().path.first().escape, EscapeKind::HtmlEntity);
+    }
+    {
+        const QString input = QStringLiteral("&#20320;&#22909;&#19990;&#30028;");
+        const auto res = MojibakeAnalyzer::analyze(input);
+        QVERIFY(res.likelyMojibake);
+        QCOMPARE(res.candidates.first().text, QString::fromUtf8("你好世界"));
+        QVERIFY(res.candidates.first().reversible);
+    }
+    // 2. Double-encoded HTML entities (numeric + named).
+    {
+        const QString input = QStringLiteral("&amp;#x7403;&amp;#x6805;&amp;#xFF08;Ratio &gt; 0.66&amp;#xFF09;&quot;OK&quot;");
+        const auto res = MojibakeAnalyzer::analyze(input);
+        QVERIFY(res.likelyMojibake);
+        QCOMPARE(res.confidence, Confidence::High);
+        QCOMPARE(res.candidates.first().text, QString::fromUtf8("球栅（Ratio > 0.66）\"OK\""));
+        QVERIFY(res.candidates.first().reversible);
+        QCOMPARE(res.candidates.first().path.size(), 2);
+        QCOMPARE(res.candidates.first().path[0].escape, EscapeKind::HtmlEntity);
+        QCOMPARE(res.candidates.first().path[1].escape, EscapeKind::HtmlEntity);
+    }
+    // 3. JSON Unicode escape string body (with \r\n, \", and UTF-16 surrogate pair).
+    {
+        const QString input = QStringLiteral(R"(\u4f60\u597d\u4e16\u754c\r\n\u201c\u6d4b\u8bd5\u201d \"ok\" \ud83d\ude00)");
+        const auto res = MojibakeAnalyzer::analyze(input);
+        QVERIFY(res.likelyMojibake);
+        QCOMPARE(res.confidence, Confidence::High);
+        QCOMPARE(res.candidates.first().text, QString::fromUtf8("你好世界\r\n“测试” \"ok\" 😀"));
+        QVERIFY(res.candidates.first().reversible);
+        QCOMPARE(res.candidates.first().path.size(), 1);
+        QCOMPARE(res.candidates.first().path.first().escape, EscapeKind::JsonUnicode);
+    }
+    // 4. Structured JSON container with escaped CJK: unescape \uXXXX while preserving JSON syntax (\n, \\, \").
+    {
+        const QString input = QStringLiteral(R"({"msg": "\u4f60\u597d\u4e16\u754c\n\u6d4b\u8bd5", "path": "C:\\a\\b"})");
+        const auto res = MojibakeAnalyzer::analyze(input);
+        QVERIFY(res.likelyMojibake);
+        const QString expected = QString::fromUtf8(R"({"msg": "你好世界\n测试", "path": "C:\\a\\b"})");
+        QCOMPARE(res.candidates.first().text, expected);
+        QVERIFY(res.candidates.first().reversible);
+        QJsonParseError err;
+        const auto doc = QJsonDocument::fromJson(res.candidates.first().text.toUtf8(), &err);
+        QCOMPARE(err.error, QJsonParseError::NoError);
+        QVERIFY(doc.isObject());
+        QCOMPARE(doc.object().value("msg").toString(), QString::fromUtf8("你好世界\n测试"));
+    }
+    // 5. File analyzer path (UTF-8 / ASCII file containing HTML or JSON escapes).
+    {
+        const QByteArray fileBytes = QByteArrayLiteral("&#x6587;&#x4EF6;&#x6D4B;&#x8BD5;");
+        const auto fileRes = ByteEncodingAnalyzer::analyze(fileBytes);
+        QVERIFY(!fileRes.candidates.isEmpty());
+        QCOMPARE(fileRes.candidates.first().text, QString::fromUtf8("文件测试"));
+        QVERIFY(fileRes.candidates.first().reversible);
+        QCOMPARE(fileRes.candidates.first().repairPath.size(), 1);
+        QCOMPARE(fileRes.candidates.first().repairPath.first().escape, EscapeKind::HtmlEntity);
+    }
+}
+void TestMojibake::escapeFalsePositiveGuards() {
+    // Ordinary HTML markup, normal JSON, escaped backslashes, and URL query strings must stay untouched.
+    const QList<QString> untouched{
+        QStringLiteral("<div class=\"box\"><p>Hello &amp; welcome &lt;user&gt; &copy; &#169; 2026</p></div>"),
+        QStringLiteral("<a href=\"https://example.com/?a=1&amp;b=2\">Link &rarr; &#160;</a>"),
+        QStringLiteral(R"({"name": "Alice", "msg": "line1\nline2", "path": "C:\\Users\\demo", "xss": "\u003cscript\u003e"})"),
+        QStringLiteral(R"(\\u4f60\\u597d\\u4e16\\u754c)"),
+        QStringLiteral("https://example.com/search?a=1&copy=2&reg=3&amp=4"),
+        QStringLiteral("Tom &amp; Jerry"),
+    };
+    for (const auto& text : untouched) {
+        const auto res = MojibakeAnalyzer::analyze(text);
+        QVERIFY2(!res.likelyMojibake, qPrintable(text));
+        QCOMPARE(res.candidates.first().text, text);
+    }
+    // HTML markup with dense CJK numeric entities: decode CJK entities while keeping HTML syntax entities intact.
+    {
+        const QString html = QStringLiteral("<p>&#x4F60;&#x597D;&#x4E16;&#x754C; &amp; a &lt; b</p>");
+        const auto res = MojibakeAnalyzer::analyze(html);
+        QVERIFY(res.likelyMojibake);
+        QCOMPARE(res.candidates.first().text, QString::fromUtf8("<p>你好世界 &amp; a &lt; b</p>"));
+    }
+    // Anti-over-decoding: double-escaped HTML syntax stops after peeling one layer to &lt;script&gt;.
+    {
+        const QString dbl = QStringLiteral("&amp;lt;script&amp;gt;");
+        const auto res = MojibakeAnalyzer::analyze(dbl);
+        QVERIFY(res.likelyMojibake);
+        QCOMPARE(res.candidates.first().text, QStringLiteral("&lt;script&gt;"));
+    }
 }
 }  // namespace
 QTEST_GUILESS_MAIN(TestMojibake)

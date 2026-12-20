@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QSet>
 #include <QStringDecoder>
 #include <algorithm>
 #include <array>
@@ -439,6 +440,7 @@ FileResult ByteEncodingAnalyzer::analyze(const QByteArray& bytes, const std::opt
         }
     };
     bool nonTextDecode = false, lossyFound = false;
+    QSet<QString> searchedTexts;
     for (auto e : encodings) {
         if (cancelled(cancel)) { result.cancelled = true; result.candidates.clear(); return result; }
         const auto decoded = EncodingConverter::decode(payload, e);
@@ -464,6 +466,8 @@ FileResult ByteEncodingAnalyzer::analyze(const QByteArray& bytes, const std::opt
         if (decoded->size() > MojibakeAnalyzer::MaxInputBytes || decoded->toUtf8().size() > MojibakeAnalyzer::MaxInputBytes) {
             result.inverseRepairSkipped = true; continue;
         }
+        if (searchedTexts.contains(*decoded)) continue;
+        searchedTexts.insert(*decoded);
         const auto repaired = MojibakeAnalyzer::analyze(*decoded, cancel, progress);
         if (!repaired.likelyMojibake) continue;
         for (const auto& candidate : repaired.candidates) {

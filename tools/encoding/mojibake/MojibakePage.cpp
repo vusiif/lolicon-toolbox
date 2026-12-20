@@ -100,7 +100,9 @@ WorkspaceCandidate MojibakePage::describe(const Candidate& c, const bool recomme
         bool partial = false;
         // Each step encodes as A and decodes as B: the bytes were B, misread as A.
         for (const auto& step : c.path) {
-            steps << tr("%1 read as %2").arg(EncodingConverter::name(step.decodeAs), EncodingConverter::name(step.encodeAs));
+            if (step.escape == EscapeKind::HtmlEntity) steps << tr("HTML entities");
+            else if (step.escape == EscapeKind::JsonUnicode) steps << tr("JSON Unicode escapes");
+            else steps << tr("%1 read as %2").arg(EncodingConverter::name(step.decodeAs), EncodingConverter::name(step.encodeAs));
             partial = partial || step.partial;
         }
         w.title = steps.join(" · ");
@@ -129,8 +131,13 @@ QStringList MojibakePage::processLines(const Candidate& candidate, const int exa
     if (candidate.path.isEmpty()) path << tr("Original text: no conversion applied.");
     for (int i = 0; i < candidate.path.size(); ++i) {
         const auto& step = candidate.path[i];
-        path << tr("Step %1: encode as %2, then decode as %3.").arg(i + 1)
-            .arg(EncodingConverter::name(step.encodeAs), EncodingConverter::name(step.decodeAs));
+        if (step.escape == EscapeKind::HtmlEntity)
+            path << tr("Step %1: unescape HTML character entities.").arg(i + 1);
+        else if (step.escape == EscapeKind::JsonUnicode)
+            path << tr("Step %1: unescape JSON Unicode sequences.").arg(i + 1);
+        else
+            path << tr("Step %1: encode as %2, then decode as %3.").arg(i + 1)
+                .arg(EncodingConverter::name(step.encodeAs), EncodingConverter::name(step.decodeAs));
         if (step.segmented) path << tr("Only representable text segments were changed; other text was preserved.");
         if (step.partial) path << tr("Readable sections were recovered. Unknown byte regions are marked with U+FFFD; their original content and length cannot be determined.");
     }

@@ -1,6 +1,7 @@
 #include <QTest>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include "DiagnosticReport.h"
 #include "MojibakeAnalyzer.h"
@@ -22,6 +23,9 @@ void TestDiagnosticReport::textAssessments() {
     QVERIFY(report.data["inverse_verified"].toBool()); QVERIFY(!report.data["original_bytes_available"].toBool());
     QVERIFY(report.summary().contains("does not prove"));
     const auto normal = DiagnosticReport::text(MojibakeAnalyzer::analyze("正常文字"), 0); QCOMPARE(normal.data["assessment"].toString(), QString("retained"));
+    const auto escaped = DiagnosticReport::text(MojibakeAnalyzer::analyze("&#x4F60;&#x597D;"), 0);
+    QVERIFY(escaped.data["inverse_verified"].toBool());
+    QCOMPARE(escaped.data["candidates"].toArray().first().toObject()["transformation_path"].toArray().first().toObject()["escape_decode"].toString(), QString("html_entity"));
     const auto emphatic = DiagnosticReport::text(MojibakeAnalyzer::analyze("真的吗??"), 0);
     QVERIFY(!emphatic.data["possible_information_loss"].toBool());
     QCOMPARE(emphatic.data["assessment"].toString(), QString("retained"));

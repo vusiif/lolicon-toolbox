@@ -1,6 +1,6 @@
 find_package(ZLIB REQUIRED)
 add_library(MojibakeLogic STATIC EncodingConverter.h EncodingConverter.cpp
-    MojibakeCandidate.h CandidateScorer.h CandidateScorer.cpp
+    MojibakeCandidate.h EscapeRecovery.h EscapeRecovery.cpp CandidateScorer.h CandidateScorer.cpp
     CandidateGenerator.h CandidateGenerator.cpp MojibakeAnalyzer.h MojibakeAnalyzer.cpp
     ByteEncodingAnalyzer.h ByteEncodingAnalyzer.cpp RecoveryOperation.h RecoveryOperation.cpp
     FilenameRecovery.h FilenameRecovery.cpp BatchFileRecovery.h BatchFileRecovery.cpp
