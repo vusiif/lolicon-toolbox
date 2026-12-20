@@ -1,9 +1,12 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "CharacterArt.h"
+#include "DensityLexicon.h"
+#include "OfflineWordArt.h"
 #include "ReadableLayout.h"
 #include <QFutureWatcher>
 #include <functional>
+#include <memory>
 #include <optional>
 class QLabel;
 class QFormLayout;
@@ -33,9 +36,12 @@ private:
         characterart::LoadedImage loaded;
         characterart::Result result;
         std::optional<characterart::SilhouetteResult> silhouette;
+        std::optional<characterart::OfflineWordResult> poetic;
         bool loading = false;
     };
     bool isSilhouetteMode() const;
+    bool isPoeticMode() const;
+    bool isReadableMode() const;
     void invalidate();
     void generate();
     void refresh();
@@ -45,6 +51,7 @@ private:
 
     characterart::FontAsset m_font;
     characterart::FontAsset m_resultFont;
+    std::shared_ptr<const characterart::DensityLexicon> m_lexicon;
     QFormLayout* m_form = nullptr;
     ElaComboBox* m_mode = nullptr;
     QLabel* m_modeLabel = nullptr;
@@ -64,6 +71,12 @@ private:
     QString m_silhouetteError;
     QStringList m_silhouetteUnsupported;
     std::optional<characterart::SilhouetteResult> m_silhouetteStats;
+
+    QLabel* m_fluencyLabel = nullptr;
+    ElaDoubleSpinBox* m_fluency = nullptr;
+    QCheckBox* m_allowPunct = nullptr;
+    std::optional<characterart::OfflineWordResult> m_poeticStats;
+
     int m_classicColumns = 80;
     int m_readableColumns = characterart::DefaultReadableColumns;
 

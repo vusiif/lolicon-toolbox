@@ -54,6 +54,7 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
     m_mode = new ElaComboBox(content); m_mode->setObjectName("artMode");
     m_mode->addItem(QString(), QStringLiteral("classic"));
     m_mode->addItem(QString(), QStringLiteral("silhouette"));
+    m_mode->addItem(QString(), QStringLiteral("poetic"));
 
     m_columns = new ElaSpinBox(content); m_columns->setObjectName("artColumns"); m_columns->setRange(10, MaxColumns); m_columns->setValue(m_classicColumns);
     m_palette = new ElaComboBox(content); m_palette->setObjectName("artPalette");
@@ -74,6 +75,11 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
     m_silhouetteText->setFixedHeight(88);
     m_silhouetteText->setPlainText(QStringLiteral("春风吹过山谷，云影落在清溪之上。远峰如墨，近树含烟，岁月静静流淌在字里行间。"));
 
+    m_fluencyLabel = label();
+    m_fluency = new ElaDoubleSpinBox(content); m_fluency->setObjectName("artFluency");
+    m_fluency->setRange(0.0, 1.0); m_fluency->setSingleStep(0.1); m_fluency->setValue(0.5);
+    m_allowPunct = new QCheckBox(content); m_allowPunct->setObjectName("artAllowPunct"); m_allowPunct->setChecked(true);
+
     m_brightness = new ElaDoubleSpinBox(content); m_brightness->setObjectName("artBrightness"); m_brightness->setRange(-1, 1); m_brightness->setSingleStep(.1);
     m_contrast = new ElaDoubleSpinBox(content); m_contrast->setObjectName("artContrast"); m_contrast->setRange(0, 3); m_contrast->setSingleStep(.1); m_contrast->setValue(1);
     m_zoom = new ElaSpinBox(content); m_zoom->setObjectName("artZoom"); m_zoom->setRange(25, 200); m_zoom->setSingleStep(25); m_zoom->setValue(100); m_zoom->setSuffix("%");
@@ -91,6 +97,8 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
     m_form->addRow(m_denoise);
     m_form->addRow(m_repeatText);
     m_form->addRow(m_silhouetteLabel, m_silhouetteText);
+    m_form->addRow(m_fluencyLabel, m_fluency);
+    m_form->addRow(m_allowPunct);
     m_form->addRow(m_brightnessLabel, m_brightness);
     m_form->addRow(m_contrastLabel, m_contrast);
     m_form->addRow(m_zoomLabel, m_zoom);
@@ -109,7 +117,7 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
     connect(m_clear, &ElaPushButton::clicked, this, [this] { invalidate(); m_source = {}; m_path.clear(); m_sourcePreview->clear(); refresh(); });
     connect(m_mode, &QComboBox::currentIndexChanged, this, [this] { updateModeState(); });
     connect(m_columns, qOverload<int>(&QSpinBox::valueChanged), this, [this](const int value) {
-        if (isSilhouetteMode()) m_readableColumns = value;
+        if (isReadableMode()) m_readableColumns = value;
         else m_classicColumns = value;
         invalidate();
     });
@@ -125,6 +133,8 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
         m_silhouetteUnsupported.clear();
         invalidate();
     });
+    connect(m_fluency, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &CharacterArtPage::invalidate);
+    connect(m_allowPunct, &QCheckBox::toggled, this, &CharacterArtPage::invalidate);
     connect(m_brightness, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &CharacterArtPage::invalidate);
     connect(m_contrast, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &CharacterArtPage::invalidate);
     connect(m_invert, &QCheckBox::toggled, this, &CharacterArtPage::invalidate);
@@ -139,13 +149,17 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
             if (!m_source.isNull()) m_sourcePreview->setPixmap(QPixmap::fromImage(m_source.scaled(160, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
         } else {
             m_silhouetteStats = work.silhouette;
-            m_result = work.silhouette ? work.silhouette->art : work.result;
+            m_poeticStats = work.poetic;
+            if (work.poetic) m_result = work.poetic->art;
+            else if (work.silhouette) m_result = work.silhouette->art;
+            else m_result = work.result;
             m_message = m_result.error;
             if (m_result.success()) {
                 m_rendered = characterart::render(m_result, m_resultFont);
                 if (m_rendered.isNull()) {
                     m_result = {};
                     m_silhouetteStats.reset();
+                    m_poeticStats.reset();
                     m_message = tr("Could not render the character art.");
                 }
                 m_canvas->setImage(m_rendered);
@@ -161,13 +175,23 @@ bool CharacterArtPage::isSilhouetteMode() const {
     return m_mode && m_mode->currentData().toString() == QLatin1String("silhouette");
 }
 
+bool CharacterArtPage::isPoeticMode() const {
+    return m_mode && m_mode->currentData().toString() == QLatin1String("poetic");
+}
+
+bool CharacterArtPage::isReadableMode() const {
+    return isSilhouetteMode() || isPoeticMode();
+}
+
 void CharacterArtPage::updateModeState() {
     m_silhouetteError.clear();
     m_silhouetteUnsupported.clear();
+    const bool readable = isReadableMode();
     const bool silhouette = isSilhouetteMode();
+    const bool poetic = isPoeticMode();
     {
         const QSignalBlocker block(m_columns);
-        if (silhouette) {
+        if (readable) {
             m_columns->setRange(MinReadableColumns, MaxReadableColumns);
             m_columns->setValue(m_readableColumns);
         } else {
@@ -175,22 +199,24 @@ void CharacterArtPage::updateModeState() {
             m_columns->setValue(m_classicColumns);
         }
     }
-    m_form->setRowVisible(m_palette, !silhouette);
-    m_form->setRowVisible(m_autoThreshold, silhouette);
-    m_form->setRowVisible(m_blankThreshold, silhouette);
-    m_form->setRowVisible(m_denoise, silhouette);
+    m_form->setRowVisible(m_palette, !readable);
+    m_form->setRowVisible(m_autoThreshold, readable);
+    m_form->setRowVisible(m_blankThreshold, readable);
+    m_form->setRowVisible(m_denoise, readable);
     m_form->setRowVisible(m_repeatText, silhouette);
     m_form->setRowVisible(m_silhouetteText, silhouette);
+    m_form->setRowVisible(m_fluency, poetic);
+    m_form->setRowVisible(m_allowPunct, poetic);
     updateCustom();
 }
 
 void CharacterArtPage::updateCustom() {
     invalidate(); m_customError.clear(); m_customUnsupported.clear();
-    const bool silhouette = isSilhouetteMode();
-    const bool custom = !silhouette && m_palette->currentData().toString() == "custom";
+    const bool readable = isReadableMode();
+    const bool custom = !readable && m_palette->currentData().toString() == "custom";
     m_form->setRowVisible(m_custom, custom);
     m_form->setRowVisible(m_includeSpace, custom);
-    if (silhouette) {
+    if (readable) {
         m_resultFont = m_font;
         m_resultFont.cell = m_font.fullCell();
     } else if (custom) {
@@ -218,6 +244,7 @@ void CharacterArtPage::invalidate() {
     if (m_cancel) m_cancel->store(true);
     m_result = {};
     m_silhouetteStats.reset();
+    m_poeticStats.reset();
     m_rendered = {};
     m_canvas->setImage({});
     m_message.clear();
@@ -274,6 +301,47 @@ void CharacterArtPage::generate() {
         return;
     }
 
+    if (isPoeticMode()) {
+        if (!m_lexicon) {
+            m_lexicon = std::make_shared<DensityLexicon>(buildDensityLexicon(m_font));
+        }
+        if (!m_lexicon->valid()) {
+            invalidate();
+            m_message = m_lexicon->error;
+            refresh();
+            return;
+        }
+        invalidate();
+        m_submitted = m_revision;
+        m_cancel = std::make_shared<std::atomic_bool>(false);
+        const LayoutOptions layoutOptions{
+            .columns = m_columns->value(),
+            .brightness = m_brightness->value(),
+            .contrast = m_contrast->value(),
+            .inverted = m_invert->isChecked(),
+            .autoThreshold = m_autoThreshold->isChecked(),
+            .blankThreshold = m_blankThreshold->value(),
+            .denoise = m_denoise->isChecked()
+        };
+        const OfflineWordOptions wordOptions{
+            .fluency = m_fluency->value(),
+            .repeatPenalty = 0.8,
+            .allowPunctuation = m_allowPunct->isChecked()
+        };
+        const auto source = m_source;
+        const auto fullCell = m_font.fullCell();
+        const auto lexicon = m_lexicon;
+        const auto cancel = m_cancel;
+        m_worker.setFuture(QtConcurrent::run([source, layoutOptions, wordOptions, lexicon, fullCell, cancel] {
+            Work work;
+            const auto grid = buildReadableGrid(source, layoutOptions, fullCell, cancel);
+            work.poetic = generateOfflineWordArt(grid, *lexicon, wordOptions, cancel);
+            return work;
+        }));
+        refresh();
+        return;
+    }
+
     if (!m_customError.isEmpty()) return;
     invalidate(); m_submitted = m_revision; m_cancel = std::make_shared<std::atomic_bool>(false);
     const Options options{.columns = m_columns->value(), .brightness = m_brightness->value(), .contrast = m_contrast->value(), .inverted = m_invert->isChecked()};
@@ -300,9 +368,12 @@ bool CharacterArtPage::savePng(const QString& path) {
 
 void CharacterArtPage::refresh() {
     const bool busy = m_worker.isRunning();
+    const bool readable = isReadableMode();
     const bool silhouette = isSilhouetteMode();
+    const bool poetic = isPoeticMode();
     const bool canGenerate = !busy && !m_source.isNull() && m_font.valid() &&
-                             (silhouette ? !m_silhouetteText->toPlainText().trimmed().isEmpty() : m_customError.isEmpty());
+                             (silhouette ? !m_silhouetteText->toPlainText().trimmed().isEmpty()
+                                         : (poetic ? true : m_customError.isEmpty()));
     m_open->setEnabled(!busy && m_font.valid());
     m_generate->setEnabled(canGenerate);
     m_stop->setEnabled(busy);
@@ -311,7 +382,7 @@ void CharacterArtPage::refresh() {
     for (auto* field : {static_cast<QWidget*>(m_mode), static_cast<QWidget*>(m_columns), static_cast<QWidget*>(m_palette),
                         static_cast<QWidget*>(m_brightness), static_cast<QWidget*>(m_contrast), static_cast<QWidget*>(m_invert),
                         static_cast<QWidget*>(m_autoThreshold), static_cast<QWidget*>(m_denoise), static_cast<QWidget*>(m_repeatText),
-                        static_cast<QWidget*>(m_silhouetteText)}) {
+                        static_cast<QWidget*>(m_silhouetteText), static_cast<QWidget*>(m_fluency), static_cast<QWidget*>(m_allowPunct)}) {
         field->setEnabled(!loading);
     }
     m_blankThreshold->setEnabled(!loading && !m_autoThreshold->isChecked());
@@ -331,13 +402,25 @@ void CharacterArtPage::refresh() {
 
     QString message;
     if (!m_font.valid()) message = m_font.error;
-    else if (!silhouette && !m_customUnsupported.isEmpty()) message = tr("Sarasa Fixed SC cannot render these grapheme clusters in the fixed grid: %1").arg(m_customUnsupported.join(" "));
-    else if (!silhouette && !m_customError.isEmpty()) message = m_customError;
+    else if (!readable && !m_customUnsupported.isEmpty()) message = tr("Sarasa Fixed SC cannot render these grapheme clusters in the fixed grid: %1").arg(m_customUnsupported.join(" "));
+    else if (!readable && !m_customError.isEmpty()) message = m_customError;
     else if (silhouette && !m_silhouetteUnsupported.isEmpty()) message = tr("Silhouette mode only accepts Simplified Chinese and full-width punctuation in Sarasa Fixed SC. Unsupported: %1").arg(m_silhouetteUnsupported.join(" "));
     else if (silhouette && !m_silhouetteError.isEmpty()) message = m_silhouetteError;
     else if (busy) message = tr("Working… You can cancel or clear.");
     else if (!m_message.isEmpty()) message = m_message;
-    else if (m_result.success() && m_silhouetteStats) {
+    else if (m_result.success() && m_poeticStats) {
+        const int multiPct = m_poeticStats->foregroundCells > 0
+                                 ? qRound(100.0 * m_poeticStats->multiCharCells / m_poeticStats->foregroundCells)
+                                 : 0;
+        message = tr("Generated %1 × %2 offline word mosaic (%3 foreground cells, %4 words, %5% multi-char, density MAE %6, r=%7).")
+                      .arg(m_result.columns)
+                      .arg(m_result.rows)
+                      .arg(m_poeticStats->foregroundCells)
+                      .arg(m_poeticStats->wordCount)
+                      .arg(multiPct)
+                      .arg(m_poeticStats->meanAbsError, 0, 'f', 3)
+                      .arg(m_poeticStats->correlation, 0, 'f', 2);
+    } else if (m_result.success() && m_silhouetteStats) {
         QString detail = tr("Generated %1 × %2 full-width grid (%3/%4 foreground cells filled, blank threshold %5).")
                              .arg(m_result.columns)
                              .arg(m_result.rows)
@@ -360,6 +443,7 @@ void CharacterArtPage::retranslate() {
     m_modeLabel->setText(tr("Mode"));
     if (m_mode->count() > 0) m_mode->setItemText(0, tr("Classic character art"));
     if (m_mode->count() > 1) m_mode->setItemText(1, tr("Silhouette text (Simplified Chinese)"));
+    if (m_mode->count() > 2) m_mode->setItemText(2, tr("Offline word mosaic (Simplified Chinese)"));
     m_columnsLabel->setText(tr("Columns")); m_paletteLabel->setText(tr("Character set"));
     m_brightnessLabel->setText(tr("Brightness")); m_contrastLabel->setText(tr("Contrast")); m_zoomLabel->setText(tr("Preview zoom")); m_invert->setText(tr("Invert"));
     if (m_palette->count() > 0) m_palette->setItemText(0, tr("Basic"));
@@ -373,6 +457,9 @@ void CharacterArtPage::retranslate() {
     m_repeatText->setText(tr("Repeat text to fill silhouette"));
     m_silhouetteLabel->setText(tr("Silhouette text"));
     m_silhouetteText->setPlaceholderText(tr("Enter Simplified Chinese text (ASCII punctuation is converted to full-width automatically)."));
+    m_fluencyLabel->setText(tr("Word fluency"));
+    m_fluency->setToolTip(tr("0.0 maximizes pixel density fidelity; 1.0 prefers multi-character idioms and common phrases."));
+    m_allowPunct->setText(tr("Insert full-width punctuation in light areas"));
 }
 
 void CharacterArtPage::changeEvent(QEvent* event) { ToolPage::changeEvent(event); if (event->type() == QEvent::LanguageChange) { retranslate(); refresh(); } }

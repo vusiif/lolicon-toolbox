@@ -219,6 +219,41 @@
         <source>No foreground area detected. Adjust the blank threshold or invert the image.</source>
         <translation>未检测到前景区域，请调高留白阈值或开启反色。</translation>
     </message>
+    <message>
+        <location filename="../tools/image/characterart/DensityLexicon.cpp"/>
+        <source>Could not load the bundled Chinese word frequency model.</source>
+        <translation>无法加载内置中文词频模型。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/DensityLexicon.cpp"/>
+        <source>The bundled Chinese word frequency model is empty.</source>
+        <translation>内置中文词频模型为空。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/DensityLexicon.cpp"/>
+        <source>Too few Simplified Chinese glyphs could be calibrated.</source>
+        <translation>可校准的简体中文字形数量不足。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/DensityLexicon.cpp"/>
+        <source>No calibrated Simplified Chinese words were built.</source>
+        <translation>未能构建已校准的简体中文词库。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/OfflineWordArt.cpp"/>
+        <source>Density lexicon is not ready.</source>
+        <translation>字形密度词库尚未就绪。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/OfflineWordArt.cpp"/>
+        <source>Invalid offline word mosaic options.</source>
+        <translation>离线词韵拼诗参数无效。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/OfflineWordArt.cpp"/>
+        <source>Could not solve offline word mosaic for this image.</source>
+        <translation>无法为该图片生成离线词韵拼诗。</translation>
+    </message>
 </context>
 <context>
     <name>CharacterArtPage</name>
@@ -470,6 +505,31 @@
         <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
         <source>Enter Simplified Chinese text (ASCII punctuation is converted to full-width automatically).</source>
         <translation>输入简体中文正文（常见半角标点将自动转换为全角标点）。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Generated %1 × %2 offline word mosaic (%3 foreground cells, %4 words, %5% multi-char, density MAE %6, r=%7).</source>
+        <translation>已生成 %1 × %2 离线词韵拼诗（%3 个前景格，%4 词，多字词占比 %5%，密度 MAE %6，相关系数 r=%7）。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Offline word mosaic (Simplified Chinese)</source>
+        <translation>离线词韵拼诗（简体中文）</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Word fluency</source>
+        <translation>词组流畅权重</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>0.0 maximizes pixel density fidelity; 1.0 prefers multi-character idioms and common phrases.</source>
+        <translation>0.0 优先贴合像素明暗；1.0 优先选用多字常用词与四字短语。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Insert full-width punctuation in light areas</source>
+        <translation>浅色区域穿插全角标点</translation>
     </message>
 </context>
 <context>

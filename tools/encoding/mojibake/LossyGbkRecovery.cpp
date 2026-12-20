@@ -1,4 +1,5 @@
 #include "LossyGbkInternal.h"
+#include "text/ZhWordLm.h"
 #include <QFile>
 #include <QHash>
 #include <QSet>
@@ -89,9 +90,8 @@ bool viable(const Cursor& c, const Token* tokens, const int end, const bool perB
 // cost: names and new terms are missing from any dictionary.
 constexpr double SingleCharacter = 0.05, UnlistedEnd = 1e-5;
 bool loadModel(Tables& t) {
-    QFile file(":/charlm/zh_wordlm.bin");
-    if (!file.open(QIODevice::ReadOnly)) return false;
-    const QByteArray data = file.readAll();
+    const QByteArray data = toolbox::text::loadZhWordLmBytes();
+    if (data.isEmpty()) return false;
     const auto* p = reinterpret_cast<const uchar*>(data.constData());
     if (data.size() < 12 || !data.startsWith("LTWT") || qFromLittleEndian<quint32>(p + 4) != 1) return false;
     const auto n = qFromLittleEndian<quint32>(p + 8);

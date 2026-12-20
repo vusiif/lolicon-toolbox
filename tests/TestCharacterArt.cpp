@@ -5,6 +5,8 @@
 #include <QImageReader>
 #include <QPainter>
 #include "CharacterArt.h"
+#include "DensityLexicon.h"
+#include "OfflineWordArt.h"
 #include "ReadableLayout.h"
 using namespace characterart;
 namespace {
@@ -223,6 +225,95 @@ private slots:
         QImage blank(60, 60, QImage::Format_RGB32); blank.fill(Qt::white);
         const auto emptyGrid = buildReadableGrid(blank, lo, asset.fullCell());
         QVERIFY(!generateSilhouette(emptyGrid, shortText, repOpt).success());
+    }
+    void densityLexiconAndOfflineWordArt() {
+        const auto asset = loadFont();
+        QVERIFY(asset.valid());
+
+        QElapsedTimer lexTimer;
+        lexTimer.start();
+        const auto lex = buildDensityLexicon(asset);
+        const qint64 lexMs = lexTimer.elapsed();
+        QVERIFY2(lex.valid(), qPrintable(lex.error));
+        qInfo() << "Sarasa DensityLexicon build ms" << lexMs
+                << "chars" << lex.chars.size()
+                << "words" << lex.words.size()
+                << "rawRange" << lex.minRawDensity << lex.maxRawDensity;
+        QVERIFY(lex.chars.size() >= 3000);
+        QVERIFY(lex.words.size() >= 15000);
+        QCOMPARE(lex.punctuation.size(), 3);
+        QVERIFY(lex.chars.contains(QChar(0x4E00))); // 一
+        QVERIFY(lex.chars.contains(QChar(0x7E41))); // 繁
+        QVERIFY(lex.chars.contains(QChar(0xFF0C))); // ，
+        QVERIFY(lex.chars[QChar(0x7E41)].rawDensity > lex.chars[QChar(0x4E00)].rawDensity);
+        QVERIFY(lex.chars[QChar(0x4E00)].rawDensity > lex.chars[QChar(0xFF0C)].rawDensity);
+
+        const QList<double> sampleProfile{0.1, 0.3, 0.7, 0.9};
+        for (int len = 1; len <= 4; ++len) {
+            QVERIFY(!lex.candidatesForPattern(sampleProfile, 0, len, 12).isEmpty());
+        }
+
+        // Shaded sphere on white background: strong radial shading from light highlight to dark shadow.
+        QImage sphere(240, 240, QImage::Format_RGB32);
+        sphere.fill(Qt::white);
+        for (int y = 0; y < 240; ++y) {
+            for (int x = 0; x < 240; ++x) {
+                const double dx = (x - 120.0) / 96.0;
+                const double dy = (y - 120.0) / 96.0;
+                if (dx * dx + dy * dy <= 1.0) {
+                    const double shade = std::clamp(0.12 + 0.68 * ((dx + dy + 2.0) / 4.0), 0.05, 0.80);
+                    const int g = static_cast<int>(std::lround((1.0 - shade) * 255.0));
+                    sphere.setPixel(x, y, qRgb(g, g, g));
+                }
+            }
+        }
+        LayoutOptions lo;
+        lo.columns = 36;
+        const auto grid = buildReadableGrid(sphere, lo, asset.fullCell());
+        QVERIFY2(grid.valid(), qPrintable(grid.error));
+        QVERIFY(grid.foregroundCells > 200);
+
+        QElapsedTimer dpTimer;
+        dpTimer.start();
+        OfflineWordOptions wo{.fluency = 0.5, .repeatPenalty = 0.8, .allowPunctuation = true};
+        const auto res = generateOfflineWordArt(grid, lex, wo);
+        const qint64 dpMs = dpTimer.elapsed();
+        QVERIFY2(res.success(), qPrintable(res.art.error));
+        qInfo() << "OfflineWordArt sphere 36-col ms" << dpMs
+                << "fgCells" << res.foregroundCells
+                << "words" << res.wordCount
+                << "uniqueWords" << res.uniqueWords
+                << "multiCharRatio" << (100.0 * res.multiCharCells / res.foregroundCells)
+                << "MAE" << res.meanAbsError
+                << "corr" << res.correlation;
+
+        const auto lines = res.art.text.split('\n');
+        QCOMPARE(lines.size(), grid.rows);
+        for (const auto& line : lines) QCOMPARE(line.size(), grid.columns);
+        QVERIFY(res.correlation > 0.70);
+        QVERIFY(res.meanAbsError < 0.20);
+        QVERIFY(res.multiCharCells * 2 >= res.foregroundCells);
+        QVERIFY(res.uniqueWords * 2 >= res.wordCount);
+
+        // Deterministic output on repeated calls.
+        const auto second = generateOfflineWordArt(grid, lex, wo);
+        QCOMPARE(second.art.text, res.art.text);
+
+        // On-demand rendering at fullCell produces valid PNG.
+        FontAsset fullFont = asset;
+        fullFont.cell = asset.fullCell();
+        fullFont.tiles.clear();
+        const QImage rendered = render(res.art, fullFont);
+        QVERIFY(!rendered.isNull());
+        QCOMPARE(rendered.size(), QSize(grid.columns * fullFont.cell.width() + 2 * Padding,
+                                        grid.rows * fullFont.cell.height() + 2 * Padding));
+
+        // Cancellation and invalid options.
+        auto cancel = std::make_shared<std::atomic_bool>(true);
+        QVERIFY(!generateOfflineWordArt(grid, lex, wo, cancel).success());
+        OfflineWordOptions badWo = wo;
+        badWo.fluency = 1.5;
+        QVERIFY(!generateOfflineWordArt(grid, lex, badWo).success());
     }
     void fontAndDensity() {
         QElapsedTimer timer; timer.start();

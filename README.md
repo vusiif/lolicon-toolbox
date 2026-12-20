@@ -49,6 +49,9 @@ Sarasa Fixed SC shaping/density calibration and fixed-width padding for mixed AS
 Silhouette text mode fills detected image foreground spans with Simplified Chinese and full-width
 punctuation on a unified full-width Sarasa grid (`U+3000` blank background), with auto/manual
 blank threshold, speck smoothing, repeat/truncate options, and on-demand glyph tile rendering.
+Offline word mosaic mode calibrates 3,500 frequent Simplified Chinese glyphs against Sarasa Fixed SC
+and runs a deterministic dynamic-programming word solver over the shared `zh_wordlm.bin` lexicon
+with anti-repetition and fluency controls to match image shading offline without AI.
 
 Voice Designer is available under Audio and Speech as an online tool:
 describe a voice, enter preview text, generate/cancel and validate the returned WAV,
