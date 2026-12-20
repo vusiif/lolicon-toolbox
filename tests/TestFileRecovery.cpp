@@ -13,6 +13,7 @@ private slots:
     void byteAnalysis();
     void damagedAndBinary();
     void saveSafety();
+    void mixedLineEncodings();
     void performance();
 };
 void TestFileRecovery::unicodeBytes() {
@@ -106,6 +107,58 @@ void TestFileRecovery::saveSafety() {
     const auto stale = dir.filePath("stale.txt");
     QVERIFY(!RecoveryOperation::saveCopy(snapshot, 0, stale, Encoding::Utf8, false, Newlines::Preserve).success);
     QVERIFY(!QFile::exists(stale));
+}
+void TestFileRecovery::mixedLineEncodings() {
+    // Half UTF-8 + half GBK source/log file (CRLF & LF preserved).
+    const QString line1 = QString::fromUtf8("// 这是 UTF-8 编写的模块头注释，用于检验混合编码识别。\r\n");
+    const QString line2 = QString::fromUtf8("int compute(int x) { return x * 2; }\r\n");
+    const QString line3 = QString::fromUtf8("// 这是旧工具以 GBK 写入的补充说明文字。\n");
+    const auto gbkLine3 = EncodingConverter::encode(line3, Encoding::Gbk);
+    QVERIFY(gbkLine3);
+    const QByteArray mixedUtf8Gbk = line1.toUtf8() + line2.toUtf8() + *gbkLine3;
+    const auto res1 = ByteEncodingAnalyzer::analyze(mixedUtf8Gbk);
+    QVERIFY(!res1.probablyBinary);
+    QVERIFY(!res1.candidates.isEmpty());
+    QCOMPARE(res1.candidates.first().text, line1 + line2 + line3);
+    QVERIFY(res1.candidates.first().mixedEncodings);
+    QVERIFY(!res1.candidates.first().reversible);
+    QVERIFY(res1.candidates.first().mixedEncodingList.contains(Encoding::Utf8));
+    QVERIFY(res1.candidates.first().mixedEncodingList.contains(Encoding::Gbk));
+
+    // Half UTF-8 + half Shift-JIS log file.
+    const QString jpLine = QString::fromUtf8("日本語のログ出力テストです。\n");
+    const auto sjisLine = EncodingConverter::encode(jpLine, Encoding::ShiftJis);
+    QVERIFY(sjisLine);
+    const QByteArray mixedUtf8Sjis = line1.toUtf8() + *sjisLine;
+    const auto res2 = ByteEncodingAnalyzer::analyze(mixedUtf8Sjis);
+    QVERIFY(!res2.candidates.isEmpty());
+    QCOMPARE(res2.candidates.first().text, line1 + jpLine);
+    QVERIFY(res2.candidates.first().mixedEncodings);
+    QVERIFY(res2.candidates.first().mixedEncodingList.contains(Encoding::Utf8));
+    QVERIFY(res2.candidates.first().mixedEncodingList.contains(Encoding::ShiftJis));
+
+    // Mid-line UTF-8 <-> GBK transition (both u+g and g+u, CRLF).
+    const QString midUtf8 = QString::fromUtf8("前半句采用标准编码存储，");
+    const QString midGbk = QString::fromUtf8("后半句被旧工具以国标字节拼接。\r\n");
+    const auto midGbkBytes = EncodingConverter::encode(midGbk, Encoding::Gbk);
+    QVERIFY(midGbkBytes);
+    const QString gFirst = QString::fromUtf8("先国标编码，");
+    const QString uSecond = QString::fromUtf8("后标准编码。\r\n");
+    const auto gFirstBytes = EncodingConverter::encode(gFirst, Encoding::Gbk);
+    QVERIFY(gFirstBytes);
+    const QByteArray midMixed = line1.toUtf8() + midUtf8.toUtf8() + *midGbkBytes + *gFirstBytes + uSecond.toUtf8() + *gbkLine3;
+    const auto resMid = ByteEncodingAnalyzer::analyze(midMixed);
+    QVERIFY2(!resMid.candidates.isEmpty(), "Mid-line mixed UTF-8 + GBK should not be refused as binary");
+    QCOMPARE(resMid.candidates.first().text, line1 + midUtf8 + midGbk + gFirst + uSecond + line3);
+    QVERIFY(resMid.candidates.first().mixedEncodings);
+
+    // Pure single-encoding file must NOT trigger mixed decoding.
+    const QString singleGbkText = QString::fromUtf8("第一行中文内容。\n第二行中文内容。\n");
+    const auto singleGbk = ByteEncodingAnalyzer::analyze(*EncodingConverter::encode(singleGbkText, Encoding::Gbk));
+    QVERIFY(!singleGbk.candidates.isEmpty());
+    QCOMPARE(singleGbk.candidates.first().text, singleGbkText);
+    QVERIFY(!singleGbk.candidates.first().mixedEncodings);
+    QVERIFY(singleGbk.candidates.first().reversible);
 }
 void TestFileRecovery::performance() {
     for (int size : {1024, 100 * 1024, 1024 * 1024, 10 * 1024 * 1024}) {

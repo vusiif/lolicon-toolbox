@@ -10,6 +10,8 @@ struct FileCandidate {
     double score = 0;
     bool reversible = true;
     int anomalies = 0;
+    bool mixedEncodings = false;
+    QList<Encoding> mixedEncodingList;
     QByteArray evidence;  // See Candidate::evidence.
     std::shared_ptr<const LossyRecovery> lossy;  // See Candidate::lossy.
 };

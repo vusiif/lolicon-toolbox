@@ -1,5 +1,6 @@
 #include "CandidateGenerator.h"
 #include "CandidateScorer.h"
+#include "MojibakeAnalyzer.h"
 #include <QSet>
 #include <QRegularExpression>
 #include <QStringConverter>
@@ -67,36 +68,7 @@ std::optional<QString> partialUtf8(const QString& text, const Encoding from, con
     if (result == text || CandidateScorer::anomalies(result) >= CandidateScorer::anomalies(text)) return {};
     return result;
 }
-}
-std::optional<QString> CandidateGenerator::transform(const QString& text, const Transformation& step) {
-    if (step.partial) return partialUtf8(text, step.encodeAs);
-    if (!step.segmented) {
-        const auto bytes = EncodingConverter::encode(text, step.encodeAs);
-        if (!bytes) return {};
-        return EncodingConverter::decode(*bytes, step.decodeAs);
-    }
-    // Preserve other scripts verbatim; repair complete representable Western runs.
-    static const QRegularExpression runs("[\\x{0000}-\\x{00FF}\\x{0152}\\x{0153}\\x{0160}\\x{0161}\\x{0178}\\x{017D}\\x{017E}\\x{0192}\\x{02C6}\\x{02DC}\\x{2013}-\\x{2022}\\x{2026}\\x{2030}\\x{2039}\\x{203A}\\x{20AC}\\x{2122}]+");
-    auto matches = runs.globalMatch(text);
-    QString result;
-    qsizetype previous = 0;
-    bool changed = false;
-    while (matches.hasNext()) {
-        const auto match = matches.next();
-        result += text.mid(previous, match.capturedStart() - previous);
-        const auto original = match.captured();
-        const auto bytes = EncodingConverter::encode(original, step.encodeAs);
-        if (const auto decoded = bytes ? EncodingConverter::decode(*bytes, step.decodeAs) : std::nullopt; decoded && *decoded != original) {
-            result += *decoded; changed = true;
-        }
-        else result += original;
-        previous = match.capturedEnd();
-    }
-    result += text.mid(previous);
-    if (!changed) return {};
-    return result;
-}
-QList<Candidate> CandidateGenerator::generate(const QString& text, const Cancellation& cancel, bool& limited) {
+QList<Candidate> generateSingle(const QString& text, const Cancellation& cancel, bool& limited) {
     Candidate original{.text = text, .path = {}};
     original.score = CandidateScorer::score(original);
     original.anomalies = CandidateScorer::anomalies(text);
@@ -137,7 +109,7 @@ QList<Candidate> CandidateGenerator::generate(const QString& text, const Cancell
                         // Every whole-string step is exact. For segmented repairs,
                         // invert with a whole-string encode/decode and verify equality.
                         if (candidateStep.segmented) {
-                            const auto inverse = transform(candidate.text, {.encodeAs = to, .decodeAs = from});
+                            const auto inverse = CandidateGenerator::transform(candidate.text, {.encodeAs = to, .decodeAs = from});
                             // Mixed-script inverses need to preserve the unchanged runs.
                             // If not provable, retain candidate with an honest flag.
                             candidate.reversible = inverse && *inverse == parent.text;
@@ -155,7 +127,7 @@ QList<Candidate> CandidateGenerator::generate(const QString& text, const Cancell
                     auto transformed = bytes ? EncodingConverter::decode(*bytes, to) : std::nullopt;
                     if (!transformed && to == Encoding::Utf8 && (from == Encoding::Latin1 || from == Encoding::Windows1252)) {
                         step.segmented = true;
-                        transformed = transform(parent.text, step);
+                        transformed = CandidateGenerator::transform(parent.text, step);
                     }
                     bool tryPartial = !transformed;
                     if (transformed) {
@@ -180,6 +152,182 @@ QList<Candidate> CandidateGenerator::generate(const QString& text, const Cancell
         if (next.size() > 12) { next = next.mid(0, 12); limited = true; }
         frontier = next;
         if (frontier.isEmpty()) break;
+    }
+    return all;
+}
+
+int effectiveAnomalies(const Candidate& c) {
+    const bool isPartial = std::ranges::any_of(c.path, [](const Transformation& step) { return step.partial; });
+    return isPartial ? std::max(0, c.anomalies - 7 * static_cast<int>(c.text.count(QChar(0xfffd)))) : c.anomalies;
+}
+
+std::optional<Candidate> tryMixedLineRepair(const QString& text, const int originalAnomalies, const int bestWholeEffAnomalies, const double bestWholeScore, const Cancellation& cancel) {
+    if (originalAnomalies <= 0 || bestWholeEffAnomalies <= 0 || !text.contains('\n')) return {};
+    constexpr int MaxMixedLines = 2000;
+
+    QString combined;
+    combined.reserve(text.size());
+    QList<Transformation> distinctSteps;
+    QList<int> stepCounts;
+    int repairedLines = 0;
+    int lineCount = 0;
+    bool anyPartial = false;
+
+    auto addStep = [&](Transformation step) {
+        step.segmented = true;
+        for (int i = 0; i < distinctSteps.size(); ++i) {
+            const auto& existing = distinctSteps[i];
+            if (existing.encodeAs == step.encodeAs && existing.decodeAs == step.decodeAs && existing.partial == step.partial) {
+                ++stepCounts[i];
+                return;
+            }
+        }
+        if (distinctSteps.size() < 3) {
+            distinctSteps.append(step);
+            stepCounts.append(1);
+        }
+    };
+
+    qsizetype pos = 0;
+    while (pos < text.size()) {
+        if (cancel && cancel->load()) return {};
+        if (++lineCount > MaxMixedLines) return {};
+        const qsizetype nl = text.indexOf('\n', pos);
+        qsizetype bodyEnd = (nl >= 0) ? nl : text.size();
+        QString ending;
+        if (nl >= 0) {
+            if (bodyEnd > pos && text[bodyEnd - 1] == '\r') {
+                --bodyEnd;
+                ending = QStringLiteral("\r\n");
+            } else {
+                ending = QStringLiteral("\n");
+            }
+        }
+        const QString line = text.mid(pos, bodyEnd - pos);
+        pos = (nl >= 0) ? nl + 1 : text.size();
+
+        const int lineAnom = CandidateScorer::anomalies(line);
+        const int nonFffdAnom = lineAnom - 8 * static_cast<int>(line.count(QChar(0xfffd)));
+        if (lineAnom < 2 || nonFffdAnom < 2 || line.isEmpty()) {
+            combined += line;
+            combined += ending;
+            continue;
+        }
+
+        const bool lineHasLoss = line.contains(QChar(0xfffd)) || MojibakeAnalyzer::lossyQuestionMarks(line);
+        bool subLimited = false;
+        auto lineCandidates = generateSingle(line, cancel, subLimited);
+        if (cancel && cancel->load()) return {};
+        std::ranges::stable_sort(lineCandidates, [](const auto& a, const auto& b) { return a.score > b.score; });
+
+        const double lineOrigScore = CandidateScorer::score(Candidate{.text = line, .path = {}});
+        const Candidate* chosen = nullptr;
+        for (const auto& c : lineCandidates) {
+            if (c.path.isEmpty() || c.text == line) continue;
+            // Never allow a non-partial conversion to re-encode U+FFFD / lossy '?' into bogus legacy characters.
+            const bool candPartial = std::ranges::any_of(c.path, [](const Transformation& st) { return st.partial; });
+            if (lineHasLoss && !candPartial) continue;
+            if (effectiveAnomalies(c) >= lineAnom) continue;
+            const bool decodesToUtf8 = c.path.last().decodeAs == Encoding::Utf8;
+            const bool highDensityMojibake = lineAnom >= 4 && lineAnom * 5 >= line.size();
+            if (decodesToUtf8) {
+                if (c.score >= lineOrigScore + 8.0 || (candPartial && c.score > lineOrigScore + 4.0)
+                    || (c.anomalies == 0 && lineAnom >= 3 && c.score > lineOrigScore)) {
+                    chosen = &c;
+                    break;
+                }
+            } else if (highDensityMojibake && c.score >= lineOrigScore + 15.0) {
+                chosen = &c;
+                break;
+            }
+        }
+        if (chosen) {
+            combined += chosen->text;
+            ++repairedLines;
+            for (const auto& st : chosen->path) {
+                anyPartial = anyPartial || st.partial;
+                addStep(st);
+            }
+        } else {
+            combined += line;
+        }
+        combined += ending;
+    }
+
+    if (repairedLines == 0 || distinctSteps.isEmpty() || combined == text) return {};
+
+    // Place the majority transformation step last so CandidateScorer reflects
+    // the dominant target encoding (never letting a minority UTF-8 line dodge
+    // the legacy penalty on a legacy-repaired document).
+    int dominantIdx = 0;
+    for (int i = 1; i < stepCounts.size(); ++i) {
+        if (stepCounts[i] > stepCounts[dominantIdx]) dominantIdx = i;
+    }
+    if (dominantIdx != distinctSteps.size() - 1) {
+        std::swap(distinctSteps[dominantIdx], distinctSteps.last());
+    }
+
+    Candidate mixed;
+    mixed.text = std::move(combined);
+    mixed.path = std::move(distinctSteps);
+    mixed.anomalies = CandidateScorer::anomalies(mixed.text);
+    mixed.reversible = false;
+    if (anyPartial) mixed.path.last().partial = true;
+    mixed.score = CandidateScorer::score(mixed);
+    const double originalScore = CandidateScorer::score(Candidate{.text = text, .path = {}});
+    const int mixedEff = effectiveAnomalies(mixed);
+    if (mixed.anomalies >= originalAnomalies && mixedEff >= originalAnomalies) return {};
+    if (anyPartial) {
+        if (mixedEff * 2 >= originalAnomalies || mixed.score <= originalScore + 2.0) return {};
+    } else if (mixed.score < originalScore + 8.0) {
+        return {};
+    }
+    if (mixedEff > bestWholeEffAnomalies && mixed.score <= bestWholeScore) return {};
+    if (mixedEff == bestWholeEffAnomalies && mixed.score <= bestWholeScore + 1.0) return {};
+    return mixed;
+}
+}
+std::optional<QString> CandidateGenerator::transform(const QString& text, const Transformation& step) {
+    if (step.partial) return partialUtf8(text, step.encodeAs);
+    if (!step.segmented) {
+        const auto bytes = EncodingConverter::encode(text, step.encodeAs);
+        if (!bytes) return {};
+        return EncodingConverter::decode(*bytes, step.decodeAs);
+    }
+    // Preserve other scripts verbatim; repair complete representable Western runs.
+    static const QRegularExpression runs("[\\x{0000}-\\x{00FF}\\x{0152}\\x{0153}\\x{0160}\\x{0161}\\x{0178}\\x{017D}\\x{017E}\\x{0192}\\x{02C6}\\x{02DC}\\x{2013}-\\x{2022}\\x{2026}\\x{2030}\\x{2039}\\x{203A}\\x{20AC}\\x{2122}]+");
+    auto matches = runs.globalMatch(text);
+    QString result;
+    qsizetype previous = 0;
+    bool changed = false;
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        result += text.mid(previous, match.capturedStart() - previous);
+        const auto original = match.captured();
+        const auto bytes = EncodingConverter::encode(original, step.encodeAs);
+        if (const auto decoded = bytes ? EncodingConverter::decode(*bytes, step.decodeAs) : std::nullopt; decoded && *decoded != original) {
+            result += *decoded; changed = true;
+        }
+        else result += original;
+        previous = match.capturedEnd();
+    }
+    result += text.mid(previous);
+    if (!changed) return {};
+    return result;
+}
+QList<Candidate> CandidateGenerator::generate(const QString& text, const Cancellation& cancel, bool& limited) {
+    auto all = generateSingle(text, cancel, limited);
+    if (cancel && cancel->load()) return all;
+    const int originalAnom = all.isEmpty() ? 0 : all.first().anomalies;
+    int bestEffAnom = originalAnom;
+    double bestScore = all.isEmpty() ? 0.0 : all.first().score;
+    for (const auto& c : all) {
+        bestEffAnom = std::min(bestEffAnom, effectiveAnomalies(c));
+        bestScore = std::max(bestScore, c.score);
+    }
+    if (auto mixed = tryMixedLineRepair(text, originalAnom, bestEffAnom, bestScore, cancel)) {
+        if (std::ranges::none_of(all, [&](const auto& c) { return c.text == mixed->text; }))
+            all.append(std::move(*mixed));
     }
     return all;
 }

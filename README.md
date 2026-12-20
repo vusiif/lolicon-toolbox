@@ -211,8 +211,10 @@ Scores are length-normalized quality indices from 0 to 100, with penalties for
 conversion steps and incomplete recovery, plus a preference for UTF-8 decoding.
 They are heuristics rather than calibrated probabilities. Plausible normal
 text stays the preferred result; close candidates and lost information remain
-uncertain. Mixed Western garbling can be repaired in representable segments,
-but complete-text reversibility is explicitly marked unproven for such paths.
+uncertain. Mixed Western garbling and multi-line mixed-encoding text (e.g. normal lines
+alongside lines corrupted with different encodings) can be repaired
+independently per line/segment, with complete-text reversibility explicitly
+marked unproven for such paths.
 Damaged UTF-8-as-GBK/GB18030 paragraphs can also yield partial recovery:
 readable sections are decoded, unknown byte regions remain marked `�`, and
 the result is explicitly uncertain and not reversible. Search avoids paths
@@ -224,7 +226,9 @@ Switch to **Text file** to load the original bytes (up to 10 MiB), compare up
 to five candidates and save a repaired copy. File analysis additionally supports
 UTF-16LE, UTF-16BE, UTF-32LE and UTF-32BE, giving twelve source/output encodings
 on the tested Qt kit. BOM markers are recognized before decoding; without a BOM,
-byte structure and text quality rank alternatives. You can explicitly choose a
+byte structure and text quality rank alternatives, and multi-line files mixing
+encodings across lines (such as UTF-8 alongside GBK or Shift-JIS) are decoded
+line by line when no single encoding reads the file cleanly. You can explicitly choose a
 source encoding when automatic comparison is inconclusive. An encoding that
 passes validation does not prove the original meaning.
 

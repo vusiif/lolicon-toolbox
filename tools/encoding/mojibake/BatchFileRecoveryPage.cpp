@@ -339,7 +339,14 @@ void BatchFileRecoveryPage::exportCopy(const QString& destination) {
 }
 
 QString BatchFileRecoveryPage::candidateLabel(const BatchCandidateSummary& c) const {
-    if (c.repairPath.isEmpty()) return EncodingConverter::name(c.encoding);
+    if (c.repairPath.isEmpty()) {
+        if (c.mixedEncodings && !c.mixedEncodingList.isEmpty()) {
+            QStringList names;
+            for (const auto e : c.mixedEncodingList) names << EncodingConverter::name(e);
+            return tr("Mixed (%1)").arg(names.join(" + "));
+        }
+        return EncodingConverter::name(c.encoding);
+    }
     if (c.lossy) return tr("Rebuilt GBK (lossy)");
     QStringList steps;
     for (const auto& step : c.repairPath)

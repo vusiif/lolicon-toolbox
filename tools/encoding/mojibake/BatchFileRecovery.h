@@ -28,6 +28,8 @@ struct BatchCandidateSummary {
     bool reversible = true;
     int anomalies = 0;
     bool lossy = false;
+    bool mixedEncodings = false;
+    QList<Encoding> mixedEncodingList;
     qsizetype characterCount = 0;
     QString preview;
 };

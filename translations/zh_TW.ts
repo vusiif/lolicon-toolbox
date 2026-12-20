@@ -2661,6 +2661,18 @@ Unavailable</source>
         <source>Details</source>
         <translation>詳細資訊</translation>
     </message>
+    <message>
+        <source>Mixed line encodings (%1)</source>
+        <translation>逐行混合編碼（%1）</translation>
+    </message>
+    <message>
+        <source>Decoded line by line; not single-encoding reversible</source>
+        <translation>逐行獨立解碼；無法以單一編碼可逆還原</translation>
+    </message>
+    <message>
+        <source>Mixed-encoding file detected line by line: %1.</source>
+        <translation>偵測到逐行混合編碼檔案：%1。</translation>
+    </message>
 </context>
 <context>
     <name>TextStylePage</name>
@@ -10180,6 +10192,10 @@ Unavailable</source>
     <message>
         <source>Create converted directory copy…</source>
         <translation>建立轉換後的目錄副本…</translation>
+    </message>
+    <message>
+        <source>Mixed (%1)</source>
+        <translation>混合（%1）</translation>
     </message>
 </context>
 <context>

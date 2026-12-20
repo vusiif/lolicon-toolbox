@@ -158,7 +158,7 @@ bool resolveWriteBom(const BatchEntry& entry, const BatchExportOptions& options)
 
 bool BatchEntry::hasRepair() const {
     const auto* c = currentCandidate();
-    return c != nullptr && !c->repairPath.isEmpty();
+    return c != nullptr && (!c->repairPath.isEmpty() || c->mixedEncodings);
 }
 const BatchCandidateSummary* BatchEntry::currentCandidate() const {
     return selectedCandidate >= 0 && selectedCandidate < candidates.size() ? &candidates[selectedCandidate] : nullptr;
@@ -246,6 +246,8 @@ BatchPlan BatchFileRecovery::scan(const QString& root, const std::optional<Encod
                     summary.reversible = c.reversible;
                     summary.anomalies = c.anomalies;
                     summary.lossy = !c.repairPath.isEmpty() && c.repairPath.last().lossy;
+                    summary.mixedEncodings = c.mixedEncodings;
+                    summary.mixedEncodingList = c.mixedEncodingList;
                     summary.characterCount = c.text.size();
                     summary.preview = c.text.left(PreviewCharacters);
                     entry.candidates.append(std::move(summary));
@@ -382,7 +384,7 @@ BatchExportResult BatchFileRecovery::exportCopy(const BatchPlan& plan, const QSt
                 return fail(tr("Analysis changed unexpectedly for %1. Scan again.").arg(e.relativePath));
             const auto& cand = analyzed.candidates[e.selectedCandidate];
             const auto& planned = e.candidates[e.selectedCandidate];
-            if (cand.encoding != planned.encoding || !samePath(cand.repairPath, planned.repairPath))
+            if (cand.encoding != planned.encoding || cand.mixedEncodings != planned.mixedEncodings || !samePath(cand.repairPath, planned.repairPath))
                 return fail(tr("Analysis changed unexpectedly for %1. Scan again.").arg(e.relativePath));
 
             const bool writeBom = resolveWriteBom(e, options);

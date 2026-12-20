@@ -193,9 +193,16 @@ void TextFileRecoveryPage::refreshCards() {
         WorkspaceCandidate w;
         if (c.repairPath.isEmpty()) {
             w.text = c.text; w.score = c.score;
-            w.title = tr("Decoded as %1").arg(EncodingConverter::name(c.encoding));
-            QStringList aliases; for (auto e : c.aliases) aliases << EncodingConverter::name(e);
-            w.subtitle = aliases.size() > 1 ? tr("Same text as %1").arg(aliases.join(", ")) : tr("Plain decoding, no repair");
+            if (c.mixedEncodings && !c.mixedEncodingList.isEmpty()) {
+                QStringList names;
+                for (auto e : c.mixedEncodingList) names << EncodingConverter::name(e);
+                w.title = tr("Mixed line encodings (%1)").arg(names.join(" + "));
+                w.subtitle = tr("Decoded line by line; not single-encoding reversible");
+            } else {
+                w.title = tr("Decoded as %1").arg(EncodingConverter::name(c.encoding));
+                QStringList aliases; for (auto e : c.aliases) aliases << EncodingConverter::name(e);
+                w.subtitle = aliases.size() > 1 ? tr("Same text as %1").arg(aliases.join(", ")) : tr("Plain decoding, no repair");
+            }
             if (i == 0) w.badge = tr("Recommended");
         } else {
             Candidate repaired{.text = c.text, .path = c.repairPath, .score = c.score, .anomalies = c.anomalies, .reversible = c.reversible, .evidence = c.evidence, .lossy = c.lossy};
@@ -246,6 +253,11 @@ void TextFileRecoveryPage::showSelection() {
         tr("BOM: %1").arg(m_result.bomEncoding ? EncodingConverter::name(*m_result.bomEncoding) : tr("None")),
         tr("Newlines: CRLF %1, LF %2, CR %3.").arg(crlf).arg(lf).arg(cr),
         tr("Exact inverse verified: %1").arg(c.reversible ? tr("Yes") : tr("No; partial recovery"))};
+    if (c.mixedEncodings && !c.mixedEncodingList.isEmpty()) {
+        QStringList names;
+        for (const auto e : c.mixedEncodingList) names << EncodingConverter::name(e);
+        details << tr("Mixed-encoding file detected line by line: %1.").arg(names.join(" + "));
+    }
     if (m_result.preferredEncoding) details << tr("Byte evidence prefers %1. This does not prove the original meaning.").arg(EncodingConverter::name(*m_result.preferredEncoding));
     if (lossy(c)) details << MojibakePage::processLines(Candidate{.text = c.text, .path = c.repairPath, .score = c.score, .anomalies = c.anomalies, .reversible = c.reversible, .evidence = c.evidence, .lossy = c.lossy}, 0, false);
     else for (const auto& step : c.repairPath) details << tr("Text repair: encode as %1, then decode as %2.").arg(EncodingConverter::name(step.encodeAs), EncodingConverter::name(step.decodeAs));

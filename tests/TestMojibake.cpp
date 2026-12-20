@@ -26,6 +26,7 @@ private slots:
     void questionMarkLoss();
     void noBomCjkUtf16NotBinary();
     void damagedUtf8AsCp1252();
+    void mixedLineTextRepair();
 };
 void TestMojibake::commonCharacterScoring() {
     // Generic UTF-8-as-GBK damage, not only phrases the scorer happens to know.
@@ -246,6 +247,24 @@ void TestMojibake::damagedUtf8AsCp1252() {
     QVERIFY(result.likelyMojibake);
     QVERIFY(result.possibleLoss);
     QCOMPARE(result.confidence, Confidence::Unknown);
+}
+void TestMojibake::mixedLineTextRepair() {
+    // Line 1: clean Chinese (must stay locked verbatim)
+    // Line 2: UTF-8 read as GBK
+    // Line 3: UTF-8 read as Latin-1
+    const QString clean1 = QString::fromUtf8("正常中文标题，不能被破坏");
+    const QString target2 = QString::fromUtf8("文件已保存到桌面");
+    const QString target3 = QString::fromUtf8("这是误按西欧编码读取的段落");
+    const auto garbled2 = EncodingConverter::decode(target2.toUtf8(), Encoding::Gbk);
+    const auto garbled3 = EncodingConverter::decode(target3.toUtf8(), Encoding::Latin1);
+    QVERIFY(garbled2 && garbled3);
+
+    const QString input = clean1 + "\r\n" + *garbled2 + "\n" + *garbled3;
+    const auto result = MojibakeAnalyzer::analyze(input);
+    QVERIFY(!result.candidates.isEmpty());
+    QVERIFY(result.likelyMojibake);
+    QCOMPARE(result.candidates.first().text, clean1 + "\r\n" + target2 + "\n" + target3);
+    QVERIFY(!result.candidates.first().reversible);
 }
 }  // namespace
 QTEST_GUILESS_MAIN(TestMojibake)
