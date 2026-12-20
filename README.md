@@ -52,6 +52,10 @@ blank threshold, speck smoothing, repeat/truncate options, and on-demand glyph t
 Offline word mosaic mode calibrates 3,500 frequent Simplified Chinese glyphs against Sarasa Fixed SC
 and runs a deterministic dynamic-programming word solver over the shared `zh_wordlm.bin` lexicon
 with anti-repetition and fluency controls to match image shading offline without AI.
+AI readable art mode reuses the shared text AI settings (without uploading image pixels) to draft
+coherent Simplified Chinese prose/poetry along chunked foreground span density profiles, with local
+Sarasa density auditing, optional Pass 2 targeted shading polish, monotonic error guards, and offline
+fallback to preserve strict grid alignment.
 
 Voice Designer is available under Audio and Speech as an online tool:
 describe a voice, enter preview text, generate/cancel and validate the returned WAV,

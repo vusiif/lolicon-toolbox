@@ -68,7 +68,7 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
         make([this](QWidget* p) { return new VoiceDesignerPage(p, m_settings.get()); }));
     registerTool("image.character_art", QT_TRANSLATE_NOOP("Tools", "Character Art Generator"), ElaIconType::Image,
         QT_TRANSLATE_NOOP("ToolDescriptions", "Turn images into ASCII or Unicode character art for export."),
-        make([](QWidget* p) { return new CharacterArtPage(p); }));
+        make([this](QWidget* p) { return new CharacterArtPage(p, m_settings.get()); }));
     registerTool("image.pdf_extractor", QT_TRANSLATE_NOOP("Tools", "PDF Image Extractor"), ElaIconType::FilePdf,
         QT_TRANSLATE_NOOP("ToolDescriptions", "Inspect and extract embedded images from PDF files."),
         make([](QWidget* p) { return new pdfextract::PdfImageExtractorPage(p); }));

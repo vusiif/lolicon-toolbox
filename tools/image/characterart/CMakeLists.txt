@@ -4,7 +4,7 @@ toolbox_add_tool(
         DensityLexicon.h DensityLexicon.cpp OfflineWordArt.h OfflineWordArt.cpp
     LOGIC_LIBS ToolboxZhWordLm Qt6::Gui
     UI ToolCharacterArt
-    UI_SOURCES CharacterArtPage.h CharacterArtPage.cpp
+    UI_SOURCES CharacterArtPage.h CharacterArtPage.cpp CharacterArtAi.h CharacterArtAi.cpp
     UI_LIBS Qt6::Concurrent
 )
 set(sarasa_font "${PROJECT_SOURCE_DIR}/third_party/SarasaFixedSC/SarasaFixedSC-Regular.ttf")

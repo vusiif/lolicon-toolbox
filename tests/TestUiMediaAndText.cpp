@@ -163,7 +163,7 @@ void TestUi::characterArtWorkflow()
 {
     QTemporaryDir dir; AppSettings settings(dir.filePath("art.ini")); QVERIFY(settings.setLocale("en"));
     ToolDescriptor descriptor; descriptor.id="image.character_art"; descriptor.name="Character Art Generator";
-    int loads=0; descriptor.factory=[&loads](QWidget* parent) { ++loads; return new CharacterArtPage(parent); };
+    int loads=0; descriptor.factory=[&loads, &settings](QWidget* parent) { ++loads; return new CharacterArtPage(parent, &settings); };
     LazyToolPage lazy(descriptor); lazy.setAttribute(Qt::WA_DontShowOnScreen); lazy.resize(1050,900);
     QCOMPARE(loads,0); lazy.show(); QTRY_COMPARE(loads,1);
     auto* page=qobject_cast<CharacterArtPage*>(lazy.page()); QVERIFY(page);
@@ -234,9 +234,48 @@ void TestUi::characterArtWorkflow()
     QVERIFY(page->savePng(dir.filePath("poetic.png")));
     QVERIFY(!QImage(dir.filePath("poetic.png")).isNull());
 
+    // AI readable art mode workflow (Stage 3, loopback mock server).
+    mode->setCurrentIndex(3);
+    auto* aiTheme = page->findChild<ElaLineEdit*>("artAiTheme");
+    auto* aiPolish = page->findChild<ElaPushButton*>("artAiPolish");
+    QVERIFY(aiTheme && aiPolish);
+    QVERIFY(aiTheme->isVisible());
+    QVERIFY(!generate->isEnabled()); // AI not configured yet and theme is empty
+    TestHttpServer aiServer;
+    aiServer.onRequest = [&aiServer](const QByteArray& body) {
+        const auto req = QJsonDocument::fromJson(body).object();
+        const auto messages = req.value("messages").toArray();
+        const auto payload = QJsonDocument::fromJson(messages[1].toObject().value("content").toString().toUtf8()).object();
+        QJsonArray out;
+        for (const auto& sv : payload.value("spans").toArray()) {
+            const auto sObj = sv.toObject();
+            const int id = sObj.value("id").toInt();
+            const int len = sObj.value("length").toInt();
+            QString text;
+            const QString pool = QStringLiteral("春风吹过山谷云影落在清溪之上远峰如墨近树含烟");
+            for (int k = 0; k < len; ++k) text += pool[k % pool.size()];
+            out.append(QJsonObject{{"id", id}, {"text", text}});
+        }
+        aiServer.response = TestHttpServer::wrap(QString::fromUtf8(
+            QJsonDocument(QJsonObject{{"spans", out}}).toJson(QJsonDocument::Compact)));
+    };
+    QVERIFY(settings.setAiConfiguration({.baseUrl = aiServer.url(), .model = "mock-art", .apiKey = "test-key"}));
+    aiTheme->setText(QStringLiteral("秋夜山居"));
+    columns->setValue(16);
+    QVERIFY(generate->isEnabled());
+    generate->click();
+    QTRY_VERIFY_WITH_TIMEOUT(copy->isEnabled(), 5000);
+    QVERIFY(page->result().success());
+    QCOMPARE(page->result().columns, 16);
+    QVERIFY(aiServer.requests >= 1);
+    QVERIFY(page->saveText(dir.filePath("ai.txt")));
+    QVERIFY(page->savePng(dir.filePath("ai.png")));
+    QVERIFY(!QImage(dir.filePath("ai.png")).isNull());
+
     // Switch back to classic mode and confirm classic column count was preserved.
     mode->setCurrentIndex(0);
     QVERIFY(!silhouetteText->isVisible());
+    QVERIFY(!aiTheme->isVisible());
     QVERIFY(palette->isVisible());
     QCOMPARE(columns->value(), 100);
 }

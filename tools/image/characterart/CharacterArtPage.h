@@ -1,6 +1,7 @@
 #pragma once
 #include "tool/ToolPage.h"
 #include "CharacterArt.h"
+#include "CharacterArtAi.h"
 #include "DensityLexicon.h"
 #include "OfflineWordArt.h"
 #include "ReadableLayout.h"
@@ -8,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+class AppSettings;
 class QLabel;
 class QFormLayout;
 class ElaPushButton;
@@ -21,7 +23,7 @@ class ArtCanvas;
 class CharacterArtPage : public ToolPage {
     Q_OBJECT
 public:
-    explicit CharacterArtPage(QWidget* parent = nullptr);
+    explicit CharacterArtPage(QWidget* parent = nullptr, AppSettings* settings = nullptr);
     ~CharacterArtPage() override;
     void onDeactivated() override;
     void openImage(const QString& path);
@@ -37,11 +39,14 @@ private:
         characterart::Result result;
         std::optional<characterart::SilhouetteResult> silhouette;
         std::optional<characterart::OfflineWordResult> poetic;
+        std::optional<characterart::ReadableGrid> aiGrid;
         bool loading = false;
     };
     bool isSilhouetteMode() const;
     bool isPoeticMode() const;
+    bool isAiMode() const;
     bool isReadableMode() const;
+    bool isBusy() const;
     void invalidate();
     void generate();
     void refresh();
@@ -49,6 +54,8 @@ private:
     void updateModeState();
     void updateCustom();
 
+    AppSettings* m_settings = nullptr;
+    characterart::CharacterArtAi* m_ai = nullptr;
     characterart::FontAsset m_font;
     characterart::FontAsset m_resultFont;
     std::shared_ptr<const characterart::DensityLexicon> m_lexicon;
@@ -76,6 +83,16 @@ private:
     ElaDoubleSpinBox* m_fluency = nullptr;
     QCheckBox* m_allowPunct = nullptr;
     std::optional<characterart::OfflineWordResult> m_poeticStats;
+
+    QLabel* m_aiThemeLabel = nullptr;
+    ElaLineEdit* m_aiTheme = nullptr;
+    QLabel* m_aiStyleLabel = nullptr;
+    ElaComboBox* m_aiStyle = nullptr;
+    QLabel* m_aiHint = nullptr;
+    ElaPushButton* m_aiPolish = nullptr;
+    characterart::AiArtOptions m_pendingAiOptions;
+    QString m_aiProgress;
+    std::optional<characterart::AiArtResult> m_aiStats;
 
     int m_classicColumns = 80;
     int m_readableColumns = characterart::DefaultReadableColumns;

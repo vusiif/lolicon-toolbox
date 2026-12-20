@@ -1,5 +1,6 @@
 #include "CharacterArtPage.h"
 #include "UiTheme.h"
+#include "services/AppSettings.h"
 #include <ElaPushButton.h>
 #include <ElaSpinBox.h>
 #include <ElaDoubleSpinBox.h>
@@ -35,7 +36,8 @@ private:
 };
 using namespace characterart;
 
-CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(loadFont()) {
+CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
+    : ToolPage(parent), m_settings(settings), m_ai(new CharacterArtAi(settings, this)), m_font(loadFont()) {
     setObjectName("characterArtPage");
     m_copyWriter = [](const QString& text) { auto* clipboard = QApplication::clipboard(); clipboard->setText(text); return clipboard->ownsClipboard(); };
     auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 28, 32, 28}, 12);
@@ -45,9 +47,12 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
     m_info = ui::label({}, 10, ui::Tone::Secondary, content); m_info->setWordWrap(true); m_info->setTextFormat(Qt::PlainText);
     m_status = ui::label({}, 10, ui::Tone::Secondary, content); m_status->setWordWrap(true); m_status->setTextFormat(Qt::PlainText); m_status->setObjectName("artStatus");
     const auto button = [content](const char* name) { auto* w = new ElaPushButton(content); w->setObjectName(name); return w; };
-    m_open = button("artOpen"); m_generate = button("artGenerate"); ui::primaryButton(m_generate); m_stop = button("artCancel"); m_clear = button("artClear");
+    m_open = button("artOpen"); m_generate = button("artGenerate"); ui::primaryButton(m_generate);
+    m_aiPolish = button("artAiPolish"); m_stop = button("artCancel"); m_clear = button("artClear");
     m_copy = button("artCopy"); m_txt = button("artSaveText"); m_png = button("artSavePng");
-    auto* actions = new QHBoxLayout; for (auto* b : {m_open, m_generate, m_stop, m_clear}) actions->addWidget(b); actions->addStretch();
+    auto* actions = new QHBoxLayout;
+    for (auto* b : {m_open, m_generate, m_aiPolish, m_stop, m_clear}) actions->addWidget(b);
+    actions->addStretch();
 
     auto label = [content] { return ui::label({}, 10, ui::Tone::Secondary, content); };
     m_modeLabel = label();
@@ -55,6 +60,7 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
     m_mode->addItem(QString(), QStringLiteral("classic"));
     m_mode->addItem(QString(), QStringLiteral("silhouette"));
     m_mode->addItem(QString(), QStringLiteral("poetic"));
+    m_mode->addItem(QString(), QStringLiteral("ai"));
 
     m_columns = new ElaSpinBox(content); m_columns->setObjectName("artColumns"); m_columns->setRange(10, MaxColumns); m_columns->setValue(m_classicColumns);
     m_palette = new ElaComboBox(content); m_palette->setObjectName("artPalette");
@@ -80,6 +86,20 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
     m_fluency->setRange(0.0, 1.0); m_fluency->setSingleStep(0.1); m_fluency->setValue(0.5);
     m_allowPunct = new QCheckBox(content); m_allowPunct->setObjectName("artAllowPunct"); m_allowPunct->setChecked(true);
 
+    m_aiThemeLabel = label();
+    m_aiTheme = new ElaLineEdit(content); m_aiTheme->setObjectName("artAiTheme");
+    m_aiTheme->setMaxLength(CharacterArtAi::MaxThemeUnits);
+    m_aiStyleLabel = label();
+    m_aiStyle = new ElaComboBox(content); m_aiStyle->setObjectName("artAiStyle");
+    m_aiStyle->addItem(QString(), QStringLiteral("prose"));
+    m_aiStyle->addItem(QString(), QStringLiteral("poem"));
+    m_aiStyle->addItem(QString(), QStringLiteral("classical"));
+    m_aiStyle->addItem(QString(), QStringLiteral("casual"));
+    m_aiHint = ui::label({}, 9, ui::Tone::Secondary, content);
+    m_aiHint->setObjectName("artAiHint");
+    m_aiHint->setWordWrap(true);
+    m_aiHint->setTextFormat(Qt::PlainText);
+
     m_brightness = new ElaDoubleSpinBox(content); m_brightness->setObjectName("artBrightness"); m_brightness->setRange(-1, 1); m_brightness->setSingleStep(.1);
     m_contrast = new ElaDoubleSpinBox(content); m_contrast->setObjectName("artContrast"); m_contrast->setRange(0, 3); m_contrast->setSingleStep(.1); m_contrast->setValue(1);
     m_zoom = new ElaSpinBox(content); m_zoom->setObjectName("artZoom"); m_zoom->setRange(25, 200); m_zoom->setSingleStep(25); m_zoom->setValue(100); m_zoom->setSuffix("%");
@@ -99,6 +119,9 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
     m_form->addRow(m_silhouetteLabel, m_silhouetteText);
     m_form->addRow(m_fluencyLabel, m_fluency);
     m_form->addRow(m_allowPunct);
+    m_form->addRow(m_aiThemeLabel, m_aiTheme);
+    m_form->addRow(m_aiStyleLabel, m_aiStyle);
+    m_form->addRow(m_aiHint);
     m_form->addRow(m_brightnessLabel, m_brightness);
     m_form->addRow(m_contrastLabel, m_contrast);
     m_form->addRow(m_zoomLabel, m_zoom);
@@ -113,6 +136,13 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
 
     connect(m_open, &ElaPushButton::clicked, this, [this] { if (const auto path = QFileDialog::getOpenFileName(this, tr("Open image"), {}, tr("Images (*.png *.jpg *.jpeg)")); !path.isEmpty()) openImage(path); });
     connect(m_generate, &ElaPushButton::clicked, this, &CharacterArtPage::generate);
+    connect(m_aiPolish, &ElaPushButton::clicked, this, [this] {
+        if (!m_ai || !m_ai->canPolish() || isBusy()) return;
+        m_message.clear();
+        m_aiProgress.clear();
+        m_ai->startPolish();
+        refresh();
+    });
     connect(m_stop, &ElaPushButton::clicked, this, [this] { invalidate(); m_message = tr("Generation cancelled."); refresh(); });
     connect(m_clear, &ElaPushButton::clicked, this, [this] { invalidate(); m_source = {}; m_path.clear(); m_sourcePreview->clear(); refresh(); });
     connect(m_mode, &QComboBox::currentIndexChanged, this, [this] { updateModeState(); });
@@ -135,6 +165,8 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
     });
     connect(m_fluency, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &CharacterArtPage::invalidate);
     connect(m_allowPunct, &QCheckBox::toggled, this, &CharacterArtPage::invalidate);
+    connect(m_aiTheme, &QLineEdit::textChanged, this, [this] { invalidate(); });
+    connect(m_aiStyle, &QComboBox::currentIndexChanged, this, [this] { invalidate(); });
     connect(m_brightness, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &CharacterArtPage::invalidate);
     connect(m_contrast, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &CharacterArtPage::invalidate);
     connect(m_invert, &QCheckBox::toggled, this, &CharacterArtPage::invalidate);
@@ -142,11 +174,52 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(l
     connect(m_copy, &ElaPushButton::clicked, this, [this] { if (m_result.success()) { m_message = m_copyWriter(m_result.text) ? tr("Text copied.") : tr("Could not obtain clipboard ownership. Retry copying."); refresh(); } });
     connect(m_txt, &ElaPushButton::clicked, this, [this] { if (const auto path = QFileDialog::getSaveFileName(this, tr("Save TXT"), "character-art.txt", tr("Text files (*.txt)"), nullptr, QFileDialog::DontConfirmOverwrite); !path.isEmpty()) saveText(path); });
     connect(m_png, &ElaPushButton::clicked, this, [this] { if (const auto path = QFileDialog::getSaveFileName(this, tr("Export PNG"), "character-art.png", tr("PNG images (*.png)"), nullptr, QFileDialog::DontConfirmOverwrite); !path.isEmpty()) savePng(path); });
+
+    if (m_settings) {
+        connect(m_settings, &AppSettings::aiConfigurationChanged, this, [this] { invalidate(); });
+    }
+    connect(m_ai, &CharacterArtAi::progressChanged, this, [this](const QString& text) {
+        m_aiProgress = text;
+        refresh();
+    });
+    connect(m_ai, &CharacterArtAi::completed, this, [this](const AiArtResult& aiRes) {
+        m_aiProgress.clear();
+        m_aiStats = aiRes;
+        m_result = aiRes.art;
+        m_message = m_result.error;
+        if (m_result.success()) {
+            m_rendered = characterart::render(m_result, m_resultFont);
+            if (m_rendered.isNull()) {
+                m_result = {};
+                m_aiStats.reset();
+                m_message = tr("Could not render the character art.");
+            }
+            m_canvas->setImage(m_rendered);
+        }
+        refresh();
+    });
+    connect(m_ai, &CharacterArtAi::failed, this, [this](const QString& error) {
+        m_aiProgress.clear();
+        m_message = error;
+        refresh();
+    });
+    connect(m_ai, &CharacterArtAi::cancelled, this, [this] {
+        m_aiProgress.clear();
+        m_message = tr("Generation cancelled.");
+        refresh();
+    });
+
     connect(&m_worker, &QFutureWatcher<Work>::finished, this, [this] {
         if (m_submitted != m_revision) { refresh(); return; }
         if (const auto work = m_worker.result(); work.loading) {
             m_source = work.loaded.image; m_message = work.loaded.error;
             if (!m_source.isNull()) m_sourcePreview->setPixmap(QPixmap::fromImage(m_source.scaled(160, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        } else if (work.aiGrid) {
+            if (!work.aiGrid->valid()) {
+                m_message = work.aiGrid->error;
+            } else {
+                m_ai->startDraft(*work.aiGrid, m_font, m_lexicon, m_pendingAiOptions);
+            }
         } else {
             m_silhouetteStats = work.silhouette;
             m_poeticStats = work.poetic;
@@ -179,8 +252,16 @@ bool CharacterArtPage::isPoeticMode() const {
     return m_mode && m_mode->currentData().toString() == QLatin1String("poetic");
 }
 
+bool CharacterArtPage::isAiMode() const {
+    return m_mode && m_mode->currentData().toString() == QLatin1String("ai");
+}
+
 bool CharacterArtPage::isReadableMode() const {
-    return isSilhouetteMode() || isPoeticMode();
+    return isSilhouetteMode() || isPoeticMode() || isAiMode();
+}
+
+bool CharacterArtPage::isBusy() const {
+    return m_worker.isRunning() || (m_ai && m_ai->isBusy());
 }
 
 void CharacterArtPage::updateModeState() {
@@ -189,6 +270,7 @@ void CharacterArtPage::updateModeState() {
     const bool readable = isReadableMode();
     const bool silhouette = isSilhouetteMode();
     const bool poetic = isPoeticMode();
+    const bool aiMode = isAiMode();
     {
         const QSignalBlocker block(m_columns);
         if (readable) {
@@ -207,6 +289,9 @@ void CharacterArtPage::updateModeState() {
     m_form->setRowVisible(m_silhouetteText, silhouette);
     m_form->setRowVisible(m_fluency, poetic);
     m_form->setRowVisible(m_allowPunct, poetic);
+    m_form->setRowVisible(m_aiTheme, aiMode);
+    m_form->setRowVisible(m_aiStyle, aiMode);
+    m_form->setRowVisible(m_aiHint, aiMode);
     updateCustom();
 }
 
@@ -233,18 +318,22 @@ void CharacterArtPage::updateCustom() {
 
 CharacterArtPage::~CharacterArtPage() {
     if (m_cancel) m_cancel->store(true);
+    if (m_ai) { m_ai->disconnect(this); m_ai->reset(); }
     m_worker.disconnect(this);
     if (m_worker.isRunning()) m_worker.waitForFinished();
 }
 
-void CharacterArtPage::onDeactivated() { if (m_worker.isRunning()) invalidate(); }
+void CharacterArtPage::onDeactivated() { if (isBusy()) invalidate(); }
 
 void CharacterArtPage::invalidate() {
     ++m_revision;
     if (m_cancel) m_cancel->store(true);
+    if (m_ai) m_ai->reset();
+    m_aiProgress.clear();
     m_result = {};
     m_silhouetteStats.reset();
     m_poeticStats.reset();
+    m_aiStats.reset();
     m_rendered = {};
     m_canvas->setImage({});
     m_message.clear();
@@ -252,7 +341,7 @@ void CharacterArtPage::invalidate() {
 }
 
 void CharacterArtPage::openImage(const QString& path) {
-    if (m_worker.isRunning() || !m_font.valid()) return;
+    if (isBusy() || !m_font.valid()) return;
     invalidate(); m_source = {}; m_sourcePreview->clear(); m_path = path; m_submitted = m_revision;
     m_cancel = std::make_shared<std::atomic_bool>(false);
     m_worker.setFuture(QtConcurrent::run([path] { Work work; work.loading = true; work.loaded = loadImage(path); return work; }));
@@ -260,7 +349,7 @@ void CharacterArtPage::openImage(const QString& path) {
 }
 
 void CharacterArtPage::generate() {
-    if (m_source.isNull() || m_worker.isRunning() || !m_font.valid()) return;
+    if (m_source.isNull() || isBusy() || !m_font.valid()) return;
     if (isSilhouetteMode()) {
         m_silhouetteError.clear();
         m_silhouetteUnsupported.clear();
@@ -342,6 +431,54 @@ void CharacterArtPage::generate() {
         return;
     }
 
+    if (isAiMode()) {
+        if (!m_ai || !m_ai->configured()) {
+            invalidate();
+            m_message = tr("Configure the AI API address and model in Settings before using AI readable art.");
+            refresh();
+            return;
+        }
+        const QString theme = m_aiTheme->text().trimmed();
+        if (theme.isEmpty()) {
+            invalidate();
+            m_message = tr("Enter a theme or keywords for AI generation.");
+            refresh();
+            return;
+        }
+        if (!m_lexicon) {
+            m_lexicon = std::make_shared<DensityLexicon>(buildDensityLexicon(m_font));
+        }
+        if (!m_lexicon->valid()) {
+            invalidate();
+            m_message = m_lexicon->error;
+            refresh();
+            return;
+        }
+        invalidate();
+        m_submitted = m_revision;
+        m_cancel = std::make_shared<std::atomic_bool>(false);
+        m_pendingAiOptions = AiArtOptions{.theme = theme, .style = m_aiStyle->currentData().toString()};
+        const LayoutOptions layoutOptions{
+            .columns = m_columns->value(),
+            .brightness = m_brightness->value(),
+            .contrast = m_contrast->value(),
+            .inverted = m_invert->isChecked(),
+            .autoThreshold = m_autoThreshold->isChecked(),
+            .blankThreshold = m_blankThreshold->value(),
+            .denoise = m_denoise->isChecked()
+        };
+        const auto source = m_source;
+        const auto fullCell = m_font.fullCell();
+        const auto cancel = m_cancel;
+        m_worker.setFuture(QtConcurrent::run([source, layoutOptions, fullCell, cancel] {
+            Work work;
+            work.aiGrid = buildReadableGrid(source, layoutOptions, fullCell, cancel);
+            return work;
+        }));
+        refresh();
+        return;
+    }
+
     if (!m_customError.isEmpty()) return;
     invalidate(); m_submitted = m_revision; m_cancel = std::make_shared<std::atomic_bool>(false);
     const Options options{.columns = m_columns->value(), .brightness = m_brightness->value(), .contrast = m_contrast->value(), .inverted = m_invert->isChecked()};
@@ -367,22 +504,31 @@ bool CharacterArtPage::savePng(const QString& path) {
 }
 
 void CharacterArtPage::refresh() {
-    const bool busy = m_worker.isRunning();
+    const bool busy = isBusy();
     const bool readable = isReadableMode();
     const bool silhouette = isSilhouetteMode();
     const bool poetic = isPoeticMode();
+    const bool aiMode = isAiMode();
+    const bool aiReady = m_ai && m_ai->configured();
     const bool canGenerate = !busy && !m_source.isNull() && m_font.valid() &&
                              (silhouette ? !m_silhouetteText->toPlainText().trimmed().isEmpty()
-                                         : (poetic ? true : m_customError.isEmpty()));
+                                         : (poetic ? true
+                                                   : (aiMode ? (aiReady && !m_aiTheme->text().trimmed().isEmpty())
+                                                             : m_customError.isEmpty())));
     m_open->setEnabled(!busy && m_font.valid());
     m_generate->setEnabled(canGenerate);
+    const bool showPolish = aiMode && m_ai && m_ai->canPolish();
+    m_aiPolish->setVisible(showPolish);
+    m_aiPolish->setEnabled(showPolish && !busy);
+    if (showPolish) m_aiPolish->setText(tr("Polish shading (%1)").arg(m_ai->polishCandidateCount()));
     m_stop->setEnabled(busy);
     // Parameter edits must not invalidate a pending image load and lose the selection.
-    const bool loading = busy && m_source.isNull();
+    const bool loading = m_worker.isRunning() && m_source.isNull();
     for (auto* field : {static_cast<QWidget*>(m_mode), static_cast<QWidget*>(m_columns), static_cast<QWidget*>(m_palette),
                         static_cast<QWidget*>(m_brightness), static_cast<QWidget*>(m_contrast), static_cast<QWidget*>(m_invert),
                         static_cast<QWidget*>(m_autoThreshold), static_cast<QWidget*>(m_denoise), static_cast<QWidget*>(m_repeatText),
-                        static_cast<QWidget*>(m_silhouetteText), static_cast<QWidget*>(m_fluency), static_cast<QWidget*>(m_allowPunct)}) {
+                        static_cast<QWidget*>(m_silhouetteText), static_cast<QWidget*>(m_fluency), static_cast<QWidget*>(m_allowPunct),
+                        static_cast<QWidget*>(m_aiTheme), static_cast<QWidget*>(m_aiStyle)}) {
         field->setEnabled(!loading);
     }
     m_blankThreshold->setEnabled(!loading && !m_autoThreshold->isChecked());
@@ -390,6 +536,10 @@ void CharacterArtPage::refresh() {
     m_includeSpace->setEnabled(!loading);
     for (auto* b : {m_copy, m_txt, m_png}) b->setEnabled(!busy && m_result.success());
     m_clear->setEnabled(busy || !m_path.isEmpty());
+
+    m_aiHint->setText(aiReady
+        ? tr("AI sends your theme and span density profiles to %1. Image pixels are not uploaded.").arg(m_ai->targetSummary())
+        : tr("Configure the AI API address and model in Settings → AI API. Offline modes work without AI."));
 
     m_info->setText(m_source.isNull()
         ? tr("Select a PNG or JPEG image. Nothing is uploaded.")
@@ -406,9 +556,24 @@ void CharacterArtPage::refresh() {
     else if (!readable && !m_customError.isEmpty()) message = m_customError;
     else if (silhouette && !m_silhouetteUnsupported.isEmpty()) message = tr("Silhouette mode only accepts Simplified Chinese and full-width punctuation in Sarasa Fixed SC. Unsupported: %1").arg(m_silhouetteUnsupported.join(" "));
     else if (silhouette && !m_silhouetteError.isEmpty()) message = m_silhouetteError;
+    else if (busy && !m_aiProgress.isEmpty()) message = m_aiProgress;
     else if (busy) message = tr("Working… You can cancel or clear.");
     else if (!m_message.isEmpty()) message = m_message;
-    else if (m_result.success() && m_poeticStats) {
+    else if (m_result.success() && m_aiStats) {
+        QString detail = tr("Generated %1 × %2 AI readable art (%3/%4 AI spans, density MAE %5, r=%6).")
+                             .arg(m_result.columns)
+                             .arg(m_result.rows)
+                             .arg(m_aiStats->aiSpans)
+                             .arg(m_aiStats->totalSpans)
+                             .arg(m_aiStats->meanAbsError, 0, 'f', 3)
+                             .arg(m_aiStats->correlation, 0, 'f', 2);
+        if (m_aiStats->polishedSpans > 0) {
+            detail += ' ' + tr("Pass 2 improved %1 spans.").arg(m_aiStats->polishedSpans);
+        } else if (m_aiStats->fallbackSpans > 0) {
+            detail += ' ' + tr("%1 spans used offline fallback.").arg(m_aiStats->fallbackSpans);
+        }
+        message = detail;
+    } else if (m_result.success() && m_poeticStats) {
         const int multiPct = m_poeticStats->foregroundCells > 0
                                  ? qRound(100.0 * m_poeticStats->multiCharCells / m_poeticStats->foregroundCells)
                                  : 0;
@@ -444,6 +609,7 @@ void CharacterArtPage::retranslate() {
     if (m_mode->count() > 0) m_mode->setItemText(0, tr("Classic character art"));
     if (m_mode->count() > 1) m_mode->setItemText(1, tr("Silhouette text (Simplified Chinese)"));
     if (m_mode->count() > 2) m_mode->setItemText(2, tr("Offline word mosaic (Simplified Chinese)"));
+    if (m_mode->count() > 3) m_mode->setItemText(3, tr("AI readable art (Simplified Chinese)"));
     m_columnsLabel->setText(tr("Columns")); m_paletteLabel->setText(tr("Character set"));
     m_brightnessLabel->setText(tr("Brightness")); m_contrastLabel->setText(tr("Contrast")); m_zoomLabel->setText(tr("Preview zoom")); m_invert->setText(tr("Invert"));
     if (m_palette->count() > 0) m_palette->setItemText(0, tr("Basic"));
@@ -460,6 +626,13 @@ void CharacterArtPage::retranslate() {
     m_fluencyLabel->setText(tr("Word fluency"));
     m_fluency->setToolTip(tr("0.0 maximizes pixel density fidelity; 1.0 prefers multi-character idioms and common phrases."));
     m_allowPunct->setText(tr("Insert full-width punctuation in light areas"));
+    m_aiThemeLabel->setText(tr("Theme / keywords"));
+    m_aiTheme->setPlaceholderText(tr("e.g. Autumn night cat, misty mountain rain, neon street"));
+    m_aiStyleLabel->setText(tr("Writing style"));
+    if (m_aiStyle->count() > 0) m_aiStyle->setItemText(0, tr("Modern prose"));
+    if (m_aiStyle->count() > 1) m_aiStyle->setItemText(1, tr("Modern poetry"));
+    if (m_aiStyle->count() > 2) m_aiStyle->setItemText(2, tr("Classical literary"));
+    if (m_aiStyle->count() > 3) m_aiStyle->setItemText(3, tr("Light essay"));
 }
 
 void CharacterArtPage::changeEvent(QEvent* event) { ToolPage::changeEvent(event); if (event->type() == QEvent::LanguageChange) { retranslate(); refresh(); } }

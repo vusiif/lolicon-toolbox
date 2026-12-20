@@ -531,6 +531,144 @@
         <source>Insert full-width punctuation in light areas</source>
         <translation>淺色區域穿插全形標點</translation>
     </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Configure the AI API address and model in Settings before using AI readable art.</source>
+        <translation>使用 AI 可讀文字畫前，請先在設定中設定 AI API 位址與模型。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Enter a theme or keywords for AI generation.</source>
+        <translation>請輸入供 AI 創作的主題或關鍵詞。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Polish shading (%1)</source>
+        <translation>精修明暗（%1 處）</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>AI sends your theme and span density profiles to %1. Image pixels are not uploaded.</source>
+        <translation>AI 將傳送主題與片段明暗走勢至 %1，不會上傳圖片像素。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Configure the AI API address and model in Settings → AI API. Offline modes work without AI.</source>
+        <translation>請在「設定 → AI API」中設定介面位址與模型；離線模式無需 AI 即可使用。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Generated %1 × %2 AI readable art (%3/%4 AI spans, density MAE %5, r=%6).</source>
+        <translation>已產生 %1 × %2 AI 可讀文字畫（%3/%4 個 AI 片段，密度 MAE %5，相關係數 r=%6）。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Pass 2 improved %1 spans.</source>
+        <translation>二輪精修最佳化了 %1 個片段。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>%1 spans used offline fallback.</source>
+        <translation>其中 %1 個片段由離線詞庫自動補位。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>AI readable art (Simplified Chinese)</source>
+        <translation>AI 可讀文字畫（簡體中文）</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Theme / keywords</source>
+        <translation>主題 / 關鍵詞</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>e.g. Autumn night cat, misty mountain rain, neon street</source>
+        <translation>例如：秋夜孤貓、江南煙雨、賽博雨夜</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Writing style</source>
+        <translation>文風</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Modern prose</source>
+        <translation>現代散文</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Modern poetry</source>
+        <translation>現代詩</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Classical literary</source>
+        <translation>古風辭賦</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Light essay</source>
+        <translation>輕鬆隨筆</translation>
+    </message>
+</context>
+<context>
+    <name>characterart::CharacterArtAi</name>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>Configure the AI API address and model in Settings before using AI readable art.</source>
+        <translation>使用 AI 可讀文字畫前，請先在設定中設定 AI API 位址與模型。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>Enter a theme or keywords (up to 200 characters) for AI generation.</source>
+        <translation>請輸入供 AI 創作的主題或關鍵詞（最多 200 字元）。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>No foreground area detected. Adjust the blank threshold or invert the image.</source>
+        <translation>未偵測到前景區域，請調高留白閾值或開啟反色。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>Too many foreground cells (%1 &gt; %2) for AI readable art. Reduce columns or raise the blank threshold.</source>
+        <translation>前景格數過多（%1 &gt; %2），請減少欄數或調高留白閾值後再呼叫 AI。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>Font or density lexicon is not ready.</source>
+        <translation>字型或字形密度詞庫尚未就緒。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>Image requires too many AI requests (%1 &gt; %2). Reduce columns and try again.</source>
+        <translation>該圖片所需 AI 分塊數過多（%1 &gt; %2），請減少欄數後重試。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>The AI response did not match the required JSON spans format. Try another model.</source>
+        <translation>AI 回傳內容不符合要求的 JSON 片段格式，請嘗試更換模型。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>thinking</source>
+        <translation>思考中</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>reply</source>
+        <translation>回覆中</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>AI Pass 2 polishing %1 spans (%2 s, %3 chars %4)…</source>
+        <translation>AI 二輪明暗精修 %1 個片段（已用 %2 秒，已收 %3 字元 · %4）…</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>AI Pass 1 drafting chunk %1 / %2 (%3 s, %4 chars %5)…</source>
+        <translation>AI 一輪起草第 %1 / %2 節（已用 %3 秒，已收 %4 字元 · %5）…</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardSourcePage</name>
