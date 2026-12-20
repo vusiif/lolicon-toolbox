@@ -215,9 +215,12 @@ uncertain. Mixed Western garbling and multi-line mixed-encoding text (e.g. norma
 alongside lines corrupted with different encodings) can be repaired
 independently per line/segment, with complete-text reversibility explicitly
 marked unproven for such paths.
-Damaged UTF-8-as-GBK/GB18030 paragraphs can also yield partial recovery:
-readable sections are decoded, unknown byte regions remain marked `�`, and
-the result is explicitly uncertain and not reversible. Search avoids paths
+Damaged UTF-8-as-GBK/GB18030/Big5/Shift-JIS/EUC-KR/Windows-1252 paragraphs can
+also yield partial or surviving-byte recovery: readable sections are decoded,
+Windows-1252 undefined-byte holes (`0x81, 0x8D, 0x8F, 0x90, 0x9D`) and
+single-byte holes with surviving UTF-8 neighbor bytes are reconstructed locally
+using byte constraints and the bundled word model, unrecoverable regions remain
+marked `�`, and the result is explicitly uncertain and not reversible. Search avoids paths
 that introduce more anomalies or create fresh mojibake from CJK text.
 
 ### Single text files

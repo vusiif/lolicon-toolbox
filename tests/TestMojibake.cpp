@@ -26,6 +26,7 @@ private slots:
     void questionMarkLoss();
     void noBomCjkUtf16NotBinary();
     void damagedUtf8AsCp1252();
+    void damagedUtf8AsEastAsianLegacy();
     void mixedLineTextRepair();
 };
 void TestMojibake::commonCharacterScoring() {
@@ -215,8 +216,10 @@ void TestMojibake::damagedChineseParagraph() {
     const auto result = MojibakeAnalyzer::analyze(input);
     QVERIFY(!result.candidates.isEmpty());
     const auto& best = result.candidates.first();
-    QCOMPARE(best.text, QString("请小组负责人在群内汇报当前项目进度以及遇到的问题，方便指导�师掌握项目情况、及时给出指导建议�祝各位项目推进顺利"));
-    QVERIFY(best.text.contains(QChar(0xfffd)));
+    // Both lost 0x80 bytes (老 = E8 80 81, 。 = E3 80 82) have 2 surviving UTF-8 bytes
+    // and are reconstructed offline using byte constraints + ZhWordLm, while remaining
+    // explicitly marked partial / non-reversible with possibleLoss.
+    QCOMPARE(best.text, QString("请小组负责人在群内汇报当前项目进度以及遇到的问题，方便指导老师掌握项目情况、及时给出指导建议。祝各位项目推进顺利"));
     QVERIFY(!best.reversible);
     QVERIFY(result.likelyMojibake);
     QVERIFY(result.possibleLoss);
@@ -242,11 +245,47 @@ void TestMojibake::damagedUtf8AsCp1252() {
     const auto result = MojibakeAnalyzer::analyze(input);
     QVERIFY(!result.candidates.isEmpty());
     const auto& best = result.candidates.first();
-    QCOMPARE(best.text, QStringLiteral("\uFFFD栅阵列\uFFFD装工艺与故障分\uFFFD\n第一章 引言"));
+    QCOMPARE(best.text, QStringLiteral("球栅阵列封装工艺与故障分析\n第一章 引言"));
     QVERIFY(!best.reversible);
     QVERIFY(result.likelyMojibake);
     QVERIFY(result.possibleLoss);
     QCOMPARE(result.confidence, Confidence::Unknown);
+}
+void TestMojibake::damagedUtf8AsEastAsianLegacy() {
+    // UTF-8 text read lossily as Big5, Shift-JIS, or EUC-KR produces U+FFFD holes;
+    // partialUtf8 must recover the readable sections (and surviving-byte holes) for all three.
+    struct Case { const char* codec; QString truth; QString expectedSubstr; int minPercent; };
+    const QList<Case> cases{
+        {"Big5", QString::fromUtf8("繁體中文編碼測試段落，驗證局部恢復與殘存位元組回補。"), QString::fromUtf8("編碼測試"), 45},
+        {"Shift_JIS", QString::fromUtf8("日本語の文字化け修復テスト文章です。失われたバイトも復元します。"), QString::fromUtf8("文章です。"), 70},
+        {"EUC-KR", QString::fromUtf8("한국어 인코딩 복구 테스트 문장입니다. 손상된 부분을 확인합니다."), QString::fromUtf8("복구"), 30},
+    };
+    for (const auto& c : cases) {
+        QStringDecoder dec(c.codec, QStringConverter::Flag::Stateless);
+        QVERIFY2(dec.isValid(), c.codec);
+        const QString garbled = dec(c.truth.toUtf8());
+        QVERIFY2(garbled.contains(QChar(0xfffd)), c.codec);
+        const auto result = MojibakeAnalyzer::analyze(garbled);
+        QVERIFY2(!result.candidates.isEmpty(), c.codec);
+        QVERIFY2(result.likelyMojibake,
+                 qPrintable(QString("%1: top=%2 score=%3 origScore=%4")
+                     .arg(c.codec, result.candidates.first().text)
+                     .arg(result.candidates.first().score)
+                     .arg(CandidateScorer::score(Candidate{.text = garbled, .path = {}}))));
+        QVERIFY2(!result.candidates.first().reversible, c.codec);
+        QVERIFY2(result.possibleLoss, c.codec);
+        QVERIFY2(result.candidates.first().text.contains(c.expectedSubstr),
+                 qPrintable(QString("%1: got %2").arg(c.codec, result.candidates.first().text)));
+        int matched = 0, nonAscii = 0;
+        for (const QChar ch : c.truth) {
+            if (ch.unicode() >= 0x80) {
+                ++nonAscii;
+                if (result.candidates.first().text.contains(ch)) ++matched;
+            }
+        }
+        QVERIFY2(matched * 100 >= nonAscii * c.minPercent,
+                 qPrintable(QString("%1: matched %2/%3 -> %4").arg(c.codec).arg(matched).arg(nonAscii).arg(result.candidates.first().text)));
+    }
 }
 void TestMojibake::mixedLineTextRepair() {
     // Line 1: clean Chinese (must stay locked verbatim)
