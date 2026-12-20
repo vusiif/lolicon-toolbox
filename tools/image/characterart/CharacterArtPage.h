@@ -30,8 +30,8 @@ private:
     void generate();
     void refresh();
     void retranslate();
-    characterart::Maple m_maple;
-    characterart::Maple m_resultMaple;
+    characterart::FontAsset m_font;
+    characterart::FontAsset m_resultFont;
     ElaLineEdit* m_custom;
     QCheckBox* m_includeSpace;
     QLabel* m_customLabel;

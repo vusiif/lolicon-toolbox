@@ -32,7 +32,7 @@ private:
     QImage m_image; double m_zoom = 1;
 };
 using namespace characterart;
-CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_maple(loadMaple()) {
+CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_font(loadFont()) {
     setObjectName("characterArtPage");
     m_copyWriter=[](const QString& text) { auto* clipboard=QApplication::clipboard(); clipboard->setText(text); return clipboard->ownsClipboard(); };
     auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 28, 32, 28}, 12);
@@ -45,7 +45,7 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_maple(
     m_copy=button("artCopy"); m_txt=button("artSaveText"); m_png=button("artSavePng");
     auto* actions=new QHBoxLayout; for(auto* b:{m_open,m_generate,m_stop,m_clear}) actions->addWidget(b); actions->addStretch();
     m_columns=new ElaSpinBox(content); m_columns->setObjectName("artColumns"); m_columns->setRange(10,MaxColumns); m_columns->setValue(80);
-    m_palette=new ElaComboBox(content); m_palette->setObjectName("artPalette"); for(const auto& palette:m_maple.palettes) m_palette->addItem({},palette.id);
+    m_palette=new ElaComboBox(content); m_palette->setObjectName("artPalette"); for(const auto& palette:m_font.palettes) m_palette->addItem({},palette.id);
     m_palette->addItem(QString(),QStringLiteral("custom"));
     m_custom=new ElaLineEdit(content); m_custom->setObjectName("artCustomCharacters"); m_custom->setMaxLength(2048);
     m_custom->setText(QStringLiteral("春夏秋冬山水风月")); m_customLabel=ui::label({},10,ui::Tone::Secondary,content);
@@ -87,7 +87,7 @@ CharacterArtPage::CharacterArtPage(QWidget* parent) : ToolPage(parent), m_maple(
             if(!m_source.isNull()) m_sourcePreview->setPixmap(QPixmap::fromImage(m_source.scaled(160,160,Qt::KeepAspectRatio,Qt::SmoothTransformation)));
         } else {
             m_result=work.result; m_message=m_result.error;
-            if(m_result.success()) { m_rendered=characterart::render(m_result,m_resultMaple); if(m_rendered.isNull()) { m_result={}; m_message=tr("Could not render the character art."); } m_canvas->setImage(m_rendered); }
+            if(m_result.success()) { m_rendered=characterart::render(m_result,m_resultFont); if(m_rendered.isNull()) { m_result={}; m_message=tr("Could not render the character art."); } m_canvas->setImage(m_rendered); }
         }
         refresh();
     });
@@ -98,12 +98,12 @@ void CharacterArtPage::updateCustom() {
     const bool custom=m_palette->currentData().toString()=="custom";
     m_custom->setVisible(custom); m_customLabel->setVisible(custom); m_includeSpace->setVisible(custom);
     if(custom) {
-        const auto calibrated=calibrateCustom(m_maple,m_custom->text(),m_includeSpace->isChecked());
+        const auto calibrated=calibrateCustom(m_font,m_custom->text(),m_includeSpace->isChecked());
         m_customUnsupported=calibrated.unsupported;
         m_customError=calibrated.unsupported.isEmpty() ? calibrated.error : QStringLiteral("unsupported");
-        m_resultMaple=calibrated.maple;
-        if(calibrated.success()) { m_resultMaple.palettes={calibrated.palette}; }
-    } else m_resultMaple=m_maple;
+        m_resultFont=calibrated.font;
+        if(calibrated.success()) { m_resultFont.palettes={calibrated.palette}; }
+    } else m_resultFont=m_font;
     refresh();
 }
 CharacterArtPage::~CharacterArtPage() {
@@ -116,17 +116,17 @@ void CharacterArtPage::invalidate() {
     ++m_revision; if(m_cancel) m_cancel->store(true); m_result={}; m_rendered={}; m_canvas->setImage({}); m_message.clear(); refresh();
 }
 void CharacterArtPage::openImage(const QString& path) {
-    if(m_worker.isRunning() || !m_maple.valid()) return;
+    if(m_worker.isRunning() || !m_font.valid()) return;
     invalidate(); m_source={}; m_sourcePreview->clear(); m_path=path; m_submitted=m_revision;
     m_cancel=std::make_shared<std::atomic_bool>(false);
     m_worker.setFuture(QtConcurrent::run([path] { Work work; work.loading=true; work.loaded=loadImage(path); return work; })); refresh();
 }
 void CharacterArtPage::generate() {
-    if(m_source.isNull() || m_worker.isRunning() || !m_maple.valid() || !m_customError.isEmpty()) return;
+    if(m_source.isNull() || m_worker.isRunning() || !m_font.valid() || !m_customError.isEmpty()) return;
     invalidate(); m_submitted=m_revision; m_cancel=std::make_shared<std::atomic_bool>(false);
     const Options options{.columns = m_columns->value(), .brightness = m_brightness->value(), .contrast = m_contrast->value(), .inverted = m_invert->isChecked()};
     const bool custom=m_palette->currentData().toString()=="custom";
-    const auto source=m_source; const auto palette=custom ? m_resultMaple.palettes.first() : m_maple.palettes[m_palette->currentIndex()]; const auto cell=m_resultMaple.cell; const auto cancel=m_cancel;
+    const auto source=m_source; const auto palette=custom ? m_resultFont.palettes.first() : m_font.palettes[m_palette->currentIndex()]; const auto cell=m_resultFont.cell; const auto cancel=m_cancel;
     m_worker.setFuture(QtConcurrent::run([source,options,palette,cell,cancel] { Work work; work.result=characterart::generate(source,options,palette,cell,cancel); return work; })); refresh();
 }
 bool CharacterArtPage::saveText(const QString& path) {
@@ -140,26 +140,26 @@ bool CharacterArtPage::savePng(const QString& path) {
     QString error; const bool ok=saveNewFile(path,bytes,error); m_message=ok ? tr("Saved a new file.") : error; refresh(); return ok;
 }
 void CharacterArtPage::refresh() {
-    const bool busy=m_worker.isRunning(); m_open->setEnabled(!busy && m_maple.valid()); m_generate->setEnabled(!busy && !m_source.isNull() && m_maple.valid() && m_customError.isEmpty()); m_stop->setEnabled(busy);
+    const bool busy=m_worker.isRunning(); m_open->setEnabled(!busy && m_font.valid()); m_generate->setEnabled(!busy && !m_source.isNull() && m_font.valid() && m_customError.isEmpty()); m_stop->setEnabled(busy);
     // Parameter edits must not invalidate a pending image load and lose the selection.
     const bool loading=busy && m_source.isNull();
     for(auto* field:{static_cast<QWidget*>(m_columns),static_cast<QWidget*>(m_palette),static_cast<QWidget*>(m_brightness),static_cast<QWidget*>(m_contrast),static_cast<QWidget*>(m_invert)}) field->setEnabled(!loading);
     m_custom->setEnabled(!loading); m_includeSpace->setEnabled(!loading);
     for(auto* b:{m_copy,m_txt,m_png}) b->setEnabled(!busy && m_result.success());
     m_clear->setEnabled(busy || !m_path.isEmpty());
-    m_info->setText(m_source.isNull() ? tr("Select a PNG or JPEG image. Nothing is uploaded.") : tr("%1 · %2 × %3 pixels · Maple cell %4 × %5").arg(QFileInfo(m_path).fileName()).arg(m_source.width()).arg(m_source.height()).arg(m_resultMaple.cell.width()).arg(m_resultMaple.cell.height()));
+    m_info->setText(m_source.isNull() ? tr("Select a PNG or JPEG image. Nothing is uploaded.") : tr("%1 · %2 × %3 pixels · Sarasa cell %4 × %5").arg(QFileInfo(m_path).fileName()).arg(m_source.width()).arg(m_source.height()).arg(m_resultFont.cell.width()).arg(m_resultFont.cell.height()));
     QString message;
-    if(!m_maple.valid()) message=m_maple.error;
-    else if(!m_customUnsupported.isEmpty()) message=tr("Maple cannot render these grapheme clusters in the fixed grid: %1").arg(m_customUnsupported.join(" "));
+    if(!m_font.valid()) message=m_font.error;
+    else if(!m_customUnsupported.isEmpty()) message=tr("Sarasa Fixed SC cannot render these grapheme clusters in the fixed grid: %1").arg(m_customUnsupported.join(" "));
     else if(!m_customError.isEmpty()) message=m_customError;
     else if(busy) message=tr("Working… You can cancel or clear.");
     else if(!m_message.isEmpty()) message=m_message;
-    else if(m_result.success()) message=tr("Generated %1 columns × %2 rows. TXT uses UTF-8; PNG preserves the Maple layout.").arg(m_result.columns).arg(m_result.rows);
+    else if(m_result.success()) message=tr("Generated %1 columns × %2 rows. TXT uses UTF-8; PNG preserves the Sarasa layout.").arg(m_result.columns).arg(m_result.rows);
     else message=tr("Choose an image and click Generate.");
     m_status->setText(QCoreApplication::translate("CharacterArtErrors",message.toUtf8().constData()));
 }
 void CharacterArtPage::retranslate() {
-    m_title->setText(tr("Character Art Generator")); m_hint->setText(tr("Local image-to-text conversion using Maple Mono NL NFMono CN. Copied text may look different in another font; PNG keeps the exact preview layout."));
+    m_title->setText(tr("Character Art Generator")); m_hint->setText(tr("Local image-to-text conversion using Sarasa Fixed SC. Copied text may look different in another font; PNG keeps the exact preview layout."));
     m_open->setText(tr("Open image")); m_generate->setText(tr("Generate")); m_stop->setText(tr("Cancel")); m_clear->setText(tr("Clear")); m_copy->setText(tr("Copy text")); m_txt->setText(tr("Save TXT")); m_png->setText(tr("Export PNG"));
     m_columnsLabel->setText(tr("Columns")); m_paletteLabel->setText(tr("Character set")); m_brightnessLabel->setText(tr("Brightness")); m_contrastLabel->setText(tr("Contrast")); m_zoomLabel->setText(tr("Preview zoom")); m_invert->setText(tr("Invert"));
     if(m_palette->count()>0) m_palette->setItemText(0,tr("Basic")); if(m_palette->count()>1) m_palette->setItemText(1,tr("Dense"));

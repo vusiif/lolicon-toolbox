@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <cmath>
 
-static void initializeMapleResource() { Q_INIT_RESOURCE(maple); }
+static void initializeSarasaResource() { Q_INIT_RESOURCE(sarasa); }
 namespace characterart {
 namespace {
 void drawToken(QPainter& painter, const QRawFont& font, const QString& text, const QPointF baseline) {
@@ -25,91 +25,166 @@ void drawToken(QPainter& painter, const QRawFont& font, const QString& text, con
     QGlyphRun run; run.setRawFont(font); run.setGlyphIndexes(glyphs); run.setPositions(positions);
     painter.drawGlyphRun(baseline, run);
 }
+
+bool shapeTokenStrict(const FontAsset& asset, const QString& token, const bool allowIdeographicSpace,
+                      QTextLayout& layout, double& outAdvance) {
+    if (!asset.valid() || token.isEmpty() || token.size() > 32 || asset.halfCell.width() <= 0) return false;
+    for (const auto codepoint : token.toUcs4()) {
+        const bool allowedSpace = codepoint == ' ' || (allowIdeographicSpace && codepoint == 0x3000);
+        if (QChar::isSpace(codepoint) && !allowedSpace) return false;
+        if (!asset.font.supportsCharacter(codepoint)) return false;
+    }
+    layout.setText(token);
+    layout.setFont(asset.shapingFont);
+    layout.beginLayout();
+    const auto line = layout.createLine();
+    layout.endLayout();
+    if (!line.isValid()) return false;
+    const double advance = line.horizontalAdvance();
+    const auto expectedHead = asset.font.fontTable("head");
+    for (const auto& run : layout.glyphRuns()) {
+        if (run.rawFont().fontTable("head") != expectedHead) return false;
+        for (const auto glyph : run.glyphIndexes()) {
+            if (!glyph) return false;
+        }
+    }
+    if (advance <= 0 || std::abs(advance / asset.halfCell.width() - std::round(advance / asset.halfCell.width())) > .05) {
+        return false;
+    }
+    outAdvance = advance;
+    return true;
 }
-Maple loadMaple(const QString& resource) {
-    initializeMapleResource(); Maple maple;
-    maple.font = QRawFont(resource, 20, QFont::PreferNoHinting);
-    if (!maple.font.isValid() || maple.font.familyName() != "Maple Mono NL NFMono CN") {
-        maple.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "The bundled Maple font could not be loaded. No fallback font is used."); return maple;
+}
+
+double tileDensity(const QImage& tile) {
+    if (tile.isNull() || tile.width() <= 0 || tile.height() <= 0) return 0.0;
+    double ink = 0;
+    for (int y = 0; y < tile.height(); ++y) {
+        for (int x = 0; x < tile.width(); ++x) {
+            ink += 1.0 - qGray(tile.pixel(x, y)) / 255.0;
+        }
+    }
+    return ink / (tile.width() * tile.height());
+}
+
+QImage renderTile(const FontAsset& asset, const QString& token, const QSize cell, const bool allowIdeographicSpace) {
+    if (!asset.valid() || cell.width() <= 0 || cell.height() <= 0) return {};
+    QTextLayout layout;
+    double advance = 0;
+    if (!shapeTokenStrict(asset, token, allowIdeographicSpace, layout, advance)) return {};
+    if (advance > cell.width() + 0.05 * asset.halfCell.width()) return {};
+    const auto line = layout.lineAt(0);
+    QImage image(cell, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    {
+        QPainter painter(&image);
+        painter.setPen(Qt::black);
+        painter.setRenderHint(QPainter::TextAntialiasing);
+        layout.draw(&painter, QPointF(0, asset.baseline - line.ascent()));
+    }
+    return image;
+}
+
+FontAsset loadFont(const QString& resource) {
+    initializeSarasaResource();
+    FontAsset asset;
+    asset.font = QRawFont(resource, 20, QFont::PreferNoHinting);
+    if (!asset.font.isValid() || asset.font.familyName() != QLatin1String(BundledFontFamily)) {
+        asset.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "The bundled Sarasa Fixed SC font could not be loaded. No fallback font is used.");
+        return asset;
     }
     // The same application resource is used for shaping full grapheme clusters.
-    static const int fontId=QFontDatabase::addApplicationFont(":/characterart/MapleMonoNL-NFMono-CN-Regular.ttf");
-    if(fontId<0) { maple.error=QT_TRANSLATE_NOOP("CharacterArtErrors", "The bundled Maple font could not be loaded. No fallback font is used."); return maple; }
-    maple.shapingFont=QFont("Maple Mono NL NFMono CN"); maple.shapingFont.setPixelSize(20);
-    maple.shapingFont.setHintingPreference(QFont::PreferNoHinting); maple.shapingFont.setStyleStrategy(QFont::NoFontMerging);
-    const auto advance = maple.font.advancesForGlyphIndexes(maple.font.glyphIndexesForString("M"));
-    if (advance.isEmpty()) { maple.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid Maple font metrics."); return maple; }
-    maple.cell = QSize(static_cast<int>(std::ceil(advance.first().x())), static_cast<int>(std::ceil(maple.font.ascent() + maple.font.descent() + maple.font.leading())));
-    maple.baseline = static_cast<int>(std::ceil(maple.font.ascent()));
-    if (maple.cell.width() <= 0 || maple.cell.height() <= 0) { maple.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid Maple font metrics."); return maple; }
+    static const int fontId = QFontDatabase::addApplicationFont(QString::fromLatin1(BundledFontResource));
+    if (fontId < 0) {
+        asset.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "The bundled Sarasa Fixed SC font could not be loaded. No fallback font is used.");
+        return asset;
+    }
+    asset.shapingFont = QFont(QString::fromLatin1(BundledFontFamily));
+    asset.shapingFont.setPixelSize(20);
+    asset.shapingFont.setHintingPreference(QFont::PreferNoHinting);
+    asset.shapingFont.setStyleStrategy(QFont::NoFontMerging);
+    const auto advance = asset.font.advancesForGlyphIndexes(asset.font.glyphIndexesForString("M"));
+    if (advance.isEmpty()) {
+        asset.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid Sarasa Fixed SC font metrics.");
+        return asset;
+    }
+    asset.halfCell = QSize(static_cast<int>(std::ceil(advance.first().x())),
+                           static_cast<int>(std::ceil(asset.font.ascent() + asset.font.descent() + asset.font.leading())));
+    asset.cell = asset.halfCell;
+    asset.baseline = static_cast<int>(std::ceil(asset.font.ascent()));
+    if (asset.halfCell.width() <= 0 || asset.halfCell.height() <= 0) {
+        asset.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid Sarasa Fixed SC font metrics.");
+        return asset;
+    }
     for (const QList<QPair<QString, QString>> sets{{"basic", " .:-=+*#%@"}, {"dense", " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"}};
          const auto& [id, characters] : sets) {
         Palette palette; palette.id = id;
         for (const auto character : characters) {
-            if (!maple.font.supportsCharacter(character)) { maple.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "The bundled Maple font does not support the built-in palette."); return maple; }
+            if (!asset.font.supportsCharacter(character)) {
+                asset.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "The bundled Sarasa Fixed SC font does not support the built-in palette.");
+                return asset;
+            }
             const QString token(character);
-            QImage image(maple.cell, QImage::Format_RGB32); image.fill(Qt::white);
-            { QPainter painter(&image); painter.setRenderHint(QPainter::Antialiasing); painter.setRenderHint(QPainter::TextAntialiasing); painter.setPen(Qt::black); drawToken(painter, maple.font, token, QPointF(0, maple.baseline)); }
-            double ink = 0;
-            for (int y = 0; y < image.height(); ++y) for (int x = 0; x < image.width(); ++x) ink += 1.0 - qGray(image.pixel(x, y)) / 255.0;
-            palette.tokens.append({.text = token, .density = ink / (image.width() * image.height())});
-            maple.tiles.insert(token, image);
+            QImage image(asset.cell, QImage::Format_RGB32);
+            image.fill(Qt::white);
+            {
+                QPainter painter(&image);
+                painter.setRenderHint(QPainter::Antialiasing);
+                painter.setRenderHint(QPainter::TextAntialiasing);
+                painter.setPen(Qt::black);
+                drawToken(painter, asset.font, token, QPointF(0, asset.baseline));
+            }
+            palette.tokens.append({.text = token, .density = tileDensity(image)});
+            asset.tiles.insert(token, image);
         }
         std::ranges::stable_sort(palette.tokens, [](const Token& a, const Token& b) {
             return a.density == b.density ? a.text < b.text : a.density < b.density;
         });
-        maple.palettes.append(palette);
+        asset.palettes.append(palette);
     }
-    return maple;
+    return asset;
 }
-CustomPalette calibrateCustom(const Maple& base, const QString& input, bool includeSpace) {
-    CustomPalette result; result.maple=base; result.palette.id="custom";
-    if(!base.valid()) { result.error=base.error; return result; }
-    if(input.size()>2048) { result.error=QT_TRANSLATE_NOOP("CharacterArtErrors", "Custom characters exceed the 2048 UTF-16 unit limit."); return result; }
-    if(QString::fromUtf8(input.toUtf8())!=input) { result.error=QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid Unicode in custom characters."); return result; }
+
+CustomPalette calibrateCustom(const FontAsset& base, const QString& input, const bool includeSpace) {
+    CustomPalette result; result.font = base; result.palette.id = "custom";
+    if (!base.valid()) { result.error = base.error; return result; }
+    if (input.size() > 2048) { result.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Custom characters exceed the 2048 UTF-16 unit limit."); return result; }
+    if (QString::fromUtf8(input.toUtf8()) != input) { result.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid Unicode in custom characters."); return result; }
     QList<QString> tokens; QSet<QString> seen;
-    QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme,input); finder.toStart(); int start=0;
-    for(int end=finder.toNextBoundary();end>=0;end=finder.toNextBoundary()) {
-        const auto token=input.mid(start,end-start); start=end;
-        if(seen.contains(token)) continue;
+    QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, input); finder.toStart(); int start = 0;
+    for (int end = finder.toNextBoundary(); end >= 0; end = finder.toNextBoundary()) {
+        const auto token = input.mid(start, end - start); start = end;
+        if (seen.contains(token)) continue;
         seen.insert(token); tokens.append(token);
     }
-    if(includeSpace && !seen.contains(" ")) tokens.append(" ");
-    if(tokens.size()<2 || tokens.size()>128) { result.error=QT_TRANSLATE_NOOP("CharacterArtErrors", "Use 2 to 128 distinct grapheme clusters, including the optional space."); return result; }
-    QList<double> advances; double maxAdvance=base.cell.width();
-    for(const auto& token:tokens) {
-        bool supported=token.size()<=32;
-        for(const auto codepoint:token.toUcs4()) {
-            if(QChar::isSpace(codepoint) && codepoint!=' ') supported=false;
-            if(!base.font.supportsCharacter(codepoint)) supported=false;
+    if (includeSpace && !seen.contains(" ")) tokens.append(" ");
+    if (tokens.size() < 2 || tokens.size() > 128) { result.error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Use 2 to 128 distinct grapheme clusters, including the optional space."); return result; }
+    QList<double> advances; double maxAdvance = base.halfCell.width();
+    for (const auto& token : tokens) {
+        QTextLayout layout;
+        double advance = 0;
+        if (!shapeTokenStrict(base, token, false, layout, advance)) {
+            result.unsupported.append(token);
         }
-        QTextLayout layout(token,base.shapingFont); layout.beginLayout(); const auto line=layout.createLine(); layout.endLayout();
-        if(!line.isValid()) supported=false;
-        const double advance=line.isValid() ? line.horizontalAdvance() : 0;
-        for(const auto& run:layout.glyphRuns()) {
-            if(run.rawFont().fontTable("head")!=base.font.fontTable("head")) supported=false;
-            for(const auto glyph:run.glyphIndexes()) if(!glyph) supported=false;
-        }
-        if(advance<=0 || std::abs(advance/base.cell.width()-std::round(advance/base.cell.width()))>.05) supported=false;
-        if(!supported) result.unsupported.append(token);
-        advances.append(advance); maxAdvance=std::max(maxAdvance,advance);
+        advances.append(advance);
+        maxAdvance = std::max(maxAdvance, advance);
     }
-    if(!result.unsupported.isEmpty()) return result;
-    result.maple.cell.setWidth(static_cast<int>(std::ceil(maxAdvance/base.cell.width()))*base.cell.width());
-    result.maple.tiles.clear();
-    for(qsizetype i=0;i<tokens.size();++i) {
-        QImage image(result.maple.cell,QImage::Format_RGB32); image.fill(Qt::white);
-        QTextLayout layout(tokens[i],base.shapingFont); layout.beginLayout(); const auto line=layout.createLine(); layout.endLayout();
-        { QPainter painter(&image); painter.setPen(Qt::black); painter.setRenderHint(QPainter::TextAntialiasing); layout.draw(&painter,QPointF(0,base.baseline-line.ascent())); }
-        double ink=0;
-        for(int y=0;y<image.height();++y) for(int x=0;x<image.width();++x) ink+=1-qGray(image.pixel(x,y))/255.0;
-        const int spaces=std::max(0,static_cast<int>(std::lround((result.maple.cell.width()-advances[i])/base.cell.width())));
-        result.palette.tokens.append({.text = tokens[i], .density = ink/(image.width()*image.height()), .padding = QString(spaces,' ')});
-        result.maple.tiles.insert(tokens[i],image);
+    if (!result.unsupported.isEmpty()) return result;
+    result.font.cell.setWidth(static_cast<int>(std::ceil(maxAdvance / base.halfCell.width())) * base.halfCell.width());
+    result.font.tiles.clear();
+    for (qsizetype i = 0; i < tokens.size(); ++i) {
+        const QImage image = renderTile(base, tokens[i], result.font.cell, false);
+        if (image.isNull()) { result.unsupported.append(tokens[i]); return result; }
+        const int spaces = std::max(0, static_cast<int>(std::lround((result.font.cell.width() - advances[i]) / base.halfCell.width())));
+        result.palette.tokens.append({.text = tokens[i], .density = tileDensity(image), .padding = QString(spaces, ' ')});
+        result.font.tiles.insert(tokens[i], image);
     }
-    std::ranges::stable_sort(result.palette.tokens,[](const Token& a,const Token& b) { return a.density==b.density ? a.text<b.text : a.density<b.density; });
+    std::ranges::stable_sort(result.palette.tokens, [](const Token& a, const Token& b) {
+        return a.density == b.density ? a.text < b.text : a.density < b.density;
+    });
     return result;
 }
+
 LoadedImage loadImage(const QString& path) {
     if (const QFileInfo info(path); !info.isFile() || info.size() <= 0 || info.size() > MaxFileBytes)
         return {.image = {}, .error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Select an existing PNG or JPEG file up to 32 MiB.")};
@@ -124,12 +199,14 @@ LoadedImage loadImage(const QString& path) {
     if (static_cast<qint64>(image.width()) * image.height() > MaxSourcePixels) return {.image = {}, .error = QT_TRANSLATE_NOOP("CharacterArtErrors", "Decoded image exceeds the pixel limit.")};
     return {.image = image, .error = {}};
 }
+
 int rowCount(const QSize image, const int columns, const QSize cell) {
     if (image.width() <= 0 || image.height() <= 0 || columns <= 0 || cell.width() <= 0 || cell.height() <= 0) return 0;
     const double rows = static_cast<double>(image.height()) / image.width() * columns * cell.width() / cell.height();
     if (rows > MaxRows + 0.5) return MaxRows + 1;
     return std::max(1, static_cast<int>(std::lround(rows)));
 }
+
 double adjustedLuminance(const QRgb pixel, const Options& options) {
     // Alpha is composited on white; transparent pixels do not become black ink.
     const double alpha = qAlpha(pixel) / 255.0;
@@ -139,6 +216,7 @@ double adjustedLuminance(const QRgb pixel, const Options& options) {
     if (options.inverted) light = 1 - light;
     return std::clamp(light, 0.0, 1.0);
 }
+
 Result generate(const QImage& image, const Options& options, const Palette& palette, const QSize cell, const std::shared_ptr<std::atomic_bool>& cancel) {
     const auto failure = [](const QString& error) { Result result; result.error = error; return result; };
     if (image.isNull() || image.width() > MaxDimension || image.height() > MaxDimension || static_cast<qint64>(image.width()) * image.height() > MaxSourcePixels) return failure(QT_TRANSLATE_NOOP("CharacterArtErrors", "Invalid or oversized image."));
@@ -169,19 +247,33 @@ Result generate(const QImage& image, const Options& options, const Palette& pale
     }
     return result;
 }
-QImage render(const Result& result, const Maple& maple) {
-    if (!maple.valid() || !result.success() || result.columns > MaxColumns || result.rows > MaxRows || result.cells.size() != result.columns * result.rows) return {};
-    const QSize size(result.columns * maple.cell.width() + 2 * Padding, result.rows * maple.cell.height() + 2 * Padding);
+
+QImage render(const Result& result, const FontAsset& asset) {
+    if (!asset.valid() || !result.success() || result.columns > MaxColumns || result.rows > MaxRows || result.cells.size() != result.columns * result.rows) return {};
+    const QSize size(result.columns * asset.cell.width() + 2 * Padding, result.rows * asset.cell.height() + 2 * Padding);
     if (static_cast<qint64>(size.width()) * size.height() > 32 * 1024 * 1024) return {};
     QImage image(size, QImage::Format_RGB32); image.fill(Qt::white);
     QPainter painter(&image);
-    for (int y = 0; y < result.rows; ++y) for (int x = 0; x < result.columns; ++x) {
-        const auto tile = maple.tiles.constFind(result.cells[y * result.columns + x]);
-        if (tile == maple.tiles.cend()) return {};
-        painter.drawImage(Padding + x * maple.cell.width(), Padding + y * maple.cell.height(), *tile);
+    QHash<QString, QImage> onDemandTiles;
+    for (int y = 0; y < result.rows; ++y) {
+        for (int x = 0; x < result.columns; ++x) {
+            const auto& token = result.cells[y * result.columns + x];
+            const QImage* tile = nullptr;
+            if (const auto cached = asset.tiles.constFind(token); cached != asset.tiles.cend() && cached->size() == asset.cell) {
+                tile = &(*cached);
+            } else if (const auto local = onDemandTiles.constFind(token); local != onDemandTiles.cend()) {
+                tile = &(*local);
+            } else {
+                QImage rendered = renderTile(asset, token, asset.cell, true);
+                if (rendered.isNull()) return {};
+                tile = &(*onDemandTiles.insert(token, std::move(rendered)));
+            }
+            painter.drawImage(Padding + x * asset.cell.width(), Padding + y * asset.cell.height(), *tile);
+        }
     }
     return image;
 }
+
 bool saveNewFile(const QString& path, const QByteArray& bytes, QString& error) {
     const auto status = toolbox::saveBytesNewOnly(path, bytes);
     if (status == toolbox::SaveBytesStatus::Saved) return true;

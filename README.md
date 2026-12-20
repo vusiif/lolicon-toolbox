@@ -41,11 +41,11 @@ for the new page remains manual because SogouCloud held the clipboard during tes
 ## Build
 
 Character Art Generator is available under Image Tools. It converts local PNG/JPEG
-images into calibrated Maple character art, with column count, palette, brightness,
+images into calibrated Sarasa Fixed SC character art, with column count, palette, brightness,
 contrast and inversion controls. Copy plain text, save UTF-8 TXT, or export a PNG
 matching the bundled font preview. See [usage and tests](docs/Character-Art-Testing.md).
 Custom character sets are also supported: Unicode grapheme segmentation, native
-Maple shaping/density calibration and fixed-width padding for mixed ASCII/CJK TXT.
+Sarasa Fixed SC shaping/density calibration and fixed-width padding for mixed ASCII/CJK TXT.
 
 Voice Designer is available under Audio and Speech as an online tool:
 describe a voice, enter preview text, generate/cancel and validate the returned WAV,
@@ -415,5 +415,5 @@ version (SPDX: `GPL-3.0-or-later`). It is distributed WITHOUT ANY WARRANTY;
 see [LICENSE](LICENSE) for the full text.
 
 Bundled third-party components keep their own licenses: ElaWidgetTools (MIT),
-the Maple Mono font (SIL OFL 1.1), the text style data in `resources/styles/`
+the Sarasa Fixed SC font (SIL OFL 1.1), the text style data in `resources/styles/`
 (MIT, see its `LICENSE.txt` and `DATA-NOTICES.txt`) and Qt (LGPL-3.0).

@@ -89,19 +89,19 @@
     <message>
         <location filename="../tools/image/characterart/CharacterArt.cpp" line="32"/>
         <location filename="../tools/image/characterart/CharacterArt.cpp" line="36"/>
-        <source>The bundled Maple font could not be loaded. No fallback font is used.</source>
-        <translation>無法載入內建 Maple 字型，不會使用替代字型。</translation>
+        <source>The bundled Sarasa Fixed SC font could not be loaded. No fallback font is used.</source>
+        <translation>無法載入內建 Sarasa Fixed SC 字型，不會使用替代字型。</translation>
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArt.cpp" line="40"/>
         <location filename="../tools/image/characterart/CharacterArt.cpp" line="43"/>
-        <source>Invalid Maple font metrics.</source>
-        <translation>Maple 字型度量無效。</translation>
+        <source>Invalid Sarasa Fixed SC font metrics.</source>
+        <translation>Sarasa Fixed SC 字型度量無效。</translation>
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArt.cpp" line="48"/>
-        <source>The bundled Maple font does not support the built-in palette.</source>
-        <translation>內建 Maple 字型不支援內建字元集。</translation>
+        <source>The bundled Sarasa Fixed SC font does not support the built-in palette.</source>
+        <translation>內建 Sarasa Fixed SC 字型不支援內建字元集。</translation>
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArt.cpp" line="114"/>
@@ -194,8 +194,8 @@
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="163"/>
-        <source>Local image-to-text conversion using Maple Mono NL NFMono CN. Copied text may look different in another font; PNG keeps the exact preview layout.</source>
-        <translation>使用 Maple Mono NL NFMono CN 在本機產生字元畫。複製文字換用其他字型後可能變形；PNG 保留預覽排版。</translation>
+        <source>Local image-to-text conversion using Sarasa Fixed SC. Copied text may look different in another font; PNG keeps the exact preview layout.</source>
+        <translation>使用 Sarasa Fixed SC 在本機產生字元畫。複製文字換用其他字型後可能變形；PNG 保留預覽排版。</translation>
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="73"/>
@@ -328,8 +328,8 @@
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="151"/>
-        <source>%1 · %2 × %3 pixels · Maple cell %4 × %5</source>
-        <translation>%1 · %2 × %3 像素 · Maple 字元格 %4 × %5</translation>
+        <source>%1 · %2 × %3 pixels · Sarasa cell %4 × %5</source>
+        <translation>%1 · %2 × %3 像素 · Sarasa 字元格 %4 × %5</translation>
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="156"/>
@@ -338,8 +338,8 @@
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="158"/>
-        <source>Generated %1 columns × %2 rows. TXT uses UTF-8; PNG preserves the Maple layout.</source>
-        <translation>已產生 %1 欄 × %2 列。TXT 使用 UTF-8；PNG 保留 Maple 排版。</translation>
+        <source>Generated %1 columns × %2 rows. TXT uses UTF-8; PNG preserves the Sarasa layout.</source>
+        <translation>已產生 %1 欄 × %2 列。TXT 使用 UTF-8；PNG 保留 Sarasa 排版。</translation>
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="159"/>
@@ -363,8 +363,8 @@
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="154"/>
-        <source>Maple cannot render these grapheme clusters in the fixed grid: %1</source>
-        <translation>Maple 無法在固定字元格內繪製這些字素：%1</translation>
+        <source>Sarasa Fixed SC cannot render these grapheme clusters in the fixed grid: %1</source>
+        <translation>Sarasa Fixed SC 無法在固定字元格內繪製這些字素：%1</translation>
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArtPage.cpp" line="169"/>
