@@ -38,6 +38,7 @@ private slots:
     void repeatedReasoningAndInactivity();
     void boundedThinkingFallback();
     void cappedReplyPredicateFallback();
+    void multimodalImageRequest();
 };
 void TestAi::configuration() {
     QVERIFY(AiService::validate({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = ""}).isEmpty());
@@ -499,6 +500,48 @@ void TestAi::cappedReplyPredicateFallback() {
     QCOMPARE(requests.last().value("thinking").toObject().value("type").toString(), QString("disabled"));
     QCOMPARE(requests.first().value("messages").toArray().first().toObject().value("content").toString(), QString("System instructions"));
     QCOMPARE(complete.first().first().value<ai::Reply>().json.value("items").toObject().value("1").toArray().first().toString(), QStringLiteral("文"));
+}
+void TestAi::multimodalImageRequest() {
+    const QString sampleUri = QStringLiteral("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/");
+    const auto msgs = AiService::messages(QStringLiteral("Describe."), QJsonObject{{"task", "vision"}}, sampleUri);
+    QCOMPARE(msgs.size(), 2);
+    const auto userParts = msgs[1].toObject().value("content").toArray();
+    QCOMPARE(userParts.size(), 2);
+    QCOMPARE(userParts[0].toObject().value("type").toString(), QString("text"));
+    QCOMPARE(userParts[1].toObject().value("type").toString(), QString("image_url"));
+    QCOMPARE(userParts[1].toObject().value("image_url").toObject().value("url").toString(), sampleUri);
+
+    TestHttpServer server;
+    AiService provider;
+    QSignalSpy complete(&provider, &AiService::completed), failed(&provider, &AiService::failed);
+
+    // Invalid image URI must be rejected locally without hitting the server.
+    Request badUriReq;
+    badUriReq.systemPrompt = "Describe.";
+    badUriReq.payload = QJsonObject{{"task", "vision"}};
+    badUriReq.imageDataUri = QStringLiteral("http://evil.example/a.jpg");
+    provider.request({.baseUrl = server.url(), .model = "vision-model"}, badUriReq);
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(server.requests, 0);
+
+    // Valid multimodal request succeeds over loopback.
+    server.response = TestHttpServer::wrap(QStringLiteral(R"({"theme":"秋夜孤猫"})"));
+    Request okReq;
+    okReq.systemPrompt = "Describe.";
+    okReq.payload = QJsonObject{{"task", "vision"}};
+    okReq.imageDataUri = sampleUri;
+    provider.request({.baseUrl = server.url(), .model = "vision-model"}, okReq);
+    QTRY_COMPARE_WITH_TIMEOUT(complete.count(), 1, 5000);
+    QCOMPARE(server.requests, 1);
+    const auto sent = QJsonDocument::fromJson(server.lastBody).object();
+    QVERIFY(sent.value("messages").toArray()[1].toObject().value("content").isArray());
+
+    // HTTP 400 on a multimodal request must mention vision support clearly.
+    server.status = 400;
+    server.response = QByteArrayLiteral(R"({"error":"image_url unsupported"})");
+    provider.request({.baseUrl = server.url(), .model = "text-only-model"}, okReq);
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 2, 5000);
+    QVERIFY(failed.last().first().toString().contains("vision", Qt::CaseInsensitive));
 }
 }  // namespace
 QTEST_MAIN(TestAi)

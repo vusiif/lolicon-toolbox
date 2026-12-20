@@ -11,7 +11,15 @@
 namespace ai {
 namespace {
 constexpr qsizetype MaxResponseBytes = 1024 * 1024;
+constexpr qsizetype MaxTextRequestBytes = 128 * 1024;
+constexpr qsizetype MaxMultimodalRequestBytes = 256 * 1024;
+constexpr qsizetype MaxImageDataUriChars = 192 * 1024;
 constexpr int MiMoRepairThinkingMs = 60000;
+bool validImageDataUri(const QString& uri) {
+    if (uri.isEmpty() || uri.size() > MaxImageDataUriChars) return false;
+    return uri.startsWith(QLatin1String("data:image/jpeg;base64,")) ||
+           uri.startsWith(QLatin1String("data:image/png;base64,"));
+}
 bool mimo(const Configuration& c) {
     const auto host = QUrl(c.baseUrl.trimmed(), QUrl::StrictMode).host().toLower();
     const auto model = c.model.trimmed().toLower();
@@ -312,9 +320,17 @@ void AiService::request(const Configuration& c, const Request& req) {
     m_reasoningRepeated = false; m_reasoningGuard.reset(); m_streamText.clear();
     m_previousReasoning.clear(); m_mimoRetry.reset(); m_usedThinkingFallback = false;
     if (const auto error = validate(c); !error.isEmpty()) { emit failed(error); return; }
-    const auto prompt = messages(req.systemPrompt, req.payload);
+    const bool hasImage = !req.imageDataUri.isEmpty();
+    if (hasImage && !validImageDataUri(req.imageDataUri)) {
+        emit failed(tr("Invalid or oversized image attachment for AI request."));
+        return;
+    }
+    const auto prompt = hasImage ? messages(req.systemPrompt, req.payload, req.imageDataUri)
+                                 : messages(req.systemPrompt, req.payload);
     const auto body = requestBody(c, prompt, req.boundedThinking);
-    if (body.size() > 128 * 1024) { emit failed(tr("AI request is too large. Analyze a smaller section.")); return; }
+    const qsizetype maxBytes = hasImage ? MaxMultimodalRequestBytes : MaxTextRequestBytes;
+    if (body.size() > maxBytes) { emit failed(tr("AI request is too large. Analyze a smaller section.")); return; }
+    m_hasImage = hasImage;
     m_allowOutputLimited = req.allowOutputLimited;
     m_acceptsReply = req.acceptsReply;
     if (req.boundedThinking && c.thinking && mimo(c)) {
@@ -331,6 +347,17 @@ QJsonArray AiService::messages(const QString& systemPrompt, const QJsonObject& p
     return {
         QJsonObject{{"role", "system"}, {"content", systemPrompt}},
         QJsonObject{{"role", "user"}, {"content", QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact))}}
+    };
+}
+QJsonArray AiService::messages(const QString& systemPrompt, const QJsonObject& payload, const QString& imageDataUri) {
+    if (imageDataUri.isEmpty()) return messages(systemPrompt, payload);
+    const QJsonArray parts{
+        QJsonObject{{"type", "text"}, {"text", QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact))}},
+        QJsonObject{{"type", "image_url"}, {"image_url", QJsonObject{{"url", imageDataUri}}}}
+    };
+    return {
+        QJsonObject{{"role", "system"}, {"content", systemPrompt}},
+        QJsonObject{{"role", "user"}, {"content", parts}}
     };
 }
 void AiService::send(const Configuration& c, const QByteArray& body, const bool models) {
@@ -376,7 +403,12 @@ void AiService::send(const Configuration& c, const QByteArray& body, const bool 
         // Never display server error bodies: they may echo credentials or text.
         if (status == 401 || status == 403) { emit failed(tr("API authorization failed. Check the API key and model permissions.")); return; }
         if (status == 429) { emit failed(tr("API rate limit or quota exceeded.")); return; }
-        if (status == 400) { emit failed(tr("The API rejected the request (HTTP 400). Check the exact model ID, API key and interface compatibility. A product name is not a model ID.")); return; }
+        if (status == 400) {
+            emit failed(m_hasImage
+                ? tr("The AI service rejected the image request (HTTP 400). Your selected model may not support vision input; enter the theme manually or choose a multimodal model.")
+                : tr("The API rejected the request (HTTP 400). Check the exact model ID, API key and interface compatibility. A product name is not a model ID."));
+            return;
+        }
         if (m_listingModels && (status == 404 || status == 405 || status == 501)) {
             emit failed(tr("This service does not support model listing (HTTP %1). Enter the model ID manually.").arg(status)); return;
         }

@@ -234,18 +234,28 @@ void TestUi::characterArtWorkflow()
     QVERIFY(page->savePng(dir.filePath("poetic.png")));
     QVERIFY(!QImage(dir.filePath("poetic.png")).isNull());
 
-    // AI readable art mode workflow (Stage 3, loopback mock server).
+    // AI readable art mode workflow (Stage 3 + Stage 4 vision theme recognition, loopback mock server).
     mode->setCurrentIndex(3);
     auto* aiTheme = page->findChild<ElaLineEdit*>("artAiTheme");
+    auto* aiStyle = page->findChild<ElaComboBox*>("artAiStyle");
+    auto* aiVision = page->findChild<ElaPushButton*>("artAiVision");
     auto* aiPolish = page->findChild<ElaPushButton*>("artAiPolish");
-    QVERIFY(aiTheme && aiPolish);
-    QVERIFY(aiTheme->isVisible());
+    QVERIFY(aiTheme && aiStyle && aiVision && aiPolish);
+    QVERIFY(aiTheme->isVisible() && aiVision->isVisible());
     QVERIFY(!generate->isEnabled()); // AI not configured yet and theme is empty
+    QVERIFY(!aiVision->isEnabled());
     TestHttpServer aiServer;
-    aiServer.onRequest = [&aiServer](const QByteArray& body) {
+    bool visionUploaded = false;
+    aiServer.onRequest = [&aiServer, &visionUploaded](const QByteArray& body) {
         const auto req = QJsonDocument::fromJson(body).object();
-        const auto messages = req.value("messages").toArray();
-        const auto payload = QJsonDocument::fromJson(messages[1].toObject().value("content").toString().toUtf8()).object();
+        const auto userContent = req.value("messages").toArray()[1].toObject().value("content");
+        if (userContent.isArray()) {
+            visionUploaded = true;
+            aiServer.response = TestHttpServer::wrap(QStringLiteral(
+                R"({"theme":"墨色圆月与秋夜山居，清风、孤影、松声","style":"classical","summary":"黑白高反差圆影"})"));
+            return;
+        }
+        const auto payload = QJsonDocument::fromJson(userContent.toString().toUtf8()).object();
         QJsonArray out;
         for (const auto& sv : payload.value("spans").toArray()) {
             const auto sObj = sv.toObject();
@@ -260,14 +270,19 @@ void TestUi::characterArtWorkflow()
             QJsonDocument(QJsonObject{{"spans", out}}).toJson(QJsonDocument::Compact)));
     };
     QVERIFY(settings.setAiConfiguration({.baseUrl = aiServer.url(), .model = "mock-art", .apiKey = "test-key"}));
-    aiTheme->setText(QStringLiteral("秋夜山居"));
+    QVERIFY(aiVision->isEnabled());
+    QVERIFY(!visionUploaded); // Never upload automatically before clicking.
+    aiVision->click();
+    QTRY_VERIFY_WITH_TIMEOUT(aiTheme->text().contains(QStringLiteral("墨色圆月")), 5000);
+    QVERIFY(visionUploaded);
+    QCOMPARE(aiStyle->currentData().toString(), QString("classical"));
     columns->setValue(16);
     QVERIFY(generate->isEnabled());
     generate->click();
     QTRY_VERIFY_WITH_TIMEOUT(copy->isEnabled(), 5000);
     QVERIFY(page->result().success());
     QCOMPARE(page->result().columns, 16);
-    QVERIFY(aiServer.requests >= 1);
+    QVERIFY(aiServer.requests >= 2);
     QVERIFY(page->saveText(dir.filePath("ai.txt")));
     QVERIFY(page->savePng(dir.filePath("ai.png")));
     QVERIFY(!QImage(dir.filePath("ai.png")).isNull());

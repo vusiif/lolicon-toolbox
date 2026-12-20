@@ -85,7 +85,9 @@ private:
     std::optional<characterart::OfflineWordResult> m_poeticStats;
 
     QLabel* m_aiThemeLabel = nullptr;
+    QWidget* m_aiThemeRow = nullptr;
     ElaLineEdit* m_aiTheme = nullptr;
+    ElaPushButton* m_aiVision = nullptr;
     QLabel* m_aiStyleLabel = nullptr;
     ElaComboBox* m_aiStyle = nullptr;
     QLabel* m_aiHint = nullptr;

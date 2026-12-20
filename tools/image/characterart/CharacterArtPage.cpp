@@ -87,8 +87,15 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     m_allowPunct = new QCheckBox(content); m_allowPunct->setObjectName("artAllowPunct"); m_allowPunct->setChecked(true);
 
     m_aiThemeLabel = label();
-    m_aiTheme = new ElaLineEdit(content); m_aiTheme->setObjectName("artAiTheme");
+    m_aiThemeRow = new QWidget(content);
+    auto* themeLayout = new QHBoxLayout(m_aiThemeRow);
+    themeLayout->setContentsMargins(0, 0, 0, 0);
+    themeLayout->setSpacing(8);
+    m_aiTheme = new ElaLineEdit(m_aiThemeRow); m_aiTheme->setObjectName("artAiTheme");
     m_aiTheme->setMaxLength(CharacterArtAi::MaxThemeUnits);
+    m_aiVision = new ElaPushButton(m_aiThemeRow); m_aiVision->setObjectName("artAiVision");
+    themeLayout->addWidget(m_aiTheme, 1);
+    themeLayout->addWidget(m_aiVision);
     m_aiStyleLabel = label();
     m_aiStyle = new ElaComboBox(content); m_aiStyle->setObjectName("artAiStyle");
     m_aiStyle->addItem(QString(), QStringLiteral("prose"));
@@ -119,7 +126,7 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     m_form->addRow(m_silhouetteLabel, m_silhouetteText);
     m_form->addRow(m_fluencyLabel, m_fluency);
     m_form->addRow(m_allowPunct);
-    m_form->addRow(m_aiThemeLabel, m_aiTheme);
+    m_form->addRow(m_aiThemeLabel, m_aiThemeRow);
     m_form->addRow(m_aiStyleLabel, m_aiStyle);
     m_form->addRow(m_aiHint);
     m_form->addRow(m_brightnessLabel, m_brightness);
@@ -141,6 +148,12 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
         m_message.clear();
         m_aiProgress.clear();
         m_ai->startPolish();
+        refresh();
+    });
+    connect(m_aiVision, &ElaPushButton::clicked, this, [this] {
+        if (!m_ai || isBusy() || m_source.isNull()) return;
+        invalidate();
+        m_ai->recognizeTheme(m_source);
         refresh();
     });
     connect(m_stop, &ElaPushButton::clicked, this, [this] { invalidate(); m_message = tr("Generation cancelled."); refresh(); });
@@ -180,6 +193,21 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     }
     connect(m_ai, &CharacterArtAi::progressChanged, this, [this](const QString& text) {
         m_aiProgress = text;
+        refresh();
+    });
+    connect(m_ai, &CharacterArtAi::themeRecognized, this, [this](const AiThemeSuggestion& suggestion) {
+        m_aiProgress.clear();
+        {
+            const QSignalBlocker blockTheme(m_aiTheme);
+            m_aiTheme->setText(suggestion.theme);
+        }
+        const int styleIdx = m_aiStyle->findData(suggestion.style);
+        if (styleIdx >= 0) {
+            const QSignalBlocker blockStyle(m_aiStyle);
+            m_aiStyle->setCurrentIndex(styleIdx);
+        }
+        m_message = tr("AI recognized theme: %1. Edit if needed, then click Generate.")
+                        .arg(suggestion.summary.isEmpty() ? suggestion.theme : suggestion.summary);
         refresh();
     });
     connect(m_ai, &CharacterArtAi::completed, this, [this](const AiArtResult& aiRes) {
@@ -289,7 +317,7 @@ void CharacterArtPage::updateModeState() {
     m_form->setRowVisible(m_silhouetteText, silhouette);
     m_form->setRowVisible(m_fluency, poetic);
     m_form->setRowVisible(m_allowPunct, poetic);
-    m_form->setRowVisible(m_aiTheme, aiMode);
+    m_form->setRowVisible(m_aiThemeRow, aiMode);
     m_form->setRowVisible(m_aiStyle, aiMode);
     m_form->setRowVisible(m_aiHint, aiMode);
     updateCustom();
@@ -531,6 +559,7 @@ void CharacterArtPage::refresh() {
                         static_cast<QWidget*>(m_aiTheme), static_cast<QWidget*>(m_aiStyle)}) {
         field->setEnabled(!loading);
     }
+    m_aiVision->setEnabled(!busy && !m_source.isNull() && m_font.valid() && aiReady);
     m_blankThreshold->setEnabled(!loading && !m_autoThreshold->isChecked());
     m_custom->setEnabled(!loading);
     m_includeSpace->setEnabled(!loading);
@@ -538,7 +567,7 @@ void CharacterArtPage::refresh() {
     m_clear->setEnabled(busy || !m_path.isEmpty());
 
     m_aiHint->setText(aiReady
-        ? tr("AI sends your theme and span density profiles to %1. Image pixels are not uploaded.").arg(m_ai->targetSummary())
+        ? tr("AI drafting sends only your theme and span density profiles to %1 (no image pixels). Clicking “Recognize theme from image” uploads a compressed thumbnail (≤512 px, ≤128 KiB).").arg(m_ai->targetSummary())
         : tr("Configure the AI API address and model in Settings → AI API. Offline modes work without AI."));
 
     m_info->setText(m_source.isNull()
@@ -628,6 +657,8 @@ void CharacterArtPage::retranslate() {
     m_allowPunct->setText(tr("Insert full-width punctuation in light areas"));
     m_aiThemeLabel->setText(tr("Theme / keywords"));
     m_aiTheme->setPlaceholderText(tr("e.g. Autumn night cat, misty mountain rain, neon street"));
+    m_aiVision->setText(tr("Recognize theme from image"));
+    m_aiVision->setToolTip(tr("Explicitly upload a compressed thumbnail (≤512 px, ≤128 KiB) to a vision-capable model to fill the theme and style."));
     m_aiStyleLabel->setText(tr("Writing style"));
     if (m_aiStyle->count() > 0) m_aiStyle->setItemText(0, tr("Modern prose"));
     if (m_aiStyle->count() > 1) m_aiStyle->setItemText(1, tr("Modern poetry"));

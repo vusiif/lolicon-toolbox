@@ -548,8 +548,23 @@
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
-        <source>AI sends your theme and span density profiles to %1. Image pixels are not uploaded.</source>
-        <translation>AI 将发送主题与片段明暗走势至 %1，不会上传图片像素。</translation>
+        <source>AI drafting sends only your theme and span density profiles to %1 (no image pixels). Clicking “Recognize theme from image” uploads a compressed thumbnail (≤512 px, ≤128 KiB).</source>
+        <translation>AI 起草仅向 %1 发送主题与明暗走势（不上传像素）。点击「AI 看图识别主题」将上传压缩缩略图（≤512 像素，≤128 KiB）。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>AI recognized theme: %1. Edit if needed, then click Generate.</source>
+        <translation>AI 已识别主题：%1。可按需修改后点击生成。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Recognize theme from image</source>
+        <translation>AI 看图识别主题</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
+        <source>Explicitly upload a compressed thumbnail (≤512 px, ≤128 KiB) to a vision-capable model to fill the theme and style.</source>
+        <translation>显式上传压缩缩略图（≤512 像素，≤128 KiB）至支持视觉的多模态模型，自动填入主题与建议文风。</translation>
     </message>
     <message>
         <location filename="../tools/image/characterart/CharacterArtPage.cpp"/>
@@ -668,6 +683,36 @@
         <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
         <source>AI Pass 1 drafting chunk %1 / %2 (%3 s, %4 chars %5)…</source>
         <translation>AI 一轮起草第 %1 / %2 节（已用 %3 秒，已收 %4 字符 · %5）…</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>No valid image is loaded for theme recognition.</source>
+        <translation>未加载有效图片，无法识别主题。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>Could not encode thumbnail JPEG for AI vision.</source>
+        <translation>无法为 AI 视觉识别编码 JPEG 缩略图。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>Thumbnail exceeds the 128 KiB limit for AI vision.</source>
+        <translation>缩略图超出 AI 视觉上传的 128 KiB 限制。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>Could not prepare image thumbnail.</source>
+        <translation>无法准备图片缩略图。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>The AI response did not include a valid theme suggestion. Enter a theme manually or try a multimodal model.</source>
+        <translation>AI 回复未包含有效主题建议，请手动输入主题或切换多模态模型。</translation>
+    </message>
+    <message>
+        <location filename="../tools/image/characterart/CharacterArtAi.cpp"/>
+        <source>AI analyzing image thumbnail (%1 s, %2 chars %3)…</source>
+        <translation>AI 正在看图识别主题（已用 %1 秒，已收 %2 字符 · %3）…</translation>
     </message>
 </context>
 <context>
@@ -3455,6 +3500,16 @@ Uses the voice API address, key and model saved in Settings.</source>
         <location filename="../core/ai/providers/OpenAICompatibleProvider.cpp" line="220"/>
         <source>AI request is too large. Analyze a smaller section.</source>
         <translation>AI 请求过大，请分析较小的片段。</translation>
+    </message>
+    <message>
+        <location filename="../core/ai/AiService.cpp"/>
+        <source>Invalid or oversized image attachment for AI request.</source>
+        <translation>AI 请求附带的图片无效或超出体积上限。</translation>
+    </message>
+    <message>
+        <location filename="../core/ai/AiService.cpp"/>
+        <source>The AI service rejected the image request (HTTP 400). Your selected model may not support vision input; enter the theme manually or choose a multimodal model.</source>
+        <translation>AI 服务拒绝了图片请求（HTTP 400）。当前模型可能不支持视觉输入，请手动填写主题或切换多模态模型。</translation>
     </message>
     <message>
         <location filename="../core/ai/providers/OpenAICompatibleProvider.cpp" line="280"/>

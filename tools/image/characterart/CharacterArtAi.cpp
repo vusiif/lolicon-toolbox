@@ -1,7 +1,9 @@
 #include "CharacterArtAi.h"
 #include "OfflineWordArt.h"
 #include "services/AppSettings.h"
+#include <QBuffer>
 #include <QJsonArray>
+#include <QPainter>
 #include <QSet>
 #include <QTextBoundaryFinder>
 #include <algorithm>
@@ -88,6 +90,16 @@ QString polishSystemPrompt() {
         "2. 每条 text 必须为纯简体中文汉字与中文全角标点，严禁空格、换行、字母、数字。\n"
         "3. 每条 text 的字数必须严格等于对应的 length，不得多一字或少一字。\n"
         "4. profile 中 1=极浅（少画字或标点）、5=极深（繁画字），可优先参考 candidate_words 中语义自然的高匹配词进行同义替换。");
+}
+
+QString visionThemeSystemPrompt() {
+    return QStringLiteral(
+        "你是图像赏析与中文文学选题助手。请观察用户提供的图片缩略图，为后续的简体中文字符画创作提炼一个凝练、有画面感的主题与核心意象词。\n"
+        "严格遵守：\n"
+        "1. 只返回合法 JSON 对象：{\"theme\": \"...\", \"style\": \"prose|poem|classical|casual\", \"summary\": \"...\"}。\n"
+        "2. theme 为 15~60 字左右的简体中文主题与 3~6 个画面意象关键词（例如：秋夜窗台上的橘猫，微风、月影、孤灯、柔毛）。\n"
+        "3. style 必须从 prose（现代散文）、poem（现代诗）、classical（古风辞赋）、casual（轻松随笔）中选一个最契合画面的值。\n"
+        "4. summary 用一句话客观简述画面主体。");
 }
 } // namespace
 
@@ -302,6 +314,91 @@ std::optional<QHash<int, QString>> CharacterArtAi::parseSpanMap(const QJsonObjec
     return out;
 }
 
+QString CharacterArtAi::encodeVisionThumbnail(const QImage& image, QString* error) {
+    if (image.isNull() || image.width() <= 0 || image.height() <= 0) {
+        if (error) *error = tr("No valid image is loaded for theme recognition.");
+        return {};
+    }
+    QImage opaque(image.size(), QImage::Format_RGB32);
+    opaque.fill(Qt::white);
+    {
+        QPainter painter(&opaque);
+        painter.drawImage(0, 0, image);
+    }
+    const QImage thumb = (opaque.width() > MaxVisionDimension || opaque.height() > MaxVisionDimension)
+                             ? opaque.scaled(MaxVisionDimension, MaxVisionDimension, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+                             : opaque;
+
+    for (const int quality : {80, 65, 50, 35}) {
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::WriteOnly);
+        if (!thumb.save(&buffer, "JPEG", quality)) {
+            if (error) *error = tr("Could not encode thumbnail JPEG for AI vision.");
+            return {};
+        }
+        if (bytes.size() <= MaxVisionJpegBytes) {
+            return QStringLiteral("data:image/jpeg;base64,") + QString::fromLatin1(bytes.toBase64());
+        }
+    }
+    if (error) *error = tr("Thumbnail exceeds the 128 KiB limit for AI vision.");
+    return {};
+}
+
+ai::Request CharacterArtAi::buildVisionThemeRequest(const QString& imageDataUri) {
+    ai::Request req;
+    req.systemPrompt = visionThemeSystemPrompt();
+    req.payload = QJsonObject{
+        {"task", "character_art_vision_theme"},
+        {"instruction", QStringLiteral("请识别图片主体、氛围与视觉意象，返回 JSON 格式的 theme、style 与 summary。")}
+    };
+    req.imageDataUri = imageDataUri;
+    req.acceptsReply = [](const QJsonObject& json, bool) {
+        return parseThemeSuggestion(json).has_value();
+    };
+    return req;
+}
+
+std::optional<AiThemeSuggestion> CharacterArtAi::parseThemeSuggestion(const QJsonObject& json) {
+    const QString theme = json.value(QStringLiteral("theme")).toString().trimmed();
+    if (theme.isEmpty()) return std::nullopt;
+    AiThemeSuggestion out;
+    out.theme = theme.left(MaxThemeUnits);
+    const QString rawStyle = json.value(QStringLiteral("style")).toString().trimmed().toLower();
+    if (rawStyle == QLatin1String("poem") || rawStyle == QLatin1String("classical") ||
+        rawStyle == QLatin1String("casual") || rawStyle == QLatin1String("prose")) {
+        out.style = rawStyle;
+    } else {
+        out.style = QStringLiteral("prose");
+    }
+    out.summary = json.value(QStringLiteral("summary")).toString().trimmed().left(200);
+    return out;
+}
+
+void CharacterArtAi::recognizeTheme(const QImage& image) {
+    if (m_busy) return;
+    if (!configured()) {
+        emit failed(tr("Configure the AI API address and model in Settings before using AI readable art."));
+        return;
+    }
+    QString encodeError;
+    const QString uri = encodeVisionThumbnail(image, &encodeError);
+    if (uri.isEmpty()) {
+        emit failed(encodeError.isEmpty() ? tr("Could not prepare image thumbnail.") : encodeError);
+        return;
+    }
+    m_recognizingTheme = true;
+    m_polishing = false;
+    m_busy = true;
+    m_thinking = false;
+    m_streamChars = 0;
+    m_elapsed.start();
+    m_progressTimer.start();
+
+    emit progressChanged(currentProgressText());
+    m_service->request(m_settings->aiConfiguration(), buildVisionThemeRequest(uri));
+}
+
 void CharacterArtAi::startDraft(const ReadableGrid& grid, const FontAsset& font,
                                 const std::shared_ptr<const DensityLexicon>& lexicon,
                                 const AiArtOptions& options) {
@@ -381,6 +478,7 @@ void CharacterArtAi::startPolish() {
 void CharacterArtAi::cancel() {
     if (!m_busy) return;
     m_busy = false;
+    m_recognizingTheme = false;
     m_polishing = false;
     m_progressTimer.stop();
     m_service->cancel();
@@ -401,6 +499,7 @@ void CharacterArtAi::reset() {
         });
     }
     m_busy = false;
+    m_recognizingTheme = false;
     m_polishing = false;
     m_polishDone = false;
     m_chunks.clear();
@@ -424,6 +523,19 @@ void CharacterArtAi::dispatchNextChunk() {
 
 void CharacterArtAi::handleReply(const ai::Reply& reply) {
     if (!m_busy) return;
+    if (m_recognizingTheme) {
+        const auto suggestion = parseThemeSuggestion(reply.json);
+        m_recognizingTheme = false;
+        m_busy = false;
+        m_progressTimer.stop();
+        if (!suggestion) {
+            emit failed(tr("The AI response did not include a valid theme suggestion. Enter a theme manually or try a multimodal model."));
+            return;
+        }
+        emit themeRecognized(*suggestion);
+        return;
+    }
+
     const auto parsed = parseSpanMap(reply.json);
     if (!parsed) {
         handleFailure(tr("The AI response did not match the required JSON spans format. Try another model."));
@@ -455,6 +567,7 @@ void CharacterArtAi::handleReply(const ai::Reply& reply) {
 void CharacterArtAi::handleFailure(const QString& message) {
     if (!m_busy) return;
     m_busy = false;
+    m_recognizingTheme = false;
     m_polishing = false;
     m_progressTimer.stop();
     emit failed(message);
@@ -462,6 +575,7 @@ void CharacterArtAi::handleFailure(const QString& message) {
 
 void CharacterArtAi::handleCancelled() {
     m_busy = false;
+    m_recognizingTheme = false;
     m_polishing = false;
     m_progressTimer.stop();
     emit cancelled();
@@ -686,6 +800,12 @@ AiArtResult CharacterArtAi::buildFinalResult() const {
 QString CharacterArtAi::currentProgressText() const {
     const qint64 secs = m_elapsed.isValid() ? m_elapsed.elapsed() / 1000 : 0;
     const QString phase = m_thinking ? tr("thinking") : tr("reply");
+    if (m_recognizingTheme) {
+        return tr("AI analyzing image thumbnail (%1 s, %2 chars %3)…")
+            .arg(secs)
+            .arg(m_streamChars)
+            .arg(phase);
+    }
     if (m_polishing) {
         return tr("AI Pass 2 polishing %1 spans (%2 s, %3 chars %4)…")
             .arg(m_activePolishSpans.size())

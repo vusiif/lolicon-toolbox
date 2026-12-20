@@ -252,6 +252,69 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(cancelSpy.count(), 1, 3000);
         QVERIFY(!ai.isBusy());
     }
+
+    void visionThumbnailAndThemeRecognition() {
+        // Large 1200x800 transparent PNG source -> white-composited, scaled <= 512px, JPEG <= 128 KiB.
+        QImage big(1200, 800, QImage::Format_ARGB32);
+        big.fill(Qt::transparent);
+        {
+            QPainter p(&big);
+            p.setBrush(QColor(30, 80, 140));
+            p.setPen(Qt::NoPen);
+            p.drawEllipse(200, 100, 800, 600);
+        }
+        QString err;
+        const QString dataUri = CharacterArtAi::encodeVisionThumbnail(big, &err);
+        QVERIFY2(!dataUri.isEmpty(), qPrintable(err));
+        QVERIFY(dataUri.startsWith(QLatin1String("data:image/jpeg;base64,")));
+        const QByteArray rawJpeg = QByteArray::fromBase64(dataUri.mid(23).toLatin1());
+        QVERIFY(rawJpeg.size() > 0 && rawJpeg.size() <= CharacterArtAi::MaxVisionJpegBytes);
+        const QImage decoded = QImage::fromData(rawJpeg, "JPEG");
+        QVERIFY(!decoded.isNull());
+        QVERIFY(decoded.width() <= CharacterArtAi::MaxVisionDimension);
+        QVERIFY(decoded.height() <= CharacterArtAi::MaxVisionDimension);
+
+        // End-to-end loopback vision theme recognition.
+        QTemporaryDir dir;
+        TestHttpServer server;
+        AppSettings settings(dir.filePath("vision.ini"));
+        QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "vision-mock", .apiKey = "test-key"}));
+
+        bool sawImageUrl = false;
+        server.onRequest = [&server, &sawImageUrl](const QByteArray& body) {
+            const auto req = QJsonDocument::fromJson(body).object();
+            const auto parts = req.value("messages").toArray()[1].toObject().value("content").toArray();
+            for (const auto& part : parts) {
+                if (part.toObject().value("type").toString() == "image_url" &&
+                    part.toObject().value("image_url").toObject().value("url").toString().startsWith("data:image/jpeg;base64,")) {
+                    sawImageUrl = true;
+                }
+            }
+            server.response = TestHttpServer::wrap(QStringLiteral(
+                R"({"theme":"深海蓝月与静谧圆影，夜潮、微光、星影","style":"poem","summary":"白底之上的深蓝色圆月剪影"})"));
+        };
+
+        CharacterArtAi ai(&settings);
+        QSignalSpy themeSpy(&ai, &CharacterArtAi::themeRecognized);
+        QSignalSpy failSpy(&ai, &CharacterArtAi::failed);
+        ai.recognizeTheme(big);
+        QTRY_COMPARE_WITH_TIMEOUT(themeSpy.count(), 1, 5000);
+        QCOMPARE(failSpy.count(), 0);
+        QVERIFY(sawImageUrl);
+        const auto suggestion = themeSpy.takeFirst().at(0).value<AiThemeSuggestion>();
+        QVERIFY(suggestion.valid());
+        QCOMPARE(suggestion.style, QString("poem"));
+        QVERIFY(suggestion.theme.contains(QStringLiteral("深海蓝月")));
+
+        // Non-multimodal model returning HTTP 400 fails cleanly with clear guidance.
+        server.status = 400;
+        server.onRequest = {};
+        server.response = QByteArrayLiteral(R"({"error":"vision unsupported"})");
+        ai.recognizeTheme(big);
+        QTRY_COMPARE_WITH_TIMEOUT(failSpy.count(), 1, 5000);
+        QVERIFY(!ai.isBusy());
+        QVERIFY(failSpy.first().first().toString().contains("vision", Qt::CaseInsensitive));
+    }
 };
 } // namespace
 

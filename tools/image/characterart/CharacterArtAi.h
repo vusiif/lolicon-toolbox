@@ -23,6 +23,13 @@ struct AiArtOptions {
     QString style = QStringLiteral("prose"); // prose | poem | classical | casual
 };
 
+struct AiThemeSuggestion {
+    QString theme;
+    QString style = QStringLiteral("prose");
+    QString summary;
+    bool valid() const { return !theme.trimmed().isEmpty(); }
+};
+
 struct AiChunkPlan {
     int firstSpan = 0;
     int spanCount = 0;
@@ -65,6 +72,8 @@ public:
     static constexpr int MaxRequestsPerRun = 24;
     static constexpr int MaxPolishSpans = 16;
     static constexpr double PolishMaeThreshold = 0.20;
+    static constexpr int MaxVisionDimension = 512;
+    static constexpr int MaxVisionJpegBytes = 128 * 1024;
 
     explicit CharacterArtAi(AppSettings* settings, QObject* parent = nullptr);
     ~CharacterArtAi() override;
@@ -90,7 +99,11 @@ public:
                                           const AiArtOptions& options,
                                           const DensityLexicon& lexicon);
     static std::optional<QHash<int, QString>> parseSpanMap(const QJsonObject& json);
+    static QString encodeVisionThumbnail(const QImage& image, QString* error = nullptr);
+    static ai::Request buildVisionThemeRequest(const QString& imageDataUri);
+    static std::optional<AiThemeSuggestion> parseThemeSuggestion(const QJsonObject& json);
 
+    void recognizeTheme(const QImage& image);
     void startDraft(const ReadableGrid& grid, const FontAsset& font,
                     const std::shared_ptr<const DensityLexicon>& lexicon,
                     const AiArtOptions& options);
@@ -100,6 +113,7 @@ public:
 
 signals:
     void progressChanged(const QString& statusText);
+    void themeRecognized(const characterart::AiThemeSuggestion& suggestion);
     void completed(const characterart::AiArtResult& result);
     void failed(const QString& error);
     void cancelled();
@@ -124,6 +138,7 @@ private:
     QElapsedTimer m_elapsed;
 
     bool m_busy = false;
+    bool m_recognizingTheme = false;
     bool m_polishing = false;
     bool m_polishDone = false;
     bool m_thinking = false;
@@ -143,3 +158,4 @@ private:
 
 } // namespace characterart
 Q_DECLARE_METATYPE(characterart::AiArtResult)
+Q_DECLARE_METATYPE(characterart::AiThemeSuggestion)

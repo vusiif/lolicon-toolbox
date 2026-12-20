@@ -20,6 +20,7 @@ struct Configuration { QString baseUrl; QString model; QString apiKey; bool thin
 struct Request {
     QString systemPrompt;
     QJsonObject payload;
+    QString imageDataUri; // optional data:image/jpeg;base64,... or data:image/png;base64,...
     bool boundedThinking = false;
     bool allowOutputLimited = false;
     std::function<bool(const QJsonObject&, bool outputLimited)> acceptsReply;
@@ -65,6 +66,7 @@ public:
     static std::optional<Reply> parse(const QByteArray&, bool allowOutputLimited = false);
     static QByteArray requestBody(const Configuration&, const QJsonArray& messages, bool boundedThinking = false);
     static QJsonArray messages(const QString& systemPrompt, const QJsonObject& payload);
+    static QJsonArray messages(const QString& systemPrompt, const QJsonObject& payload, const QString& imageDataUri);
     void analyze(const Configuration& config, const Request& req) { request(config, req); }
     void request(const Configuration&, const Request&);
     void cancel();
@@ -89,7 +91,7 @@ private:
     QString m_abortReason;
     bool m_cancelled = false;
     int m_timeoutMs;
-    bool m_listingModels = false, m_allowOutputLimited = false;
+    bool m_listingModels = false, m_allowOutputLimited = false, m_hasImage = false;
     std::function<bool(const QJsonObject&, bool)> m_acceptsReply;
     QByteArray m_eventBuffer;
     QString m_streamText, m_finishReason;
