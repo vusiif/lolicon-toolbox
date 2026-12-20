@@ -144,6 +144,10 @@ try {
     }
 
     Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination $package
+    $zhReadme = Join-Path $projectRoot 'README.zh-CN.md'
+    if (Test-Path -LiteralPath $zhReadme) {
+        Copy-Item -LiteralPath $zhReadme -Destination $package
+    }
     Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination (Join-Path $package 'LICENSE.txt')
     $commit = git -C $projectRoot rev-parse HEAD 2>$null
     if (-not $commit) { $commit = 'unknown' }
