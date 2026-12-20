@@ -39,6 +39,7 @@ private slots:
     void boundedThinkingFallback();
     void cappedReplyPredicateFallback();
     void multimodalImageRequest();
+    void earlyAbortAndJsonRescue();
 };
 void TestAi::configuration() {
     QVERIFY(AiService::validate({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = ""}).isEmpty());
@@ -209,13 +210,16 @@ void TestAi::streaming() {
     const auto mimo = QJsonDocument::fromJson(AiService::requestBody({.baseUrl = "https://token-plan-cn.xiaomimimo.com/v1", .model = "mimo-v2.6-flash", .apiKey = ""}, messages)).object();
     QVERIFY(mimo.value("stream").toBool());
     QCOMPARE(mimo.value("thinking").toObject().value("type").toString(), QString("disabled"));
+    QCOMPARE(mimo.value("response_format").toObject().value("type").toString(), QString("json_object"));
     QVERIFY(!QJsonDocument::fromJson(AiService::requestBody({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = ""}, messages)).object().contains("thinking"));
     // DeepSeek thinks by default and then needs minutes for a repair chunk.
     const auto deepseek = QJsonDocument::fromJson(AiService::requestBody({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .apiKey = ""}, messages)).object();
     QCOMPARE(deepseek.value("thinking").toObject().value("type").toString(), QString("disabled"));
+    QCOMPARE(deepseek.value("response_format").toObject().value("type").toString(), QString("json_object"));
     // Asked for, the model's own default (thinking) is left alone, with explicit effort if set.
     const auto deepseekThinking = QJsonDocument::fromJson(AiService::requestBody({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .apiKey = "", .thinking = true}, messages)).object();
     QVERIFY(!deepseekThinking.contains("thinking"));
+    QVERIFY(!deepseekThinking.contains("response_format"));
     QCOMPARE(deepseekThinking.value("reasoning_effort").toString(), QString("low"));
     // Provider-adaptive reasoning controls and round-trip helpers.
     const Configuration dsBase{.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash"};
@@ -542,6 +546,56 @@ void TestAi::multimodalImageRequest() {
     provider.request({.baseUrl = server.url(), .model = "text-only-model"}, okReq);
     QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 2, 5000);
     QVERIFY(failed.last().first().toString().contains("vision", Qt::CaseInsensitive));
+}
+void TestAi::earlyAbortAndJsonRescue() {
+    // 1. Rescue valid JSON surrounded by preamble/postscript, uppercase ```JSON fence, or <think> tags.
+    const auto rescuedFence = AiService::parse(TestHttpServer::wrap(
+        QStringLiteral("好的，以下是结果：\n```JSON\n{\"status\":\"recovered\",\"text\":\"hello {world}\"}\n```\n希望有帮助！")));
+    QVERIFY(rescuedFence);
+    QCOMPARE(rescuedFence->json.value("text").toString(), QString("hello {world}"));
+
+    const auto rescuedThink = AiService::parse(TestHttpServer::wrap(
+        QStringLiteral("<think>先分析一下这段内容</think>\n当然，结果如下：{\"value\": 99} 完毕")));
+    QVERIFY(rescuedThink);
+    QCOMPARE(rescuedThink->json.value("value").toInt(), 99);
+
+    // Truncated JSON object must still be rejected.
+    QVERIFY(!AiService::parse(TestHttpServer::wrap(QStringLiteral("好的：{\"status\":\"recovered\""))));
+
+    // 2. Streaming plain-text non-JSON reply aborts early around ~200 chars instead of waiting for completion.
+    auto event = [](const QJsonObject& delta, const QJsonValue& finish = QJsonValue(QJsonValue::Null)) {
+        return "data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"delta", delta}, {"finish_reason", finish}}}}}).toJson(QJsonDocument::Compact) + "\r\n\r\n";
+    };
+    TestHttpServer server;
+    server.contentType = "text/event-stream; charset=utf-8";
+    server.keepOpen = true;
+    server.omitContentLength = true;
+    for (int i = 0; i < 40; ++i) {
+        server.chunks << event({{"content", QStringLiteral("这是一段完全没有大括号的普通散文回复内容，")}});
+    }
+    server.chunks << event({}, "stop") << "data: [DONE]\r\n\r\n";
+
+    AiService provider;
+    QSignalSpy complete(&provider, &AiService::completed), failed(&provider, &AiService::failed);
+    provider.request({.baseUrl = server.url(), .model = "model"}, genericRequest());
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 5000);
+    QCOMPARE(complete.count(), 0);
+    QVERIFY(failed.first().first().toString().contains("early", Qt::CaseInsensitive));
+
+    // 3. Long <think>...</think> inside content must NOT falsely trigger early abort before JSON arrives.
+    TestHttpServer thinkServer;
+    thinkServer.contentType = "text/event-stream; charset=utf-8";
+    thinkServer.keepOpen = true;
+    thinkServer.omitContentLength = true;
+    thinkServer.chunks << event({{"content", QStringLiteral("<think>")}});
+    for (int i = 0; i < 15; ++i) {
+        thinkServer.chunks << event({{"content", QStringLiteral("这里是很长的内部思考过程，暂时还没有出现右标签。")}});
+    }
+    thinkServer.chunks << event({{"content", QStringLiteral("</think>{\"recovered_text\":\"ok\"}")}})
+                       << event({}, "stop") << "data: [DONE]\r\n\r\n";
+    provider.request({.baseUrl = thinkServer.url(), .model = "model"}, genericRequest());
+    QTRY_COMPARE_WITH_TIMEOUT(complete.count(), 1, 5000);
+    QCOMPARE(complete.first().first().value<ai::Reply>().json.value("recovered_text").toString(), QString("ok"));
 }
 }  // namespace
 QTEST_MAIN(TestAi)

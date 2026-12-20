@@ -14,11 +14,86 @@ constexpr qsizetype MaxResponseBytes = 1024 * 1024;
 constexpr qsizetype MaxTextRequestBytes = 128 * 1024;
 constexpr qsizetype MaxMultimodalRequestBytes = 256 * 1024;
 constexpr qsizetype MaxImageDataUriChars = 192 * 1024;
+constexpr int EarlyNonJsonAbortChars = 200;
 constexpr int MiMoRepairThinkingMs = 60000;
 bool validImageDataUri(const QString& uri) {
     if (uri.isEmpty() || uri.size() > MaxImageDataUriChars) return false;
     return uri.startsWith(QLatin1String("data:image/jpeg;base64,")) ||
            uri.startsWith(QLatin1String("data:image/png;base64,"));
+}
+QString stripLeadingThinkBlocks(QString text) {
+    while (true) {
+        text = text.trimmed();
+        if (!text.startsWith(QLatin1String("<think>"), Qt::CaseInsensitive)) break;
+        const qsizetype close = text.indexOf(QLatin1String("</think>"), 7, Qt::CaseInsensitive);
+        if (close < 0) return {}; // still inside an unclosed <think> tag
+        text = text.mid(close + 8);
+    }
+    return text.trimmed();
+}
+bool shouldAbortNonJsonStream(const QString& streamText) {
+    const QString trimmed = streamText.trimmed();
+    if (trimmed.isEmpty()) return false;
+    if (trimmed.startsWith(QLatin1String("<think>"), Qt::CaseInsensitive) &&
+        !trimmed.contains(QLatin1String("</think>"), Qt::CaseInsensitive)) {
+        return false;
+    }
+    const QString visible = stripLeadingThinkBlocks(trimmed);
+    return visible.size() >= EarlyNonJsonAbortChars && !visible.contains(QLatin1Char('{'));
+}
+std::optional<QJsonObject> parseJsonObjectText(const QString& raw) {
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(raw.toUtf8(), &error);
+    if (error.error == QJsonParseError::NoError && document.isObject()) return document.object();
+    return std::nullopt;
+}
+std::optional<QJsonObject> extractBalancedJsonObject(const QString& text) {
+    qsizetype searchFrom = 0;
+    while (searchFrom < text.size()) {
+        const qsizetype start = text.indexOf(QLatin1Char('{'), searchFrom);
+        if (start < 0) return std::nullopt;
+        int depth = 0;
+        bool inString = false;
+        bool escaped = false;
+        qsizetype end = -1;
+        for (qsizetype i = start; i < text.size(); ++i) {
+            const QChar ch = text[i];
+            if (inString) {
+                if (escaped) { escaped = false; }
+                else if (ch == QLatin1Char('\\')) { escaped = true; }
+                else if (ch == QLatin1Char('"')) { inString = false; }
+                continue;
+            }
+            if (ch == QLatin1Char('"')) { inString = true; }
+            else if (ch == QLatin1Char('{')) { ++depth; }
+            else if (ch == QLatin1Char('}')) {
+                --depth;
+                if (depth == 0) { end = i; break; }
+            }
+        }
+        if (end < 0) return std::nullopt; // truncated JSON object must still be rejected
+        if (const auto parsed = parseJsonObjectText(text.mid(start, end - start + 1))) return parsed;
+        searchFrom = start + 1;
+    }
+    return std::nullopt;
+}
+std::optional<QJsonObject> extractJsonObject(const QString& content) {
+    const QString cleaned = stripLeadingThinkBlocks(content);
+    if (cleaned.isEmpty()) return std::nullopt;
+    if (const auto direct = parseJsonObjectText(cleaned)) return direct;
+    // Try extracting from any Markdown fenced code block (handles preamble/postscript & case-insensitive ```JSON).
+    qsizetype fencePos = 0;
+    while ((fencePos = cleaned.indexOf(QLatin1String("```"), fencePos)) >= 0) {
+        const qsizetype lineEnd = cleaned.indexOf(QLatin1Char('\n'), fencePos + 3);
+        if (lineEnd < 0) break;
+        const qsizetype closeFence = cleaned.indexOf(QLatin1String("```"), lineEnd + 1);
+        if (closeFence < 0) break;
+        if (const auto fenced = parseJsonObjectText(cleaned.mid(lineEnd + 1, closeFence - lineEnd - 1).trimmed())) {
+            return fenced;
+        }
+        fencePos = closeFence + 3;
+    }
+    return extractBalancedJsonObject(cleaned);
 }
 bool mimo(const Configuration& c) {
     const auto host = QUrl(c.baseUrl.trimmed(), QUrl::StrictMode).host().toLower();
@@ -42,17 +117,9 @@ std::optional<Reply> parseReplyObject(const QJsonObject& outer, const bool allow
     if ((limited && !allowOutputLimited) || choice.value("finish_reason").toString() == "content_filter") return {};
     const auto content = choice.value("message").toObject().value("content");
     if (!content.isString()) return {};
-    auto json = content.toString().trimmed();
-    if (json.endsWith("```")) {
-        if (json.startsWith("```json\r\n")) json = json.mid(9, json.size() - 12).trimmed();
-        else if (json.startsWith("```json\n")) json = json.mid(8, json.size() - 11).trimmed();
-        else if (json.startsWith("```\r\n")) json = json.mid(5, json.size() - 8).trimmed();
-        else if (json.startsWith("```\n")) json = json.mid(4, json.size() - 7).trimmed();
-    }
-    QJsonParseError error;
-    const auto document = QJsonDocument::fromJson(json.toUtf8(), &error);
-    if (error.error != QJsonParseError::NoError || !document.isObject()) return {};
-    return Reply{.json = document.object(), .outputLimited = limited};
+    const auto extracted = extractJsonObject(content.toString());
+    if (!extracted) return {};
+    return Reply{.json = *extracted, .outputLimited = limited};
 }
 }
 QString validateBaseUrl(const QString& baseUrl) {
@@ -226,6 +293,12 @@ void AiService::readEvents(const QByteArray& bytes) {
         const bool waitingForMiMoAnswer = m_mimoRetry && m_streamText.trimmed().isEmpty();
         m_reasoningCharacters += reasoning.size();
         m_streamText += content;
+        if (m_streamText.size() * 2 > MaxResponseBytes || m_reasoningCharacters > 2 * MaxResponseBytes) { abortLarge(); return; }
+        if (!content.isEmpty() && shouldAbortNonJsonStream(m_streamText)) {
+            m_abortReason = tr("AI started replying in plain text instead of JSON; stopped early to save tokens.");
+            m_reply->abort();
+            return;
+        }
         // Progress refreshes an inactivity timeout, not an absolute thinking
         // budget. Heartbeats alone do not keep a silent request alive.
         if (waitingForMiMoAnswer) {
@@ -288,9 +361,11 @@ QByteArray AiService::requestBody(const Configuration& c, const QJsonArray& mess
     if (mimo(c)) {
         body.insert("thinking", QJsonObject{{"type", c.thinking ? "enabled" : "disabled"}});
         if (c.thinking && boundedThinking) body.insert("max_completion_tokens", MiMoRepairMaxOutput);
+        if (!c.thinking) body.insert("response_format", QJsonObject{{"type", "json_object"}});
     } else if (deepseek(c)) {
         if (!c.thinking) {
             body.insert("thinking", QJsonObject{{"type", "disabled"}});
+            body.insert("response_format", QJsonObject{{"type", "json_object"}});
         } else if (QStringList{"low", "high", "max"}.contains(c.reasoningEffort)) {
             body.insert("reasoning_effort", c.reasoningEffort);
         }

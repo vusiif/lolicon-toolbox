@@ -244,8 +244,11 @@ ai::Request CharacterArtAi::buildDraftRequest(const ReadableGrid& grid, const Ai
     ai::Request req;
     req.systemPrompt = draftSystemPrompt();
     req.payload = payload;
-    req.acceptsReply = [](const QJsonObject& json, bool) {
-        return parseSpanMap(json).has_value();
+    QList<int> expectedIds;
+    expectedIds.reserve(chunk.spanCount);
+    for (int k = 0; k < chunk.spanCount; ++k) expectedIds.append(chunk.firstSpan + k);
+    req.acceptsReply = [expectedIds](const QJsonObject& json, bool) {
+        return parseSpanMap(json, expectedIds).has_value();
     };
     return req;
 }
@@ -287,28 +290,65 @@ ai::Request CharacterArtAi::buildPolishRequest(const ReadableGrid& grid,
     ai::Request req;
     req.systemPrompt = polishSystemPrompt();
     req.payload = payload;
-    req.acceptsReply = [](const QJsonObject& json, bool) {
-        return parseSpanMap(json).has_value();
+    req.acceptsReply = [spanIndices](const QJsonObject& json, bool) {
+        return parseSpanMap(json, spanIndices).has_value();
     };
     return req;
 }
 
-std::optional<QHash<int, QString>> CharacterArtAi::parseSpanMap(const QJsonObject& json) {
-    const auto spansVal = json.value(QStringLiteral("spans"));
-    if (!spansVal.isArray()) return std::nullopt;
-    const auto arr = spansVal.toArray();
-    if (arr.isEmpty()) return std::nullopt;
+namespace {
+std::optional<int> parseSpanIdValue(const QJsonValue& val) {
+    if (val.isDouble()) {
+        const double num = val.toDouble();
+        if (num == std::floor(num) && num >= 0 && num <= 1000000) return static_cast<int>(num);
+        return std::nullopt;
+    }
+    if (val.isString()) {
+        bool ok = false;
+        const int parsed = val.toString().trimmed().toInt(&ok);
+        if (ok && parsed >= 0 && parsed <= 1000000) return parsed;
+    }
+    return std::nullopt;
+}
+} // namespace
 
+std::optional<QHash<int, QString>> CharacterArtAi::parseSpanMap(const QJsonObject& json, const QList<int>& expectedIds) {
     QHash<int, QString> out;
-    for (const auto& entry : arr) {
-        if (!entry.isObject()) continue;
-        const auto obj = entry.toObject();
-        const auto idVal = obj.value(QStringLiteral("id"));
-        const auto textVal = obj.value(QStringLiteral("text"));
-        if (!idVal.isDouble() || !textVal.isString()) continue;
-        const double num = idVal.toDouble();
-        if (num != std::floor(num) || num < 0 || num > 1000000) continue;
-        out.insert(static_cast<int>(num), textVal.toString());
+    const auto spansVal = json.value(QStringLiteral("spans"));
+    if (spansVal.isArray()) {
+        const auto arr = spansVal.toArray();
+        for (int i = 0; i < arr.size(); ++i) {
+            const auto& entry = arr[i];
+            if (entry.isObject()) {
+                const auto obj = entry.toObject();
+                const auto parsedId = parseSpanIdValue(obj.value(QStringLiteral("id")));
+                QJsonValue textVal = obj.value(QStringLiteral("text"));
+                if (!textVal.isString()) textVal = obj.value(QStringLiteral("content"));
+                if (!parsedId || !textVal.isString()) continue;
+                out.insert(*parsedId, textVal.toString());
+            } else if (entry.isString()) {
+                const int mappedId = i < expectedIds.size() ? expectedIds[i] : i;
+                out.insert(mappedId, entry.toString());
+            }
+        }
+    } else if (spansVal.isObject()) {
+        const auto obj = spansVal.toObject();
+        for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+            bool ok = false;
+            const int parsedId = it.key().trimmed().toInt(&ok);
+            if (ok && parsedId >= 0 && parsedId <= 1000000 && it.value().isString()) {
+                out.insert(parsedId, it.value().toString());
+            }
+        }
+    } else {
+        // Fallback: top-level numeric-key map {"0": "...", "1": "..."}.
+        for (auto it = json.constBegin(); it != json.constEnd(); ++it) {
+            bool ok = false;
+            const int parsedId = it.key().trimmed().toInt(&ok);
+            if (ok && parsedId >= 0 && parsedId <= 1000000 && it.value().isString()) {
+                out.insert(parsedId, it.value().toString());
+            }
+        }
     }
     if (out.isEmpty()) return std::nullopt;
     return out;
@@ -442,6 +482,8 @@ void CharacterArtAi::startDraft(const ReadableGrid& grid, const FontAsset& font,
     m_options.theme = theme;
     m_chunks = chunks;
     m_chunkCursor = 0;
+    m_completedChunks = 0;
+    m_failedChunks = 0;
     m_states.clear();
     m_states.resize(grid.spans.size());
     for (int i = 0; i < grid.spans.size(); ++i) m_states[i].spanIndex = i;
@@ -504,6 +546,8 @@ void CharacterArtAi::reset() {
     m_polishDone = false;
     m_chunks.clear();
     m_chunkCursor = 0;
+    m_completedChunks = 0;
+    m_failedChunks = 0;
     m_states.clear();
     m_activePolishSpans.clear();
     m_previousContext.clear();
@@ -536,7 +580,15 @@ void CharacterArtAi::handleReply(const ai::Reply& reply) {
         return;
     }
 
-    const auto parsed = parseSpanMap(reply.json);
+    QList<int> expectedIds;
+    if (m_polishing) {
+        expectedIds = m_activePolishSpans;
+    } else if (m_chunkCursor < m_chunks.size()) {
+        const auto& chunk = m_chunks[m_chunkCursor];
+        expectedIds.reserve(chunk.spanCount);
+        for (int k = 0; k < chunk.spanCount; ++k) expectedIds.append(chunk.firstSpan + k);
+    }
+    const auto parsed = parseSpanMap(reply.json, expectedIds);
     if (!parsed) {
         handleFailure(tr("The AI response did not match the required JSON spans format. Try another model."));
         return;
@@ -553,6 +605,7 @@ void CharacterArtAi::handleReply(const ai::Reply& reply) {
     }
 
     applyDraftChunkReply(m_chunks[m_chunkCursor], *parsed);
+    ++m_completedChunks;
     ++m_chunkCursor;
     if (m_chunkCursor < m_chunks.size()) {
         dispatchNextChunk();
@@ -566,6 +619,25 @@ void CharacterArtAi::handleReply(const ai::Reply& reply) {
 
 void CharacterArtAi::handleFailure(const QString& message) {
     if (!m_busy) return;
+    // Preserve already-paid Pass 1 chunks: if at least one earlier chunk succeeded,
+    // degrade the failed chunk via offline DP fallback instead of discarding everything.
+    if (!m_polishing && !m_recognizingTheme && m_completedChunks > 0 && m_chunkCursor < m_chunks.size()) {
+        applyDraftChunkReply(m_chunks[m_chunkCursor], {});
+        ++m_failedChunks;
+        ++m_chunkCursor;
+        if (m_failedChunks <= 2 && m_chunkCursor < m_chunks.size()) {
+            dispatchNextChunk();
+            return;
+        }
+        while (m_chunkCursor < m_chunks.size()) {
+            applyDraftChunkReply(m_chunks[m_chunkCursor], {});
+            ++m_chunkCursor;
+        }
+        m_busy = false;
+        m_progressTimer.stop();
+        emit completed(buildFinalResult());
+        return;
+    }
     m_busy = false;
     m_recognizingTheme = false;
     m_polishing = false;

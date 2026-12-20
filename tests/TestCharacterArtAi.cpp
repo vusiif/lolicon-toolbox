@@ -315,6 +315,98 @@ private slots:
         QVERIFY(!ai.isBusy());
         QVERIFY(failSpy.first().first().toString().contains("vision", Qt::CaseInsensitive));
     }
+
+    void relaxedSpanParsingAndChunkDegradation() {
+        // String IDs, content alias, object maps, and string arrays must all parse cleanly.
+        const auto strId = CharacterArtAi::parseSpanMap(QJsonObject{
+            {"spans", QJsonArray{QJsonObject{{"id", "2"}, {"content", QStringLiteral("春风十里")}}}}
+        });
+        QVERIFY(strId.has_value());
+        QCOMPARE(strId->value(2), QStringLiteral("春风十里"));
+
+        const auto objMap = CharacterArtAi::parseSpanMap(QJsonObject{
+            {"spans", QJsonObject{{"0", QStringLiteral("山川")}, {"1", QStringLiteral("湖海")}}}
+        });
+        QVERIFY(objMap.has_value());
+        QCOMPARE(objMap->value(0), QStringLiteral("山川"));
+        QCOMPARE(objMap->value(1), QStringLiteral("湖海"));
+
+        const auto topMap = CharacterArtAi::parseSpanMap(QJsonObject{{"3", QStringLiteral("明月")}});
+        QVERIFY(topMap.has_value());
+        QCOMPARE(topMap->value(3), QStringLiteral("明月"));
+
+        const auto strArr = CharacterArtAi::parseSpanMap(
+            QJsonObject{{"spans", QJsonArray{QStringLiteral("松风"), QStringLiteral("竹影")}}},
+            QList<int>{5, 6});
+        QVERIFY(strArr.has_value());
+        QCOMPARE(strArr->value(5), QStringLiteral("松风"));
+        QCOMPARE(strArr->value(6), QStringLiteral("竹影"));
+
+        // Multi-chunk degradation: chunk 1 succeeds, chunk 2 fails -> chunk 1 AI prose preserved, chunk 2 uses offline fallback.
+        const auto font = loadFont();
+        QVERIFY(font.valid());
+        const auto lex = std::make_shared<DensityLexicon>(buildDensityLexicon(font));
+        QVERIFY(lex->valid());
+
+        // Build a 10-row grid (> MaxChunkRows=8) so planChunks splits it into 2 chunks.
+        ReadableGrid twoChunkGrid;
+        twoChunkGrid.columns = 12;
+        twoChunkGrid.rows = 10;
+        twoChunkGrid.usedThreshold = 0.85;
+        twoChunkGrid.mask.fill(false, 120);
+        twoChunkGrid.ink.fill(0.0, 120);
+        for (int r = 0; r < 10; ++r) {
+            Span s;
+            s.row = r;
+            s.colStart = 2;
+            s.length = 6;
+            for (int k = 0; k < 6; ++k) {
+                twoChunkGrid.mask[r * 12 + 2 + k] = true;
+                twoChunkGrid.ink[r * 12 + 2 + k] = 0.5;
+                s.targetInk.append(0.5);
+            }
+            twoChunkGrid.foregroundCells += 6;
+            twoChunkGrid.spans.append(s);
+        }
+        QCOMPARE(CharacterArtAi::planChunks(twoChunkGrid).size(), 2);
+
+        QTemporaryDir dir;
+        TestHttpServer server;
+        AppSettings settings(dir.filePath("degrade.ini"));
+        QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "mock-model", .apiKey = "test-key"}));
+
+        server.onRequest = [&server](const QByteArray& body) {
+            const auto payload = extractUserPayload(body);
+            const int chunkNo = payload.value("chunk").toInt();
+            if (chunkNo == 1) {
+                server.status = 200;
+                QJsonArray out;
+                for (const auto& sv : payload.value("spans").toArray()) {
+                    out.append(QJsonObject{{"id", QString::number(sv.toObject().value("id").toInt())},
+                                           {"text", QStringLiteral("春风吹过山谷")}});
+                }
+                server.response = TestHttpServer::wrap(QStringLiteral("好的，结果如下：\n```json\n") +
+                    QString::fromUtf8(QJsonDocument(QJsonObject{{"spans", out}}).toJson(QJsonDocument::Compact)) +
+                    QStringLiteral("\n```"));
+            } else {
+                // Chunk 2 returns unparseable garbage -> must degrade gracefully without discarding chunk 1!
+                server.status = 200;
+                server.response = TestHttpServer::wrap(QStringLiteral("抱歉我忘了输出结构化格式"));
+            }
+        };
+
+        CharacterArtAi ai(&settings);
+        QSignalSpy doneSpy(&ai, &CharacterArtAi::completed);
+        QSignalSpy failSpy(&ai, &CharacterArtAi::failed);
+        ai.startDraft(twoChunkGrid, font, lex, AiArtOptions{.theme = QStringLiteral("山谷春风")});
+        QTRY_COMPARE_WITH_TIMEOUT(doneSpy.count(), 1, 5000);
+        QCOMPARE(failSpy.count(), 0);
+        const auto res = doneSpy.takeFirst().at(0).value<AiArtResult>();
+        QVERIFY(res.success());
+        QCOMPARE(res.aiSpans, 8);
+        QCOMPARE(res.fallbackSpans, 2);
+        QCOMPARE(res.art.cells[2], QStringLiteral("春")); // chunk 1 preserved!
+    }
 };
 } // namespace
 

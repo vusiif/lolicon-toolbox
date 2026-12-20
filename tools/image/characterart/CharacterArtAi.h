@@ -98,7 +98,7 @@ public:
                                           const QVector<AiSpanState>& states,
                                           const AiArtOptions& options,
                                           const DensityLexicon& lexicon);
-    static std::optional<QHash<int, QString>> parseSpanMap(const QJsonObject& json);
+    static std::optional<QHash<int, QString>> parseSpanMap(const QJsonObject& json, const QList<int>& expectedIds = {});
     static QString encodeVisionThumbnail(const QImage& image, QString* error = nullptr);
     static ai::Request buildVisionThemeRequest(const QString& imageDataUri);
     static std::optional<AiThemeSuggestion> parseThemeSuggestion(const QJsonObject& json);
@@ -150,6 +150,8 @@ private:
     AiArtOptions m_options;
     QList<AiChunkPlan> m_chunks;
     int m_chunkCursor = 0;
+    int m_completedChunks = 0;
+    int m_failedChunks = 0;
     QVector<AiSpanState> m_states;
     QList<int> m_activePolishSpans;
     QString m_previousContext;

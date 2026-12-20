@@ -3512,6 +3512,11 @@ Uses the voice API address, key and model saved in Settings.</source>
         <translation>AI 服务拒绝了图片请求（HTTP 400）。当前模型可能不支持视觉输入，请手动填写主题或切换多模态模型。</translation>
     </message>
     <message>
+        <location filename="../core/ai/AiService.cpp"/>
+        <source>AI started replying in plain text instead of JSON; stopped early to save tokens.</source>
+        <translation>AI 未按 JSON 格式输出而直接返回纯文本，已提前中止以节省 token。</translation>
+    </message>
+    <message>
         <location filename="../core/ai/providers/OpenAICompatibleProvider.cpp" line="280"/>
         <source>API authorization failed. Check the API key and model permissions.</source>
         <translation>API 认证失败，请检查密钥和模型权限。</translation>
