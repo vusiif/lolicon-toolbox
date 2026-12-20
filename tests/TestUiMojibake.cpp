@@ -31,6 +31,7 @@
 #include "ByteEncodingAnalyzer.h"
 #include "MojibakeAi.h"
 #include "FilenameRecoveryPage.h"
+#include "ZipArchiveRecoveryPage.h"
 #include "ClipboardSourcePage.h"
 #include "DiagnosticReportWidget.h"
 #include "services/AppSettings.h"
@@ -690,4 +691,71 @@ void TestUi::batchFileRecoveryWorkflow()
     { QFile f(out + "/c_bin.dat"); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("\x00\x01\x02\x03\x04\x05", 6)); }
     QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents();
     QCOMPARE(mode->text(), QString("Batch files"));
+}
+void TestUi::zipArchiveRecoveryWorkflow()
+{
+    QTemporaryDir dir; AppSettings settings(dir.filePath("zip-ui.ini")); QVERIFY(settings.setLocale("zh_CN"));
+    const QString zipPath = dir.filePath("mixed.zip");
+    const auto sjisDir = mojibake::EncodingConverter::encode(QString::fromUtf8("日本語"), mojibake::Encoding::ShiftJis);
+    const auto sjisFile = mojibake::EncodingConverter::encode(QString::fromUtf8("表示テスト.txt"), mojibake::Encoding::ShiftJis);
+    const auto gbkFile = mojibake::EncodingConverter::encode(QString::fromUtf8("中文说明.txt"), mojibake::Encoding::Gbk);
+    QVERIFY(sjisDir && sjisFile && gbkFile);
+
+    // Build a minimal valid Store ZIP with mixed Shift-JIS + GBK entries.
+    auto appendLE16 = [](QByteArray& b, quint16 v) { b.append(static_cast<char>(v & 0xFF)); b.append(static_cast<char>((v >> 8) & 0xFF)); };
+    auto appendLE32 = [](QByteArray& b, quint32 v) { for (int i = 0; i < 4; ++i) b.append(static_cast<char>((v >> (i * 8)) & 0xFF)); };
+    auto crc32Simple = [](const QByteArray& d) {
+        quint32 c = 0xFFFFFFFFu;
+        for (unsigned char byte : d) {
+            c ^= byte;
+            for (int k = 0; k < 8; ++k) c = (c & 1u) ? (c >> 1) ^ 0xEDB88320u : (c >> 1);
+        }
+        return c ^ 0xFFFFFFFFu;
+    };
+    QByteArray archive, cd;
+    const QList<QPair<QByteArray, QByteArray>> items{
+        {*sjisDir + '/' + *sjisFile, QByteArray("sjis data")},
+        {*sjisDir + '/' + *gbkFile, QByteArray("gbk data")},
+    };
+    for (const auto& [name, data] : items) {
+        const quint32 off = static_cast<quint32>(archive.size());
+        const quint32 crc = crc32Simple(data);
+        const quint32 sz = static_cast<quint32>(data.size());
+        appendLE32(archive, 0x04034b50u); appendLE16(archive, 20); appendLE16(archive, 0); appendLE16(archive, 0);
+        appendLE16(archive, 0); appendLE16(archive, 0); appendLE32(archive, crc); appendLE32(archive, sz); appendLE32(archive, sz);
+        appendLE16(archive, static_cast<quint16>(name.size())); appendLE16(archive, 0); archive.append(name); archive.append(data);
+        appendLE32(cd, 0x02014b50u); appendLE16(cd, 20); appendLE16(cd, 20); appendLE16(cd, 0); appendLE16(cd, 0);
+        appendLE16(cd, 0); appendLE16(cd, 0); appendLE32(cd, crc); appendLE32(cd, sz); appendLE32(cd, sz);
+        appendLE16(cd, static_cast<quint16>(name.size())); appendLE16(cd, 0); appendLE16(cd, 0); appendLE16(cd, 0);
+        appendLE16(cd, 0); appendLE32(cd, 0); appendLE32(cd, off); cd.append(name);
+    }
+    const quint32 cdOff = static_cast<quint32>(archive.size()), cdSz = static_cast<quint32>(cd.size());
+    archive.append(cd);
+    appendLE32(archive, 0x06054b50u); appendLE16(archive, 0); appendLE16(archive, 0);
+    appendLE16(archive, static_cast<quint16>(items.size())); appendLE16(archive, static_cast<quint16>(items.size()));
+    appendLE32(archive, cdSz); appendLE32(archive, cdOff); appendLE16(archive, 0);
+    { QFile f(zipPath); QVERIFY(f.open(QIODevice::WriteOnly)); QCOMPARE(f.write(archive), archive.size()); }
+
+    MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1000, 1000); page.show();
+    auto* mode = page.findChild<ElaPushButton*>("mojibakeZipMode");
+    QVERIFY(mode); QCOMPARE(mode->text(), QString::fromUtf8("ZIP 压缩包"));
+    mode->click();
+    auto* zipPage = page.findChild<ZipArchiveRecoveryPage*>();
+    QVERIFY(zipPage);
+    zipPage->openArchive(zipPath);
+    auto* exportBtn = zipPage->findChild<ElaPushButton*>("zipExport");
+    QTRY_VERIFY_WITH_TIMEOUT(exportBtn->isEnabled(), 8000);
+    auto* tree = zipPage->findChild<QTreeView*>("zipTree");
+    QVERIFY(tree && tree->model()->rowCount() == 1);
+    const auto folderIdx = tree->model()->index(0, 0);
+    QCOMPARE(folderIdx.data().toString(), QString::fromUtf8("日本語"));
+    QCOMPARE(tree->model()->rowCount(folderIdx), 2);
+
+    const QString out = dir.filePath("extracted");
+    zipPage->extractTo(out);
+    QTRY_VERIFY_WITH_TIMEOUT(zipPage->findChild<QLabel*>("zipStatus")->text().contains(QString::fromUtf8("安全解压")), 8000);
+    { QFile f(out + QString::fromUtf8("/日本語/表示テスト.txt")); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("sjis data")); }
+    { QFile f(out + QString::fromUtf8("/日本語/中文说明.txt")); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("gbk data")); }
+    QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents();
+    QCOMPARE(mode->text(), QString("ZIP archive"));
 }

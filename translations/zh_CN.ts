@@ -2074,6 +2074,10 @@ Unavailable</source>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="424"/>
+        <source>ZIP archive</source>
+        <translation>ZIP 压缩包</translation>
+    </message>
+    <message>
         <source>File and folder names</source>
         <translation>文件与文件夹名</translation>
     </message>
@@ -10148,6 +10152,498 @@ Unavailable</source>
     <message>
         <source>Create converted directory copy…</source>
         <translation>创建转换后的目录副本…</translation>
+    </message>
+</context>
+<context>
+    <name>mojibake::ZipArchiveRecovery</name>
+    <message>
+        <source>The file is too small to be a valid ZIP archive.</source>
+        <translation>文件过小，不是有效的 ZIP 压缩包。</translation>
+    </message>
+    <message>
+        <source>Could not read the ZIP archive.</source>
+        <translation>无法读取 ZIP 压缩包。</translation>
+    </message>
+    <message>
+        <source>Could not find the ZIP central directory. The file may be corrupted or not a ZIP archive.</source>
+        <translation>未找到 ZIP 中央目录，文件可能已损坏或并非 ZIP 压缩包。</translation>
+    </message>
+    <message>
+        <source>Multi-part ZIP archives are not supported.</source>
+        <translation>不支持分卷 ZIP 压缩包。</translation>
+    </message>
+    <message>
+        <source>Corrupted ZIP64 header.</source>
+        <translation>ZIP64 文件头已损坏。</translation>
+    </message>
+    <message>
+        <source>The ZIP central directory extends past the end of the file.</source>
+        <translation>ZIP 中央目录超出文件末尾。</translation>
+    </message>
+    <message>
+        <source>Archive exceeds the safety limit of 5,000 entries.</source>
+        <translation>压缩包超出 5,000 个条目的安全上限。</translation>
+    </message>
+    <message>
+        <source>Store</source>
+        <translation>仅存储 (Store)</translation>
+    </message>
+    <message>
+        <source>Deflate</source>
+        <translation>Deflate</translation>
+    </message>
+    <message>
+        <source>Deflate64</source>
+        <translation>Deflate64</translation>
+    </message>
+    <message>
+        <source>BZIP2</source>
+        <translation>BZIP2</translation>
+    </message>
+    <message>
+        <source>LZMA</source>
+        <translation>LZMA</translation>
+    </message>
+    <message>
+        <source>Zstd</source>
+        <translation>Zstd</translation>
+    </message>
+    <message>
+        <source>AES encrypted</source>
+        <translation>AES 加密</translation>
+    </message>
+    <message>
+        <source>Method %1</source>
+        <translation>算法 %1</translation>
+    </message>
+    <message>
+        <source>Choose a regular ZIP file, not a directory or link.</source>
+        <translation>请选择普通 ZIP 文件，不支持目录或符号链接。</translation>
+    </message>
+    <message>
+        <source>The ZIP archive is not accessible.</source>
+        <translation>无法访问该 ZIP 压缩包。</translation>
+    </message>
+    <message>
+        <source>The ZIP archive cannot be opened for reading.</source>
+        <translation>无法以只读方式打开 ZIP 压缩包。</translation>
+    </message>
+    <message>
+        <source>Archive exceeds the 512 MiB file size limit.</source>
+        <translation>压缩包超出 512 MiB 文件大小上限。</translation>
+    </message>
+    <message>
+        <source>Could not read the ZIP central directory.</source>
+        <translation>无法读取 ZIP 中央目录。</translation>
+    </message>
+    <message>
+        <source>Could not read the complete ZIP central directory.</source>
+        <translation>无法读取完整的 ZIP 中央目录。</translation>
+    </message>
+    <message>
+        <source>Corrupted ZIP central directory entry.</source>
+        <translation>ZIP 中央目录条目已损坏。</translation>
+    </message>
+    <message>
+        <source>Corrupted ZIP central directory signature.</source>
+        <translation>ZIP 中央目录签名损坏。</translation>
+    </message>
+    <message>
+        <source>Corrupted ZIP central directory entry bounds.</source>
+        <translation>ZIP 中央目录条目边界损坏。</translation>
+    </message>
+    <message>
+        <source>An entry exceeds the 256 MiB single-file safety limit.</source>
+        <translation>存在条目超出 256 MiB 单文件安全上限。</translation>
+    </message>
+    <message>
+        <source>Archive exceeds the 512 MiB total uncompressed safety limit.</source>
+        <translation>压缩包解压总大小超出 512 MiB 安全上限。</translation>
+    </message>
+    <message>
+        <source>Suspicious compression ratio detected (possible zip bomb).</source>
+        <translation>检测到异常压缩比（疑似压缩炸弹）。</translation>
+    </message>
+    <message>
+        <source>Suspicious archive-wide compression ratio detected (possible zip bomb).</source>
+        <translation>检测到压缩包整体压缩比异常（疑似压缩炸弹）。</translation>
+    </message>
+    <message>
+        <source>Unsafe archive path (empty, NUL byte, or absolute path).</source>
+        <translation>不安全的压缩包路径（空路径、含 NUL 字节或绝对路径）。</translation>
+    </message>
+    <message>
+        <source>Unsafe archive path (empty root entry).</source>
+        <translation>不安全的压缩包路径（空的根目录条目）。</translation>
+    </message>
+    <message>
+        <source>Archive exceeds the maximum directory nesting depth of 32 levels.</source>
+        <translation>压缩包目录嵌套深度超出 32 层上限。</translation>
+    </message>
+    <message>
+        <source>Unsafe archive path (parent directory traversal or empty segment).</source>
+        <translation>不安全的压缩包路径（含上级目录穿越或空路径段）。</translation>
+    </message>
+    <message>
+        <source>Duplicate entry in archive.</source>
+        <translation>压缩包内存在重复条目。</translation>
+    </message>
+    <message>
+        <source>Unsafe archive path.</source>
+        <translation>不安全的压缩包路径。</translation>
+    </message>
+    <message>
+        <source>Encrypted entry is not supported.</source>
+        <translation>不支持加密条目。</translation>
+    </message>
+    <message>
+        <source>Unsupported compression method (%1). Only Store and Deflate are supported.</source>
+        <translation>不支持的压缩算法（%1），仅支持 Store 与 Deflate。</translation>
+    </message>
+    <message>
+        <source>Invalid directory hierarchy.</source>
+        <translation>无效的目录层级结构。</translation>
+    </message>
+    <message>
+        <source>Entry sits beneath a symlink directory and cannot be extracted safely.</source>
+        <translation>条目位于符号链接目录下，无法安全解压。</translation>
+    </message>
+    <message>
+        <source>Name conflict in the same directory (case-insensitive).</source>
+        <translation>同一目录下存在名称冲突（不区分大小写）。</translation>
+    </message>
+    <message>
+        <source>The extraction plan contains errors. Fix them or scan the archive again.</source>
+        <translation>解压计划中存在错误，请先修正或重新扫描压缩包。</translation>
+    </message>
+    <message>
+        <source>Choose a new output directory inside an existing parent directory.</source>
+        <translation>请在已存在的父目录内指定全新的输出目录。</translation>
+    </message>
+    <message>
+        <source>The output directory cannot contain the source archive.</source>
+        <translation>输出目录不能包含源压缩包。</translation>
+    </message>
+    <message>
+        <source>The output already exists. Choose a new directory; nothing is overwritten.</source>
+        <translation>输出目录已存在，请选择全新目录；不会覆盖已有文件。</translation>
+    </message>
+    <message>
+        <source>An output path is too long. Choose a shorter destination or name.</source>
+        <translation>输出路径过长，请选择更短的目标路径或文件名。</translation>
+    </message>
+    <message>
+        <source>The source ZIP archive changed or is unreadable. Scan again before extracting.</source>
+        <translation>源 ZIP 压缩包已变化或无法读取，请重新扫描后再解压。</translation>
+    </message>
+    <message>
+        <source>The source ZIP archive cannot be opened.</source>
+        <translation>无法打开源 ZIP 压缩包。</translation>
+    </message>
+    <message>
+        <source>The source ZIP archive changed. Scan again before extracting.</source>
+        <translation>源 ZIP 压缩包已发生变化，请重新扫描后再解压。</translation>
+    </message>
+    <message>
+        <source>Extraction cancelled.</source>
+        <translation>解压已取消。</translation>
+    </message>
+    <message>
+        <source>Cannot create the output directory. Nothing is overwritten.</source>
+        <translation>无法创建输出目录，未覆盖任何文件。</translation>
+    </message>
+    <message>
+        <source>The output directory changed during extraction.</source>
+        <translation>解压过程中输出目录发生了变化。</translation>
+    </message>
+    <message>
+        <source>Could not create an extracted directory.</source>
+        <translation>无法创建解压后的子目录。</translation>
+    </message>
+    <message>
+        <source>Corrupted local file header offset in ZIP archive.</source>
+        <translation>ZIP 压缩包局部文件头偏移已损坏。</translation>
+    </message>
+    <message>
+        <source>Corrupted local file header signature in ZIP archive.</source>
+        <translation>ZIP 压缩包局部文件头签名已损坏。</translation>
+    </message>
+    <message>
+        <source>Corrupted entry data bounds in ZIP archive.</source>
+        <translation>ZIP 压缩包条目数据范围损坏。</translation>
+    </message>
+    <message>
+        <source>Could not seek to entry data in ZIP archive.</source>
+        <translation>无法定位到 ZIP 条目数据位置。</translation>
+    </message>
+    <message>
+        <source>Could not exclusively create extracted file.</source>
+        <translation>无法独占创建解压文件。</translation>
+    </message>
+    <message>
+        <source>Stored entry size mismatch in ZIP archive.</source>
+        <translation>ZIP 存储条目大小不一致。</translation>
+    </message>
+    <message>
+        <source>Unexpected end of ZIP archive.</source>
+        <translation>ZIP 压缩包意外提前结束。</translation>
+    </message>
+    <message>
+        <source>Uncompressed data exceeded the safety limit during extraction.</source>
+        <translation>解压过程中产出数据超出安全上限。</translation>
+    </message>
+    <message>
+        <source>Could not write extracted file data.</source>
+        <translation>无法写入解压文件数据。</translation>
+    </message>
+    <message>
+        <source>Could not initialize zlib decompressor.</source>
+        <translation>无法初始化 zlib 解压器。</translation>
+    </message>
+    <message>
+        <source>Truncated compressed stream in ZIP archive.</source>
+        <translation>ZIP 压缩包中的压缩流已截断。</translation>
+    </message>
+    <message>
+        <source>Compressed data is corrupted (zlib inflate failed).</source>
+        <translation>压缩数据已损坏（zlib 解压失败）。</translation>
+    </message>
+    <message>
+        <source>Actual decompressed size exceeded declared or safety limits (possible zip bomb).</source>
+        <translation>实际解压大小超出声明值或安全上限（疑似压缩炸弹）。</translation>
+    </message>
+    <message>
+        <source>Suspicious compression ratio detected during extraction (possible zip bomb).</source>
+        <translation>解压过程中检测到异常压缩比（疑似压缩炸弹）。</translation>
+    </message>
+    <message>
+        <source>Unsupported compression method (%1).</source>
+        <translation>不支持的压缩算法（%1）。</translation>
+    </message>
+    <message>
+        <source>Decompressed size mismatch for %1.</source>
+        <translation>%1 解压后大小不匹配。</translation>
+    </message>
+    <message>
+        <source>CRC-32 checksum mismatch for %1 (corrupted archive).</source>
+        <translation>%1 的 CRC-32 校验失败（压缩包已损坏）。</translation>
+    </message>
+    <message>
+        <source>Could not flush extracted file data.</source>
+        <translation>无法刷新解压文件数据到磁盘。</translation>
+    </message>
+</context>
+<context>
+    <name>ZipArchiveRecoveryPage</name>
+    <message>
+        <source>Choose a ZIP archive</source>
+        <translation>选择 ZIP 压缩包</translation>
+    </message>
+    <message>
+        <source>ZIP archives (*.zip);;All files (*)</source>
+        <translation>ZIP 压缩包 (*.zip);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Extract to a new directory</source>
+        <translation>解压至新目录</translation>
+    </message>
+    <message>
+        <source>Unsafe path</source>
+        <translation>不安全路径</translation>
+    </message>
+    <message>
+        <source>%1 (sibling prior)</source>
+        <translation>%1（同目录先验）</translation>
+    </message>
+    <message>
+        <source>Manual</source>
+        <translation>手动编辑</translation>
+    </message>
+    <message>
+        <source>ASCII</source>
+        <translation>ASCII</translation>
+    </message>
+    <message>
+        <source>UTF-8 (Bit 11)</source>
+        <translation>UTF-8 (Bit 11)</translation>
+    </message>
+    <message>
+        <source>UTF-8 (0x7075)</source>
+        <translation>UTF-8 (0x7075)</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>Ignored (symlink)</source>
+        <translation>已忽略（符号链接）</translation>
+    </message>
+    <message>
+        <source>Create folder</source>
+        <translation>创建文件夹</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>就绪</translation>
+    </message>
+    <message>
+        <source>No ZIP archive selected.</source>
+        <translation>尚未选择 ZIP 压缩包。</translation>
+    </message>
+    <message>
+        <source>%1 entries (%2 files) · %3 decoded · %4 errors%5</source>
+        <translation>%1 个条目（%2 个文件）· %3 项待解码 · %4 个错误%5</translation>
+    </message>
+    <message>
+        <source> · %1 symlinks ignored</source>
+        <translation> · 已忽略 %1 个符号链接</translation>
+    </message>
+    <message>
+        <source>Inspecting ZIP central directory and detecting segment encodings: %1 / %2…</source>
+        <translation>正在解析 ZIP 中央目录并逐段判定编码：%1 / %2…</translation>
+    </message>
+    <message>
+        <source>Verifying and extracting safely: %1 / %2 entries (%3 MiB)…</source>
+        <translation>正在校验并安全解压：%1 / %2 个条目（%3 MiB）…</translation>
+    </message>
+    <message>
+        <source> Partial output remains at %1; choose a new destination for another attempt.</source>
+        <translation> 部分输出保留在 %1；再次尝试请选择全新的目标目录。</translation>
+    </message>
+    <message>
+        <source>Extracted safely to %1 (%2 files, %3 folders%4).</source>
+        <translation>已安全解压至 %1（%2 个文件，%3 个文件夹%4）。</translation>
+    </message>
+    <message>
+        <source>, %1 symlinks skipped</source>
+        <translation>，跳过 %1 个符号链接</translation>
+    </message>
+    <message>
+        <source>Operation cancelled; no complete plan is available.</source>
+        <translation>操作已取消；没有完整的解压计划。</translation>
+    </message>
+    <message>
+        <source>Scanned %1 (%2 uncompressed). Review decoded paths before extracting.</source>
+        <translation>已扫描 %1（解压后 %2）。请在解压前核对还原路径。</translation>
+    </message>
+    <message>
+        <source>Choose or drop a ZIP archive. Raw filename bytes are decoded per path segment without touching the archive.</source>
+        <translation>选择或拖入 ZIP 压缩包。将直接解析原始文件名字节并按路径段判定编码，不修改原压缩包。</translation>
+    </message>
+    <message>
+        <source>Candidate %1
+Unavailable</source>
+        <translation>候选 %1
+不可用</translation>
+    </message>
+    <message>
+        <source>Planned relative path: %1</source>
+        <translation>计划相对路径：%1</translation>
+    </message>
+    <message>
+        <source>Encoding source: %1</source>
+        <translation>编码来源：%1</translation>
+    </message>
+    <message>
+        <source>Raw segment bytes (%1 B): %2</source>
+        <translation>原始路径段字节（%1 B）：%2</translation>
+    </message>
+    <message>
+        <source>Compression: %1 · Compressed: %2 · Uncompressed: %3 · CRC-32: %4</source>
+        <translation>压缩算法：%1 · 压缩大小：%2 · 原始大小：%3 · CRC-32：%4</translation>
+    </message>
+    <message>
+        <source>Implicit parent folder synthesized from archive file paths.</source>
+        <translation>根据压缩包文件路径自动合成的隐式父目录。</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>错误：%1</translation>
+    </message>
+    <message>
+        <source>Security notice: Symbolic link entries are ignored and never created during extraction.</source>
+        <translation>安全提示：符号链接条目会被忽略，解压时绝不会创建符号链接。</translation>
+    </message>
+    <message>
+        <source>Candidate %1: %2 [%3, %4 / 100%5]</source>
+        <translation>候选 %1：%2 [%3，%4 / 100%5]</translation>
+    </message>
+    <message>
+        <source>, sibling prior</source>
+        <translation>，同目录先验</translation>
+    </message>
+    <message>
+        <source>Extraction stays offline, verifies SHA-256 and CRC-32, blocks path traversal and zip bombs, and writes exclusively to a new directory.</source>
+        <translation>解压全程离线，校验 SHA-256 与 CRC-32，阻断路径穿越与压缩炸弹，并独占写入全新目录。</translation>
+    </message>
+    <message>
+        <source>1  Choose a ZIP archive with mixed filename encodings</source>
+        <translation>1  选择混血编码的 ZIP 压缩包</translation>
+    </message>
+    <message>
+        <source>Inspect raw ZIP central directory bytes locally, detect encodings per path segment (UTF-8, GBK, Shift-JIS, Big5, EUC-KR), and extract safely to a new directory. Supports Store and Deflate; limits: 5,000 entries, 32 levels, 512 MiB.</source>
+        <translation>在本地直接解析 ZIP 中央目录裸字节，按路径段自动判定编码（UTF-8 / GBK / Shift-JIS / Big5 / EUC-KR）并安全解压至新目录。支持 Store 与 Deflate；上限：5,000 条目、32 层、512 MiB。</translation>
+    </message>
+    <message>
+        <source>Choose ZIP…</source>
+        <translation>选择 ZIP…</translation>
+    </message>
+    <message>
+        <source>Scan again</source>
+        <translation>重新扫描</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>2  Review decoded paths and extract safely</source>
+        <translation>2  核对还原路径并安全解压</translation>
+    </message>
+    <message>
+        <source>Apply all recommended</source>
+        <translation>一键恢复全部推荐</translation>
+    </message>
+    <message>
+        <source>Folder encoding</source>
+        <translation>目录编码</translation>
+    </message>
+    <message>
+        <source>Apply to folder</source>
+        <translation>应用到当前目录</translation>
+    </message>
+    <message>
+        <source>Proposed name</source>
+        <translation>拟用名称</translation>
+    </message>
+    <message>
+        <source>Apply to plan</source>
+        <translation>应用到计划</translation>
+    </message>
+    <message>
+        <source>Reset segment</source>
+        <translation>恢复推荐名</translation>
+    </message>
+    <message>
+        <source>Extract to new directory…</source>
+        <translation>安全解压至新目录…</translation>
+    </message>
+    <message>
+        <source>Decoded name</source>
+        <translation>还原名称</translation>
+    </message>
+    <message>
+        <source>Encoding / source</source>
+        <translation>编码 / 来源</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
     </message>
 </context>
 </TS>

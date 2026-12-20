@@ -21,6 +21,7 @@ class MojibakeAi;
 class MojibakeAiPanel;
 class TextFileRecoveryPage;
 class BatchFileRecoveryPage;
+class ZipArchiveRecoveryPage;
 struct WorkspaceCandidate;
 class MojibakePage : public ToolPage {
     Q_OBJECT
@@ -55,7 +56,8 @@ private:
     QStackedWidget* m_pages;
     TextFileRecoveryPage* m_filePage;
     BatchFileRecoveryPage* m_batchPage;
-    std::array<ElaPushButton*, 5> m_modes;
+    ZipArchiveRecoveryPage* m_zipPage;
+    std::array<ElaPushButton*, 6> m_modes;
     QButtonGroup* m_modeGroup;
     QLabel *m_title, *m_description, *m_inputLabel, *m_inputHint, *m_outputLabel, *m_status;
     ElaPlainTextEdit *m_input, *m_process;

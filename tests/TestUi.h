@@ -22,6 +22,7 @@ private slots:
     void fileRecoveryWorkflow();
     void batchFileRecoveryWorkflow();
     void filenameRecoveryWorkflow();
+    void zipArchiveRecoveryWorkflow();
     void clipboardSourceWorkflow();
     void diagnosticReportWorkflow();
     void textStyleWorkflow();

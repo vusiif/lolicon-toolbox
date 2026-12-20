@@ -7,6 +7,7 @@
 #include "TextFileRecoveryPage.h"
 #include "BatchFileRecoveryPage.h"
 #include "FilenameRecoveryPage.h"
+#include "ZipArchiveRecoveryPage.h"
 #include "ClipboardSourcePage.h"
 #include "DiagnosticReportWidget.h"
 #include "UiTheme.h"
@@ -153,8 +154,8 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     header->addWidget(m_title); header->addWidget(m_description);
     auto* modes = new QHBoxLayout; modes->setSpacing(6); modes->setContentsMargins(0, 6, 0, 0);
     m_modeGroup = new QButtonGroup(this);
-    for (int i = 0; i < 5; ++i) {
-        constexpr std::array<const char*, 5> modeNames{"mojibakeTextMode", "mojibakeFileMode", "mojibakeBatchMode", "mojibakeNameMode", "mojibakeClipboardMode"};
+    for (int i = 0; i < 6; ++i) {
+        constexpr std::array<const char*, 6> modeNames{"mojibakeTextMode", "mojibakeFileMode", "mojibakeBatchMode", "mojibakeNameMode", "mojibakeZipMode", "mojibakeClipboardMode"};
         auto* b = new ElaPushButton(this); b->setObjectName(modeNames[i]); b->setCheckable(true);
         m_modes[i] = b; m_modeGroup->addButton(b, i); modes->addWidget(b);
     }
@@ -220,6 +221,8 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_batchPage = new BatchFileRecoveryPage(m_pages);
     m_pages->addWidget(m_batchPage);
     m_pages->addWidget(new FilenameRecoveryPage(m_pages));
+    m_zipPage = new ZipArchiveRecoveryPage(m_pages);
+    m_pages->addWidget(m_zipPage);
     auto* clipboardPage = new ClipboardSourcePage(m_pages);
     m_pages->addWidget(clipboardPage);
     connect(m_modeGroup, &QButtonGroup::idClicked, this, [this](const int id) { selectMode(id); });
@@ -269,7 +272,7 @@ MojibakePage::~MojibakePage() {
 }
 void MojibakePage::selectMode(const int index) {
     m_pages->setCurrentIndex(index);
-    for (int i = 0; i < 5; ++i) { m_modes[i]->setChecked(i == index); styleMode(m_modes[i], i == index); }
+    for (int i = 0; i < 6; ++i) { m_modes[i]->setChecked(i == index); styleMode(m_modes[i], i == index); }
 }
 QString MojibakePage::inputText() const {
     // QTextDocument::toPlainText normalizes NBSP to ASCII spaces, destroying
@@ -381,6 +384,10 @@ bool MojibakePage::openDroppedFile(const QMimeData* mime) {
         selectMode(2);
         m_batchPage->scanDirectory(path);
         return true;
+    } else if (info.isFile() && !info.isSymLink() && !info.isJunction() && info.suffix().compare(QStringLiteral("zip"), Qt::CaseInsensitive) == 0) {
+        selectMode(4);
+        m_zipPage->openArchive(path);
+        return true;
     }
     selectMode(1);
     m_filePage->openFile(path);
@@ -402,8 +409,8 @@ void MojibakePage::retranslate() {
     m_description->setText(tr("Recover text that was saved or opened with the wrong encoding. Local analysis stays offline; AI is used only when you click it."));
     m_modes[0]->setText(tr("Pasted text")); m_modes[1]->setText(tr("Text file"));
     m_modes[2]->setText(tr("Batch files"));
-    m_modes[3]->setText(tr("File and folder names")); m_modes[4]->setText(tr("Clipboard"));
-    for (auto* b : m_modes) b->setFixedWidth(std::max(88, b->fontMetrics().horizontalAdvance(b->text()) + 28));
+    m_modes[3]->setText(tr("File and folder names")); m_modes[4]->setText(tr("ZIP archive")); m_modes[5]->setText(tr("Clipboard"));
+    for (auto* b : m_modes) b->setFixedWidth(std::max(80, b->fontMetrics().horizontalAdvance(b->text()) + 24));
     m_inputLabel->setText(tr("1  Garbled text")); m_inputHint->setText(tr("Paste the text exactly as it looks. You can also drop a text file here."));
     m_outputLabel->setText(tr("2  Choose a result"));
     m_analyze->setText(tr("Analyze")); m_cancel->setText(tr("Cancel")); m_clear->setText(tr("Clear"));

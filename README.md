@@ -290,6 +290,19 @@ destination. Original entries are never renamed or deleted.
 
 See [manual name-recovery checks](docs/Filename-Recovery-Testing.md).
 
+### Mixed-encoding ZIP archives
+
+Switch to **ZIP archive** and choose (or drop) a `.zip` file. The app reads the
+raw Central Directory bytes locally using `zlib` (supporting `Bit 11` UTF-8
+flags, Info-ZIP `0x7075` Unicode Path extra fields with CRC-32 verification, and
+Store/Deflate decompression), splits paths on `/` without breaking Shift-JIS or
+Big5 `0x5C` trail bytes, and detects mixed encodings per path segment (UTF-8,
+GBK, Shift-JIS, Big5, EUC-KR, Windows-1252, Latin-1) with sibling directory
+prior voting. Review decoded paths in the tree, override individual segments or
+folders if needed, and extract safely to a new directory (blocking Zip Slip
+traversal, zip bombs, encrypted/unsupported entries, Windows reserved names and
+case-insensitive conflicts, ignoring symlinks, and verifying SHA-256 and CRC-32).
+
 ### Clipboard sources
 
 Switch to **Clipboard** and click **Read clipboard** to capture one snapshot.

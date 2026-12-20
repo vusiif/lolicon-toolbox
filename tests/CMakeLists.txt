@@ -56,6 +56,10 @@ add_test(NAME TestFilenameRecovery COMMAND TestFilenameRecovery -o filename-reco
 add_executable(TestBatchFileRecovery TestBatchFileRecovery.cpp)
 target_link_libraries(TestBatchFileRecovery PRIVATE Qt6::Test MojibakeLogic)
 add_test(NAME TestBatchFileRecovery COMMAND TestBatchFileRecovery -o batch-file-recovery-results.txt,txt)
+find_package(ZLIB REQUIRED)
+add_executable(TestZipArchiveRecovery TestZipArchiveRecovery.cpp)
+target_link_libraries(TestZipArchiveRecovery PRIVATE Qt6::Test MojibakeLogic ZLIB::ZLIB)
+add_test(NAME TestZipArchiveRecovery COMMAND TestZipArchiveRecovery -o zip-archive-recovery-results.txt,txt)
 add_executable(TestClipboardSource TestClipboardSource.cpp)
 target_link_libraries(TestClipboardSource PRIVATE Qt6::Test ClipboardSourceLogic)
 add_test(NAME TestClipboardSource COMMAND TestClipboardSource -o clipboard-source-results.txt,txt)
@@ -151,7 +155,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME TestStyleJsonValidation COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Check-Style-Json.py" --self-test)
 add_test(NAME TestMartianDictionaryMerge COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/Merge-Martian-Dictionaries.py" --self-test)
 add_test(NAME TestAiHarness COMMAND "${Python3_EXECUTABLE}" -m unittest discover -s "${PROJECT_SOURCE_DIR}/tests/harness" -p "test_*.py")
-set_tests_properties(TestBase64Codec TestUi TestApplication TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestAiRefinement TestFileRecovery TestFilenameRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt TestPdfExtract TestImageCarrier TestPhantomTank TestPrismTank TestObfuscation TestKMap TestDice TestPrime TestUrlCodec TestHash ${vault_test} TestTime TestCircuit TestPolynomial TestMatrix TestCutout TestCaseConverter TestTree TestRegex TestDelimiter TestExif TestImageCommon TestRename PROPERTIES
+set_tests_properties(TestBase64Codec TestUi TestApplication TestMojibake TestMojibakeBenchmark TestMojibakeCorpus TestLossyGbk TestAi TestAiRefinement TestFileRecovery TestFilenameRecovery TestBatchFileRecovery TestZipArchiveRecovery TestClipboardSource TestDiagnosticReport TestTextStyle TestVoiceDesign TestCharacterArt TestCharacterArtAi TestPdfExtract TestImageCarrier TestPhantomTank TestPrismTank TestObfuscation TestKMap TestDice TestPrime TestUrlCodec TestHash ${vault_test} TestTime TestCircuit TestPolynomial TestMatrix TestCutout TestCaseConverter TestTree TestRegex TestDelimiter TestExif TestImageCommon TestRename PROPERTIES
     TIMEOUT 30
     ENVIRONMENT "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../plugins/platforms"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>;PATH=path_list_prepend:${CMAKE_BINARY_DIR}/app"
@@ -167,4 +171,6 @@ set_tests_properties(TestMojibakeBenchmark PROPERTIES TIMEOUT 300)
 set_tests_properties(TestMojibakeCorpus PROPERTIES TIMEOUT 600)
 set_tests_properties(TestFileRecovery PROPERTIES TIMEOUT 90)
 set_tests_properties(TestFilenameRecovery PROPERTIES TIMEOUT 90)
+set_tests_properties(TestBatchFileRecovery PROPERTIES TIMEOUT 90)
+set_tests_properties(TestZipArchiveRecovery PROPERTIES TIMEOUT 90)
 set_tests_properties(TestTextStyle PROPERTIES TIMEOUT 90)
