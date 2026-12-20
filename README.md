@@ -5,69 +5,31 @@ navigation, theme and controls.
 
 ## Features
 
-- One window with collapsible tool categories, lazy-loaded pages and a Settings footer
-- Base64 lives under Text and Encoding; navigation configuration controls group/tool order and visibility
-- Title bar: menu, app icon/title, theme, pin, minimize, maximize, close
-- Light/dark theme follows the system by default; the title bar provides a manual override
-- Automatically detects system UI language (English / simplified or traditional Chinese);
-  Settings allows following the system or choosing an explicit language
-- Persisted theme, language, window geometry, navigation state and last page
-- Base64 encoding/decoding with validation, clear and clipboard actions
-- Local Mojibake Repair with ranked candidates, reversible paths, background
-  analysis, cancellation and a maximum input size of 1 MiB
-- Local Text Style Converter: Classic Martian, three intensities, paired line
-  decorations, reproducible numeric or case-insensitive ASCII alphanumeric seeds
-  with a compact seed row. Convert uses the displayed seed; Random convert changes
-  the seed and converts in one click; the dice only changes the seed.
-  The attributed merged pack contains 4,791 character and 38 phrase rules
-  (614 with alternatives), combining three reference dictionaries and the original
-  curation. Data license status is mixed; see the source records and packaged notices.
-  Unknown Unicode graphemes remain intact; only line endings are normalized.
-  Input is limited to 256 KiB UTF-8 and output to 2 MiB; tasks run in the background
-  with cancellation. Text and seeds are not persisted.
-  Local restoration offers conservative and alternative dictionary candidates,
-  optional paired-decoration removal, and an unchanged original comparison.
-  Explicit AI styling/restoration uses the shared API settings, with separate
-  result views, progress and cancellation. AI input is limited to 16 KiB;
-  suggestions are contextual inferences rather than verified originals.
+### Application shell
+- Single window with a searchable **Home** page (keyword search, category filters, pinned favorites and recent tools), collapsible tool categories, lazy-loaded pages and a Settings footer
+- Title bar with menu, app icon/title, theme toggle, pin-on-top, minimize, maximize and close
+- Light/dark theme follows the system by default with manual override and synchronized title-bar/DWM styling
+- Automatic system UI language detection (English / Simplified Chinese / Traditional Chinese) with live switching and explicit override in Settings
+- Persisted theme, language, window geometry, navigation state and last active page
 
-Text Style Converter documentation: [contract](docs/Text-Style-Converter.md),
-[manual testing](docs/Text-Style-Testing.md), [data sources](docs/Style-Data-Sources.md).
-[Restoration and AI testing](docs/Text-Style-Restoration-AI-Testing.md) includes
-local ambiguity examples and real-service acceptance steps.
-Core and hidden native UI regressions are automated; real clipboard acceptance
-for the new page remains manual because SogouCloud held the clipboard during testing.
+### Included tools (27 tools across 9 categories)
+- **Text and Encoding**: Base64, Mojibake Repair (pasted text, single file, batch files, file/folder names, mixed-encoding ZIP archives, clipboard), Text Style Converter (Classic Martian & restoration), Case Converter, Delimiter & Bracket Checker, URL Repair & Codec
+- **Audio and Speech**: Voice Designer (online voice preview synthesis, playback & WAV export)
+- **Image Tools**: Character Art Generator, PDF Image Extractor, Image Carrier, Phantom Tank, Prism Tank, Image Obfuscation, Image Cutout, EXIF Privacy Inspector
+- **Security & Checksum**: Hash & Checksum (MD5 / SHA family & file verification), Secure Vault (Windows CNG local encryption)
+- **Developer & Logic**: Karnaugh Map Solver, File Tree Generator, Regex Assistant
+- **Mathematics & Computing**: Prime Factorization, Polynomial Equation Solver, Matrix Analysis & Solver
+- **Utility & Tools**: Time & Date Calculator, Batch Rename & Replace
+- **Physics & Electronics**: Circuit & Impedance
+- **Casual & Utility**: Dice Roller
+
+### Highlighted tools
+- **Mojibake Repair**: Offline ranked candidate recovery (up to 1 MiB pasted text, 10 MiB per text file, 256 MiB batch/filename trees), mixed-encoding line-by-line decoding and segmented text repair, reverse lossy UTF-8 recovery (`Big5`, `Shift-JIS`, `EUC-KR`, Windows-1252 five-byte hole fill, GBK/GB18030 surviving-byte hole fill via `zh_wordlm.bin`), mixed-encoding ZIP safe direct extraction, lossy GBK reconstruction with byte-compatible Needleman-Wunsch alignment, and optional AI deep analysis / two-pass refinement with provider-adaptive reasoning controls. See [Mojibake Repair](#mojibake-repair) below.
+- **Character Art Generator**: Converts local PNG/JPEG images into calibrated Sarasa Fixed SC character art with column count, palette, brightness, contrast, inversion, custom Unicode grapheme character sets, Simplified Chinese silhouette text mode, offline dynamic-programming word mosaic mode (`zh_wordlm.bin` over 3,500 calibrated glyphs), and optional two-pass AI readable art with local Sarasa density auditing and opt-in multimodal thumbnail theme recognition (≤512 px / ≤128 KiB JPEG only when clicked). Copy plain text, save UTF-8 TXT, or export PNG matching the bundled font preview. See [usage and tests](docs/Character-Art-Testing.md).
+- **Text Style Converter**: Classic Martian with three intensities, paired line decorations, reproducible numeric or case-insensitive ASCII alphanumeric seeds, 4,791 character and 38 phrase rules (614 with alternatives), local conservative/alternative restoration, and optional AI styling/restoration (up to 16 KiB). Input is limited to 256 KiB UTF-8 and output to 2 MiB; unknown Unicode graphemes remain intact. Documentation: [contract](docs/Text-Style-Converter.md), [manual testing](docs/Text-Style-Testing.md), [data sources](docs/Style-Data-Sources.md), [restoration and AI testing](docs/Text-Style-Restoration-AI-Testing.md).
+- **Voice Designer**: Online voice design under Audio and Speech with its own Voice API URL, key and model settings (separate from text AI), WAV validation, in-app playback/seek and safe non-overwriting WAV export. See [implementation progress](docs/Voice-Designer-Implementation.md) and [manual acceptance steps](docs/Voice-Designer-Testing.md).
 
 ## Build
-
-Character Art Generator is available under Image Tools. It converts local PNG/JPEG
-images into calibrated Sarasa Fixed SC character art, with column count, palette, brightness,
-contrast and inversion controls. Copy plain text, save UTF-8 TXT, or export a PNG
-matching the bundled font preview. See [usage and tests](docs/Character-Art-Testing.md).
-Custom character sets are also supported: Unicode grapheme segmentation, native
-Sarasa Fixed SC shaping/density calibration and fixed-width padding for mixed ASCII/CJK TXT.
-Silhouette text mode fills detected image foreground spans with Simplified Chinese and full-width
-punctuation on a unified full-width Sarasa grid (`U+3000` blank background), with auto/manual
-blank threshold, speck smoothing, repeat/truncate options, and on-demand glyph tile rendering.
-Offline word mosaic mode calibrates 3,500 frequent Simplified Chinese glyphs against Sarasa Fixed SC
-and runs a deterministic dynamic-programming word solver over the shared `zh_wordlm.bin` lexicon
-with anti-repetition and fluency controls to match image shading offline without AI.
-AI readable art mode reuses the shared text AI settings (without uploading image pixels during
-drafting) to draft coherent Simplified Chinese prose/poetry along chunked foreground span density
-profiles, with local Sarasa density auditing, optional Pass 2 targeted shading polish, monotonic
-error guards, offline fallback to preserve strict grid alignment, and an explicit multimodal
-"Recognize theme from image" button (uploading a compressed ≤512 px / ≤128 KiB JPEG thumbnail only
-when clicked, with manual theme fallback for text-only models).
-
-Voice Designer is available under Audio and Speech as an online tool:
-describe a voice, enter preview text, generate/cancel and validate the returned WAV,
-then play, pause, stop and seek it in the app or save it as a new WAV file
-(existing files are never overwritten). It uses its own Voice API address, key and model in Settings, separate from the
-text AI API; Fetch models picks the voice design model from the provider's list.
-Audio stays in memory until you save it. Prompt
-building and A/B comparison are planned next. See
-[implementation progress](docs/Voice-Designer-Implementation.md) and
-[manual acceptance steps](docs/Voice-Designer-Testing.md).
 
 Requirements: Windows, a Qt 6 MSVC 2022 64-bit kit with Widgets private headers
 and Qt Multimedia (tested with Qt 6.12.0), MSVC Build Tools, CMake, Ninja and
@@ -143,17 +105,19 @@ are also available. The preset's Qt path is local and can be overridden.
 ## Structure
 
 ```text
-app/             Application lifetime and ElaWindow integration
-core/tool/       Tool descriptors, registry and page lifecycle
+app/             Application lifetime, tool registration and ElaWindow integration
+core/ai/         OpenAI-compatible SSE client, reasoning guard and model discovery
 core/navigation/ Group/item configuration, validation and ordering
-core/services/   AppSettings: validated settings and translation installation
-ui/              LazyToolPage, SettingsPage and small Ela palette helpers
-tools/encoding/  Base64 page and unchanged Base64Codec
-tools/text/style/ Text style page, strict rule loader and deterministic engine
-resources/styles/ Built-in style data and scoped data license
-translations/    Chinese translation sources
-tests/           Codec tests and native Windows UI regression tests
-third_party/     base64.hpp and vendored ElaWidgetTools
+core/services/   AppSettings, DPAPI key protection and safe file I/O helpers
+core/text/       Shared ZhWordLm trie loader and text utilities
+core/tool/       Tool descriptors, registry and page lifecycle
+ui/              HomePage, LazyToolPage, SettingsPage and shared Ela layout helpers
+tools/           Tool implementations grouped by category (encoding, text, image,
+                 speech, security, dev, math, utility, physics, casual)
+resources/       Built-in style dictionaries (styles/) and zh_wordlm.bin (charlm/)
+translations/    Simplified and Traditional Chinese Qt translation sources
+tests/           Unit, corpus, benchmark and native Windows UI regression tests
+third_party/     Vendored ElaWidgetTools, SarasaFixedSC font and base64.hpp
 ```
 
 Ela owns navigation selection and the page stack. Toolbox does not maintain a
@@ -201,7 +165,7 @@ and copy the selected result. Editing the input invalidates old results; typing
 does not automatically run analysis. Local analysis stays offline. Optional AI
 assistance runs only when you explicitly click **AI deep analysis**.
 
-The tested Qt 6.11.2 kit provides UTF-8, Latin-1, Windows-1252, GBK, GB18030,
+The tested Qt 6.12.0 kit provides UTF-8, Latin-1, Windows-1252, GBK, GB18030,
 Big5, Shift-JIS and EUC-KR via named QStringEncoder/QStringDecoder instances.
 Strict conversions check exact byte/text round-trips. Other Qt kits may provide
 fewer encodings; unavailable codecs are omitted at runtime.
@@ -347,7 +311,7 @@ See [manual clipboard checks](docs/Clipboard-Testing.md).
 
 ### Diagnostic reports
 
-All four sources share a diagnostic summary and **Export diagnostic report**
+Pasted text, single text file, file/folder names and clipboard sources share a diagnostic summary and **Export diagnostic report**
 action. Reports distinguish original-byte evidence from Unicode text/names,
 verified inverses from unverified/manual choices, blocked plans from usable
 results, and possible loss from confirmed facts. Close candidate scores (within
@@ -425,11 +389,12 @@ AI input is limited to 16 KiB, the complete request to 128 KiB, the response to
 1 MiB, and the request duration to 90 seconds. A model must follow the requested
 JSON structure. Replies are received as SSE streams with elapsed-time and
 character-count progress; providers returning ordinary JSON remain supported.
-Official MiMo endpoints receive `thinking.type=disabled` for this task, as
-documented in [MiMo's thinking-mode guide](https://mimo.mi.com/docs/en-US/quick-start/usage-guide/other/deep-thinking).
-Other providers do not receive this nonstandard parameter. A completed stream
-is validated before showing a final suggestion; truncated output is rejected.
-Real-provider behavior
+Official MiMo endpoints and OpenAI/DeepSeek-compatible providers receive
+provider-adaptive reasoning controls (Off / Low / Medium / High in the shared
+AI refinement panel) using each endpoint's supported parameter (`thinking.type`
+for MiMo/DeepSeek or `reasoning_effort` where applicable). Non-JSON streaming
+output aborts early with structured JSON rescue and automatic chunk fallback;
+truncated or byte-inconsistent output is rejected. Real-provider behavior
 must be verified with your configured service; automated tests use loopback only.
 
 Regression coverage includes verified byte fixtures, Chinese/Japanese/Big5/Korean
@@ -452,5 +417,7 @@ version (SPDX: `GPL-3.0-or-later`). It is distributed WITHOUT ANY WARRANTY;
 see [LICENSE](LICENSE) for the full text.
 
 Bundled third-party components keep their own licenses: ElaWidgetTools (MIT),
-the Sarasa Fixed SC font (SIL OFL 1.1), the text style data in `resources/styles/`
-(MIT, see its `LICENSE.txt` and `DATA-NOTICES.txt`) and Qt (LGPL-3.0).
+the Sarasa Fixed SC font (SIL OFL 1.1), the jieba-derived word frequency model
+in `resources/charlm/` (MIT), the text style data in `resources/styles/`
+(MIT, see its `LICENSE.txt` and `DATA-NOTICES.txt`), `zlib` (zlib License),
+MuPDF (AGPL-3.0, compatible with `GPL-3.0-or-later`) and Qt (LGPL-3.0).
