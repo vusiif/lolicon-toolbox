@@ -1424,6 +1424,10 @@ Unavailable</source>
         <translation>卡片视图</translation>
     </message>
     <message>
+        <source>Workbench view</source>
+        <translation>工作台视图</translation>
+    </message>
+    <message>
         <source>Chapters view</source>
         <translation>章节视图</translation>
     </message>
@@ -1432,8 +1436,24 @@ Unavailable</source>
         <translation>编号矩阵视图</translation>
     </message>
     <message>
+        <source>Bento dashboard view</source>
+        <translation>Bento 仪表盘视图</translation>
+    </message>
+    <message>
         <source>Compact list view</source>
         <translation>紧凑列表视图</translation>
+    </message>
+    <message>
+        <source>Quick Search (Ctrl+K)</source>
+        <translation>快捷搜索 (Ctrl+K)</translation>
+    </message>
+    <message>
+        <source>Theme Studio</source>
+        <translation>主题工作室</translation>
+    </message>
+    <message>
+        <source>%1 TOOLS · %2 GROUPS</source>
+        <translation>%1 个工具 · %2 个分类</translation>
     </message>
 </context>
 <context>
@@ -10844,6 +10864,55 @@ Unavailable</source>
     </message>
 </context>
 <context>
+    <name>WorkbenchSidebar</name>
+    <message>
+        <source>Filter tools…</source>
+        <translation>筛选工具…</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>主页</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+</context>
+<context>
+    <name>TopNavBar</name>
+    <message>
+        <source>Home</source>
+        <translation>主页</translation>
+    </message>
+    <message>
+        <source>More ▾</source>
+        <translation>更多 ▾</translation>
+    </message>
+    <message>
+        <source>More categories</source>
+        <translation>更多分类</translation>
+    </message>
+    <message>
+        <source>Ctrl+K</source>
+        <translation>Ctrl+K</translation>
+    </message>
+    <message>
+        <source>Open Command Palette (Ctrl+K)</source>
+        <translation>打开命令面板 (Ctrl+K)</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+</context>
+<context>
+    <name>ShellStatusBar</name>
+    <message>
+        <source>Open Command Palette (Ctrl+K)</source>
+        <translation>打开命令面板 (Ctrl+K)</translation>
+    </message>
+</context>
+<context>
     <name>theme_studio::ThemeStudioPage</name>
     <message>
         <source>Live try-on active. Leaving Theme Studio will automatically restore your saved theme.</source>
@@ -11032,6 +11101,14 @@ Unavailable</source>
     <message>
         <source>Density</source>
         <translation>布局密度</translation>
+    </message>
+    <message>
+        <source>Typography</source>
+        <translation>字体风格</translation>
+    </message>
+    <message>
+        <source>Button Style</source>
+        <translation>按钮质感</translation>
     </message>
     <message>
         <source>Radius Sm</source>

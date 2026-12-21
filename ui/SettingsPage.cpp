@@ -1,13 +1,17 @@
 #include "SettingsPage.h"
+#include "ThemePreviewWidget.h"
 #include "UiTheme.h"
 #include "navigation/NavigationManager.h"
 #include "services/AppSettings.h"
+#include "theme/ThemeColorMath.h"
 #include "theme/ThemeManager.h"
 #include "tool/ToolRegistry.h"
 #include <ElaComboBox.h>
+#include <ElaFlowLayout.h>
 #include <ElaLineEdit.h>
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
+#include <ElaTheme.h>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFileDialog>
@@ -18,13 +22,16 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QListWidget>
+#include <QMouseEvent>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 #include "ai/AiService.h"
 #include <algorithm>
+#include <functional>
 
 namespace {
 // Provider model IDs vary ("mimo-v2.5-tts-voicedesign", "...-voice-design"); match the concept, not one ID.
@@ -44,6 +51,117 @@ QString originKey(const QString& urlText) {
     return port >= 0 ? QStringLiteral("%1://%2:%3").arg(scheme, host).arg(port)
                      : QStringLiteral("%1://%2").arg(scheme, host);
 }
+
+class ThemeChoiceCard : public QFrame {
+public:
+    ThemeChoiceCard(const theme::ThemeManifest& manifest, const QString& displayName,
+                    const bool active, const bool darkMode, QWidget* parent = nullptr)
+        : QFrame(parent), m_themeId(manifest.id), m_active(active)
+    {
+        setObjectName(QStringLiteral("themeCard_") + manifest.id);
+        setProperty("tbThemeCard", true);
+        setCursor(Qt::PointingHandCursor);
+        setFixedWidth(182);
+
+        auto* box = new QVBoxLayout(this);
+        box->setContentsMargins(8, 8, 8, 8);
+        box->setSpacing(5);
+
+        m_preview = new ui::ThemePreviewWidget(darkMode, this, true);
+        m_preview->setManifest(manifest);
+        m_preview->setAttribute(Qt::WA_TransparentForMouseEvents);
+        box->addWidget(m_preview);
+
+        m_nameLabel = new QLabel(displayName, this);
+        m_nameLabel->setTextFormat(Qt::PlainText);
+        m_nameLabel->setWordWrap(false);
+        m_nameLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+        QFont nf = m_nameLabel->font();
+        nf.setPointSize(9);
+        nf.setBold(true);
+        m_nameLabel->setFont(nf);
+        box->addWidget(m_nameLabel);
+
+        auto* badgeRow = new QHBoxLayout;
+        badgeRow->setContentsMargins(0, 0, 0, 0);
+        badgeRow->setSpacing(4);
+        m_badge = new QLabel(manifest.layout.shell, this);
+        m_badge->setFont(ui::monoFont(7, false));
+        m_badge->setAttribute(Qt::WA_TransparentForMouseEvents);
+        badgeRow->addWidget(m_badge, 0);
+        badgeRow->addStretch(1);
+        box->addLayout(badgeRow);
+
+        refreshStyle();
+    }
+
+    const QString& themeId() const { return m_themeId; }
+
+    void setActive(const bool active)
+    {
+        if (m_active == active) return;
+        m_active = active;
+        refreshStyle();
+    }
+
+    void setDarkMode(const bool dark)
+    {
+        if (m_preview) m_preview->setDarkMode(dark);
+        refreshStyle();
+    }
+
+    void refreshStyle()
+    {
+        const auto p = ui::activePalette();
+        const auto m = ui::activeMetrics();
+        const QColor hoverBg = theme::ThemeColorMath::blend(p.surfaceBg, p.primary, 0.08);
+        const QColor activeBg = theme::ThemeColorMath::blend(p.surfaceBg, p.primaryTint, 0.45);
+        setStyleSheet(QStringLiteral(
+            "QFrame[tbThemeCard=\"true\"] { background: %1; border: %2px solid %3; border-radius: %4px; }"
+            "QFrame[tbThemeCard=\"true\"]:hover { background: %5; border-color: %6; }")
+            .arg(m_active ? activeBg.name() : p.surfaceBg.name())
+            .arg(m_active ? 2 : std::max(1, m.borderWidth))
+            .arg(m_active ? p.primary.name() : p.border.name())
+            .arg(m.radiusMd)
+            .arg(hoverBg.name(), p.primary.name()));
+        m_nameLabel->setStyleSheet(QStringLiteral("background: transparent; border: none; color: %1;")
+            .arg(m_active ? p.primaryTintText.name() : p.textPrimary.name()));
+        m_badge->setStyleSheet(QStringLiteral(
+            "background: %1; color: %2; border: none; border-radius: %3px; padding: 1px 4px;")
+            .arg(p.wellBg.name(), p.textMuted.name())
+            .arg(std::min(m.radiusSm, 4)));
+    }
+
+    std::function<void()> onClicked;
+
+protected:
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (event->button() == Qt::LeftButton) m_pressed = true;
+        QFrame::mousePressEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        const bool fire = m_pressed && event->button() == Qt::LeftButton && rect().contains(event->pos());
+        m_pressed = false;
+        QFrame::mouseReleaseEvent(event);
+        if (fire && onClicked) {
+            const auto cb = onClicked;
+            const QPointer<ThemeChoiceCard> guard(this);
+            cb();
+            Q_UNUSED(guard);
+        }
+    }
+
+private:
+    QString m_themeId;
+    bool m_active = false;
+    bool m_pressed = false;
+    ui::ThemePreviewWidget* m_preview = nullptr;
+    QLabel* m_nameLabel = nullptr;
+    QLabel* m_badge = nullptr;
+};
 }
 
 ai::Configuration SettingsPage::ApiForm::input() const {
@@ -65,28 +183,29 @@ SettingsPage::SettingsPage(AppSettings& settings, QWidget* parent,
       m_themeManager(themeManager ? themeManager : ui::themeManager())
 {
     setObjectName("settingsPage");
-    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {32, 24, 32, 28}, 16);
-    Q_UNUSED(scroll); Q_UNUSED(content);
+    auto [scroll, content, layout] = ui::makeToolPageScroll(this, {22, 20, 22, 24}, 14);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    content->setMinimumWidth(0);
 
     m_title = ui::label({}, 18, ui::Tone::Primary, this);
     layout->addWidget(m_title);
 
-    auto* tabRow = new QHBoxLayout;
-    tabRow->setSpacing(8);
-    m_tabAppearance = new ElaPushButton(this);
+    auto* tabContainer = new QWidget(this);
+    auto* tabRow = new ElaFlowLayout(tabContainer, 0, 8, 8);
+    tabRow->setContentsMargins(0, 0, 0, 0);
+    m_tabAppearance = new ElaPushButton(tabContainer);
     m_tabAppearance->setObjectName(QStringLiteral("settingsTabAppearance"));
     m_tabAppearance->setCheckable(true);
-    m_tabApi = new ElaPushButton(this);
+    m_tabApi = new ElaPushButton(tabContainer);
     m_tabApi->setObjectName(QStringLiteral("settingsTabApi"));
     m_tabApi->setCheckable(true);
-    m_tabNavigation = new ElaPushButton(this);
+    m_tabNavigation = new ElaPushButton(tabContainer);
     m_tabNavigation->setObjectName(QStringLiteral("settingsTabNavigation"));
     m_tabNavigation->setCheckable(true);
     tabRow->addWidget(m_tabAppearance);
     tabRow->addWidget(m_tabApi);
     tabRow->addWidget(m_tabNavigation);
-    tabRow->addStretch(1);
-    layout->addLayout(tabRow);
+    layout->addWidget(tabContainer);
 
     m_tabs = new QStackedWidget(this);
     m_tabs->addWidget(buildAppearanceTab());
@@ -148,13 +267,15 @@ QWidget* SettingsPage::buildAppearanceTab()
         auto* card = new QFrame(page);
         ui::styleCard(card);
         auto* box = new QHBoxLayout(card);
-        box->setContentsMargins(20, 16, 20, 16);
+        box->setContentsMargins(16, 14, 16, 14);
+        box->setSpacing(10);
         label = ui::label({}, 11, ui::Tone::Primary, card);
         combo = new ElaComboBox(card);
         combo->setObjectName(name);
-        combo->setMinimumWidth(200);
+        combo->setMinimumWidth(130);
+        combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         box->addWidget(label, 1);
-        box->addWidget(combo);
+        box->addWidget(combo, 1);
         layout->addWidget(card);
     };
 
@@ -178,35 +299,43 @@ QWidget* SettingsPage::buildAppearanceTab()
     m_uiThemeHeading = ui::label({}, 13, ui::Tone::Primary, themeCard);
     themeBox->addWidget(m_uiThemeHeading);
 
+    m_themeCardHost = new QWidget(themeCard);
+    m_themeCardHost->setObjectName(QStringLiteral("uiThemeCardPicker"));
+    m_themeCardLayout = new ElaFlowLayout(m_themeCardHost, 0, 10, 10);
+    m_themeCardLayout->setContentsMargins(0, 2, 0, 4);
+    themeBox->addWidget(m_themeCardHost);
+
     auto* themeForm = new QFormLayout;
     themeForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    themeForm->setRowWrapPolicy(QFormLayout::WrapLongRows);
     m_uiThemeLabel = ui::label({}, 10, ui::Tone::Secondary, themeCard);
     m_uiThemeCombo = new ElaComboBox(themeCard);
     m_uiThemeCombo->setObjectName(QStringLiteral("uiThemeCombo"));
-    m_uiThemeCombo->setMinimumWidth(220);
+    m_uiThemeCombo->setMinimumWidth(130);
     themeForm->addRow(m_uiThemeLabel, m_uiThemeCombo);
 
     m_uiAccentLabel = ui::label({}, 10, ui::Tone::Secondary, themeCard);
     m_uiAccentCombo = new ElaComboBox(themeCard);
     m_uiAccentCombo->setObjectName(QStringLiteral("uiAccentCombo"));
-    m_uiAccentCombo->setMinimumWidth(220);
+    m_uiAccentCombo->setMinimumWidth(130);
     themeForm->addRow(m_uiAccentLabel, m_uiAccentCombo);
     themeBox->addLayout(themeForm);
 
     m_uiThemeDesc = ui::label({}, 10, ui::Tone::Secondary, themeCard);
     themeBox->addWidget(m_uiThemeDesc);
 
-    auto* btnRow = new QHBoxLayout;
-    btnRow->setSpacing(8);
-    m_importThemeBtn = new ElaPushButton(themeCard);
+    auto* btnHost = new QWidget(themeCard);
+    auto* btnRow = new ElaFlowLayout(btnHost, 0, 8, 8);
+    btnRow->setContentsMargins(0, 2, 0, 0);
+    m_importThemeBtn = new ElaPushButton(btnHost);
     m_importThemeBtn->setObjectName(QStringLiteral("importThemeButton"));
-    m_cloneThemeBtn = new ElaPushButton(themeCard);
+    m_cloneThemeBtn = new ElaPushButton(btnHost);
     m_cloneThemeBtn->setObjectName(QStringLiteral("cloneThemeButton"));
-    m_exportThemeBtn = new ElaPushButton(themeCard);
+    m_exportThemeBtn = new ElaPushButton(btnHost);
     m_exportThemeBtn->setObjectName(QStringLiteral("exportThemeButton"));
-    m_deleteThemeBtn = new ElaPushButton(themeCard);
+    m_deleteThemeBtn = new ElaPushButton(btnHost);
     m_deleteThemeBtn->setObjectName(QStringLiteral("deleteThemeButton"));
-    m_openStudioBtn = new ElaPushButton(themeCard);
+    m_openStudioBtn = new ElaPushButton(btnHost);
     m_openStudioBtn->setObjectName(QStringLiteral("openThemeStudioButton"));
     ui::primaryButton(m_openStudioBtn);
     btnRow->addWidget(m_openStudioBtn);
@@ -214,9 +343,16 @@ QWidget* SettingsPage::buildAppearanceTab()
     btnRow->addWidget(m_cloneThemeBtn);
     btnRow->addWidget(m_exportThemeBtn);
     btnRow->addWidget(m_deleteThemeBtn);
-    btnRow->addStretch(1);
-    themeBox->addLayout(btnRow);
+    themeBox->addWidget(btnHost);
     connect(m_openStudioBtn, &ElaPushButton::clicked, this, &SettingsPage::openThemeStudioRequested);
+    ui::onThemeChanged(this, [this] {
+        const bool isDark = eTheme->getThemeMode() == ElaThemeType::Dark;
+        for (auto* w : m_themeCards) {
+            if (auto* card = dynamic_cast<ThemeChoiceCard*>(w)) {
+                card->setDarkMode(isDark);
+            }
+        }
+    });
 
     m_uiThemeStatus = ui::label({}, 10, ui::Tone::Secondary, themeCard);
     m_uiThemeStatus->setObjectName(QStringLiteral("uiThemeStatus"));
@@ -363,17 +499,21 @@ QWidget* SettingsPage::buildNavigationTab()
     titleCol->addWidget(m_navInfo);
     headerRow->addLayout(titleCol, 1);
 
-    m_navJsonToggleBtn = new ElaPushButton(card);
+    auto* headerBtnHost = new QWidget(card);
+    auto* headerBtnRow = new ElaFlowLayout(headerBtnHost, 0, 6, 6);
+    headerBtnRow->setContentsMargins(0, 0, 0, 0);
+    m_navJsonToggleBtn = new ElaPushButton(headerBtnHost);
     m_navJsonToggleBtn->setObjectName(QStringLiteral("navJsonToggleButton"));
     m_navJsonToggleBtn->setCheckable(true);
-    m_navResetBtn = new ElaPushButton(card);
+    m_navResetBtn = new ElaPushButton(headerBtnHost);
     m_navResetBtn->setObjectName(QStringLiteral("navResetButton"));
-    headerRow->addWidget(m_navJsonToggleBtn);
-    headerRow->addWidget(m_navResetBtn);
+    headerBtnRow->addWidget(m_navJsonToggleBtn);
+    headerBtnRow->addWidget(m_navResetBtn);
     box->addLayout(headerRow);
+    box->addWidget(headerBtnHost);
 
     auto* splitRow = new QHBoxLayout;
-    splitRow->setSpacing(14);
+    splitRow->setSpacing(12);
 
     // Left pane: categories
     auto* leftCol = new QVBoxLayout;
@@ -381,19 +521,19 @@ QWidget* SettingsPage::buildNavigationTab()
     m_navGroupsTitle = ui::label({}, 10, ui::Tone::Secondary, card);
     m_navGroupList = new QListWidget(card);
     m_navGroupList->setObjectName(QStringLiteral("navGroupList"));
-    m_navGroupList->setMinimumHeight(240);
-    auto* grpBtns = new QHBoxLayout;
-    grpBtns->setSpacing(6);
-    m_navGroupToggle = new ElaPushButton(card); m_navGroupToggle->setObjectName(QStringLiteral("navGroupToggleBtn"));
-    m_navGroupUp = new ElaPushButton(card); m_navGroupUp->setObjectName(QStringLiteral("navGroupUpBtn"));
-    m_navGroupDown = new ElaPushButton(card); m_navGroupDown->setObjectName(QStringLiteral("navGroupDownBtn"));
+    m_navGroupList->setMinimumSize(0, 220);
+    auto* grpBtnHost = new QWidget(card);
+    auto* grpBtns = new ElaFlowLayout(grpBtnHost, 0, 6, 6);
+    grpBtns->setContentsMargins(0, 0, 0, 0);
+    m_navGroupToggle = new ElaPushButton(grpBtnHost); m_navGroupToggle->setObjectName(QStringLiteral("navGroupToggleBtn"));
+    m_navGroupUp = new ElaPushButton(grpBtnHost); m_navGroupUp->setObjectName(QStringLiteral("navGroupUpBtn"));
+    m_navGroupDown = new ElaPushButton(grpBtnHost); m_navGroupDown->setObjectName(QStringLiteral("navGroupDownBtn"));
     grpBtns->addWidget(m_navGroupToggle);
     grpBtns->addWidget(m_navGroupUp);
     grpBtns->addWidget(m_navGroupDown);
-    grpBtns->addStretch(1);
     leftCol->addWidget(m_navGroupsTitle);
     leftCol->addWidget(m_navGroupList, 1);
-    leftCol->addLayout(grpBtns);
+    leftCol->addWidget(grpBtnHost);
 
     // Right pane: tools in selected category
     auto* rightCol = new QVBoxLayout;
@@ -401,19 +541,19 @@ QWidget* SettingsPage::buildNavigationTab()
     m_navToolsTitle = ui::label({}, 10, ui::Tone::Secondary, card);
     m_navToolList = new QListWidget(card);
     m_navToolList->setObjectName(QStringLiteral("navToolList"));
-    m_navToolList->setMinimumHeight(240);
-    auto* toolBtns = new QHBoxLayout;
-    toolBtns->setSpacing(6);
-    m_navToolToggle = new ElaPushButton(card); m_navToolToggle->setObjectName(QStringLiteral("navToolToggleBtn"));
-    m_navToolUp = new ElaPushButton(card); m_navToolUp->setObjectName(QStringLiteral("navToolUpBtn"));
-    m_navToolDown = new ElaPushButton(card); m_navToolDown->setObjectName(QStringLiteral("navToolDownBtn"));
+    m_navToolList->setMinimumSize(0, 220);
+    auto* toolBtnHost = new QWidget(card);
+    auto* toolBtns = new ElaFlowLayout(toolBtnHost, 0, 6, 6);
+    toolBtns->setContentsMargins(0, 0, 0, 0);
+    m_navToolToggle = new ElaPushButton(toolBtnHost); m_navToolToggle->setObjectName(QStringLiteral("navToolToggleBtn"));
+    m_navToolUp = new ElaPushButton(toolBtnHost); m_navToolUp->setObjectName(QStringLiteral("navToolUpBtn"));
+    m_navToolDown = new ElaPushButton(toolBtnHost); m_navToolDown->setObjectName(QStringLiteral("navToolDownBtn"));
     toolBtns->addWidget(m_navToolToggle);
     toolBtns->addWidget(m_navToolUp);
     toolBtns->addWidget(m_navToolDown);
-    toolBtns->addStretch(1);
     rightCol->addWidget(m_navToolsTitle);
     rightCol->addWidget(m_navToolList, 1);
-    rightCol->addLayout(toolBtns);
+    rightCol->addWidget(toolBtnHost);
 
     splitRow->addLayout(leftCol, 1);
     splitRow->addLayout(rightCol, 1);
@@ -569,11 +709,40 @@ void SettingsPage::refreshThemeList()
     if (!m_themeManager || !m_uiThemeCombo) return;
     const QSignalBlocker blocker(m_uiThemeCombo);
     m_uiThemeCombo->clear();
+
+    if (m_themeCardLayout) {
+        for (auto* card : m_themeCards) {
+            m_themeCardLayout->removeWidget(card);
+            card->hide();
+            card->deleteLater();
+        }
+        m_themeCards.clear();
+    }
+
     const QString loc = m_settings.locale();
+    const QString activeId = m_themeManager->activeTheme().id;
+    const bool isDark = eTheme->getThemeMode() == ElaThemeType::Dark;
+
     for (const auto& t : m_themeManager->themes()) {
         const QString badge = t.builtIn ? tr("Built-in") : tr("Custom");
-        m_uiThemeCombo->addItem(QStringLiteral("%1 (%2)").arg(t.localizedName(loc), badge), t.id);
+        const QString displayName = t.localizedName(loc);
+        m_uiThemeCombo->addItem(QStringLiteral("%1 (%2)").arg(displayName, badge), t.id);
+
+        if (m_themeCardLayout && m_themeCardHost) {
+            auto* card = new ThemeChoiceCard(t, displayName, t.id == activeId, isDark, m_themeCardHost);
+            const QString tid = t.id;
+            card->onClicked = [this, tid] {
+                if (!m_themeManager) return;
+                m_settings.setActiveThemeId(tid);
+                m_settings.setActiveAccentId({});
+                m_themeManager->setActiveTheme(tid, {});
+                synchronizeThemeUi();
+            };
+            m_themeCardLayout->addWidget(card);
+            m_themeCards.append(card);
+        }
     }
+    if (m_themeCardHost) m_themeCardHost->setVisible(!m_themeCards.isEmpty());
     synchronizeThemeUi();
 }
 
@@ -585,6 +754,13 @@ void SettingsPage::synchronizeThemeUi()
         const QSignalBlocker blocker(m_uiThemeCombo);
         const int idx = m_uiThemeCombo->findData(active.id);
         if (idx >= 0) m_uiThemeCombo->setCurrentIndex(idx);
+    }
+    const bool isDark = eTheme->getThemeMode() == ElaThemeType::Dark;
+    for (auto* w : m_themeCards) {
+        if (auto* card = dynamic_cast<ThemeChoiceCard*>(w)) {
+            card->setActive(card->themeId() == active.id);
+            card->setDarkMode(isDark);
+        }
     }
     {
         const QSignalBlocker blocker(m_uiAccentCombo);

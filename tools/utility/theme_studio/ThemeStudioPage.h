@@ -22,9 +22,11 @@ namespace theme {
 class ThemeManager;
 }
 
-namespace theme_studio {
-
+namespace ui {
 class ThemePreviewWidget;
+}
+
+namespace theme_studio {
 
 class ThemeStudioPage : public ToolPage {
     Q_OBJECT
@@ -88,8 +90,8 @@ private:
     ElaPushButton* m_exportBtn = nullptr;
     QLabel* m_statusLabel = nullptr;
 
-    ThemePreviewWidget* m_previewLight = nullptr;
-    ThemePreviewWidget* m_previewDark = nullptr;
+    ui::ThemePreviewWidget* m_previewLight = nullptr;
+    ui::ThemePreviewWidget* m_previewDark = nullptr;
     QLabel* m_contrastTitle = nullptr;
     QLabel* m_contrastSummary = nullptr;
     ElaPushButton* m_fixContrastBtn = nullptr;
@@ -123,6 +125,10 @@ private:
     QSpinBox* m_sidebarWidthSpin = nullptr;
     QLabel* m_densityLabel = nullptr;
     ElaComboBox* m_densityCombo = nullptr;
+    QLabel* m_typographyLabel = nullptr;
+    ElaComboBox* m_typographyCombo = nullptr;
+    QLabel* m_buttonStyleLabel = nullptr;
+    ElaComboBox* m_buttonStyleCombo = nullptr;
     QLabel* m_radiusSmLabel = nullptr;
     QSpinBox* m_radiusSmSpin = nullptr;
     QLabel* m_radiusMdLabel = nullptr;

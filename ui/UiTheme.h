@@ -1,6 +1,7 @@
 #pragma once
 #include "theme/ThemeManifest.h"
 #include <QColor>
+#include <QFont>
 #include <QIcon>
 #include <QMargins>
 #include <QString>
@@ -29,6 +30,8 @@ void initializeTheme(const QObject* lifetime, theme::ThemeManager* manager = nul
 theme::ThemeManager* themeManager();
 theme::ThemePalette activePalette();
 theme::ThemeMetrics activeMetrics();
+QFont headingFont(int pointSize, bool bold = false);
+QFont monoFont(int pointSize, bool bold = false);
 QIcon appIcon(const QColor& accent = {});
 void refreshTheme();
 void onThemeChanged(QObject* receiver, std::function<void()> callback);

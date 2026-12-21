@@ -703,23 +703,96 @@ void TestUi::multiShellAndHomeViewsWorkflow()
 
     auto* elaNav = window.findChild<ElaNavigationBar*>();
     auto* railDrawer = window.findChild<RailDrawerBar*>("shellRailDrawer");
+    auto* wbSidebar = window.findChild<WorkbenchSidebar*>("shellWorkbenchSidebar");
     auto* topBar = window.findChild<ShellTopBar*>("shellTopBar");
+    auto* topNav = window.findChild<TopNavBar*>("shellTopNavBar");
+    auto* statusBar = window.findChild<ShellStatusBar*>("shellStatusBar");
+    auto* bar = window.findChild<ElaAppBar*>();
+    auto* hamburger = bar ? bar->findChild<ElaToolButton*>("sidebarToggle") : nullptr;
     auto* home = window.findChild<HomePage*>();
-    QVERIFY(elaNav && railDrawer && topBar && home);
+    auto* settingsPage = window.findChild<SettingsPage*>();
+    QVERIFY(elaNav && railDrawer && wbSidebar && topBar && topNav && statusBar && hamburger && home && settingsPage);
 
-    // Classic shell: ElaNavigationBar visible, RailDrawerBar & ShellTopBar hidden.
+    // 1. Classic shell: ElaNavigationBar visible, all custom chrome hidden.
     QVERIFY(elaNav->isVisibleTo(&window));
     QVERIFY(!railDrawer->isVisibleTo(&window));
+    QVERIFY(!wbSidebar->isVisibleTo(&window));
     QVERIFY(!topBar->isVisibleTo(&window));
+    QVERIFY(!topNav->isVisibleTo(&window));
+    QVERIFY(!statusBar->isVisibleTo(&window));
+    QVERIFY(hamburger->isVisibleTo(&window));
     QVERIFY(!window.windowIcon().isNull());
 
-    // Switch to Braun Instrument (rail-drawer + matrix home view).
+    // 2. Obsidian Workbench shell: WorkbenchSidebar (236px) + ShellStatusBar + workbench home strip.
+    themeMgr.setActiveTheme(QStringLiteral("obsidian-workbench"));
+    QCoreApplication::processEvents();
+    QVERIFY(!elaNav->isVisibleTo(&window));
+    QVERIFY(wbSidebar->isVisibleTo(&window));
+    QCOMPARE(wbSidebar->width(), 236);
+    QVERIFY(statusBar->isVisibleTo(&window));
+    QVERIFY(topBar->isVisibleTo(&window));
+    QVERIFY(!topNav->isVisibleTo(&window));
+    QCOMPARE(home->layoutMode(), QStringLiteral("workbench"));
+    auto* wbStrip = home->findChild<QFrame*>("homeWorkbenchStrip");
+    QVERIFY(wbStrip && wbStrip->isVisibleTo(&window));
+    auto* wbFilter = wbSidebar->findChild<QLineEdit*>("workbenchFilterEdit");
+    auto* wbRegexBtn = wbSidebar->findChild<QPushButton*>("workbenchBtn_dev.regex");
+    auto* wbBase64Btn = wbSidebar->findChild<QPushButton*>("workbenchBtn_encoding.base64");
+    QVERIFY(wbFilter && wbRegexBtn && wbBase64Btn);
+    wbFilter->setText(QStringLiteral("Regex"));
+    QCoreApplication::processEvents();
+    QVERIFY(wbRegexBtn->isVisibleTo(wbSidebar));
+    QVERIFY(!wbBase64Btn->isVisibleTo(wbSidebar));
+    wbFilter->clear();
+    QCoreApplication::processEvents();
+
+    // 3. Warm Editorial Paper shell: TopNavBar with ZERO left sidebars and hidden sidebarToggle.
+    themeMgr.setActiveTheme(QStringLiteral("editorial-paper"));
+    QCoreApplication::processEvents();
+    QVERIFY(!elaNav->isVisibleTo(&window));
+    QVERIFY(!railDrawer->isVisibleTo(&window));
+    QVERIFY(!wbSidebar->isVisibleTo(&window));
+    QVERIFY(!statusBar->isVisibleTo(&window));
+    QVERIFY(!topBar->isVisibleTo(&window));
+    QVERIFY(topNav->isVisibleTo(&window));
+    QVERIFY(!hamburger->isVisibleTo(&window));
+    QCOMPARE(home->layoutMode(), QStringLiteral("chapters"));
+
+    // 4. Zenith Inset Canvas shell: ElaNavigationBar + inset-canvas + bento hero + live accent dots.
+    themeMgr.setActiveTheme(QStringLiteral("zenith-inset"));
+    QCoreApplication::processEvents();
+    QVERIFY(elaNav->isVisibleTo(&window));
+    QVERIFY(!railDrawer->isVisibleTo(&window));
+    QVERIFY(!topNav->isVisibleTo(&window));
+    QVERIFY(topBar->isVisibleTo(&window));
+    QVERIFY(hamburger->isVisibleTo(&window));
+    QCOMPARE(home->layoutMode(), QStringLiteral("bento"));
+    auto* bentoHero = home->findChild<QFrame*>("homeBentoHero");
+    QVERIFY(bentoHero && bentoHero->isVisibleTo(&window));
+
+    auto* roseDot = topBar->findChild<QToolButton*>("shellAccentDot_rose");
+    QVERIFY(roseDot);
+    roseDot->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(themeMgr.activeAccentId(), QStringLiteral("rose"));
+    QCOMPARE(settings.activeAccentId(), QStringLiteral("rose"));
+    QCOMPARE(eTheme->getThemeColor(ElaThemeType::Dark, ElaThemeType::PrimaryNormal), QColor(QStringLiteral("#E11D48")));
+
+    // 5. Switch directly from Zenith -> Braun Instrument (rail-drawer + matrix):
+    //    verify locked 272px width (P0-1), live ElaPushButton color refresh (P0-3), and sidebarToggle linkage (P0-4).
     themeMgr.setActiveTheme(QStringLiteral("braun-instrument"));
     QCoreApplication::processEvents();
     QVERIFY(!elaNav->isVisibleTo(&window));
     QVERIFY(railDrawer->isVisibleTo(&window));
+    QCOMPARE(railDrawer->width(), 272);
     QVERIFY(topBar->isVisibleTo(&window));
+    QVERIFY(!statusBar->isVisibleTo(&window));
+    QVERIFY(hamburger->isVisibleTo(&window));
     QCOMPARE(home->layoutMode(), QStringLiteral("matrix"));
+
+    auto* importBtn = settingsPage->findChild<ElaPushButton*>("importThemeButton");
+    QVERIFY(importBtn);
+    QCOMPARE(importBtn->getDarkDefaultColor(), QColor(QStringLiteral("#212220")));
 
     // Navigate via RailDrawerBar: select 'dev' group icon, click drawer button for dev.regex.
     auto* devRailBtn = railDrawer->findChild<QToolButton*>("railBtn_dev");
@@ -732,43 +805,45 @@ void TestUi::multiShellAndHomeViewsWorkflow()
     QCoreApplication::processEvents();
     QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("dev.regex"));
 
-    // Toggle drawer collapse/expand cleanly.
+    // Toggle drawer collapse/expand via both railDrawerToggle and title-bar sidebarToggle.
     auto* drawerToggle = railDrawer->findChild<QToolButton*>("railDrawerToggle");
     QVERIFY(drawerToggle);
     QVERIFY(railDrawer->isDrawerExpanded());
     drawerToggle->click();
+    QCoreApplication::processEvents();
     QVERIFY(!railDrawer->isDrawerExpanded());
-    drawerToggle->click();
+    QCOMPARE(railDrawer->width(), 56);
+    hamburger->click();
+    QCoreApplication::processEvents();
     QVERIFY(railDrawer->isDrawerExpanded());
+    QCOMPARE(railDrawer->width(), 272);
 
-    // Switch to Zenith Inset Canvas (inset-canvas + live accent dots).
-    themeMgr.setActiveTheme(QStringLiteral("zenith-inset"));
+    // 6. SettingsPage visual theme card click & 640x480 zero horizontal scroll check (P0-2).
+    window.navigation(window.pageKey("settings"));
+    window.resize(640, 480);
     QCoreApplication::processEvents();
-    QVERIFY(elaNav->isVisibleTo(&window));
-    QVERIFY(!railDrawer->isVisibleTo(&window));
-    QVERIFY(topBar->isVisibleTo(&window));
-    QCOMPARE(home->layoutMode(), QStringLiteral("cards"));
-
-    auto* roseDot = topBar->findChild<QToolButton*>("shellAccentDot_rose");
-    QVERIFY(roseDot);
-    roseDot->click();
+    auto* settingsScroll = settingsPage->findChild<QScrollArea*>();
+    QVERIFY(settingsScroll);
+    QVERIFY(!settingsScroll->horizontalScrollBar()->isVisible());
+    auto* zenithCard = settingsPage->findChild<QFrame*>("themeCard_zenith-inset");
+    QVERIFY(zenithCard);
+    QTest::mouseClick(zenithCard, Qt::LeftButton);
     QCoreApplication::processEvents();
-    QCOMPARE(themeMgr.activeAccentId(), QStringLiteral("rose"));
-    QCOMPARE(settings.activeAccentId(), QStringLiteral("rose"));
-    QCOMPARE(eTheme->getThemeColor(ElaThemeType::Dark, ElaThemeType::PrimaryNormal), QColor(QStringLiteral("#E11D48")));
+    QCOMPARE(themeMgr.activeThemeId(), QStringLiteral("zenith-inset"));
 
-    // Return to Home via ShellTopBar breadcrumb button and verify all 4 Home views at compact 640x480.
+    // 7. Return to Home via ShellTopBar breadcrumb button and verify all 6 Home views at compact 640x480.
     auto* crumbHome = topBar->findChild<QToolButton*>("shellCrumbHome");
     QVERIFY(crumbHome);
     crumbHome->click();
     QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("home"));
 
-    window.resize(640, 480);
     auto* scroll = home->findChild<QScrollArea*>();
     QVERIFY(scroll);
     for (const auto& [btnName, mode] : QList<std::pair<QString, QString>>{
+             {"homeViewWorkbench", "workbench"},
              {"homeViewChapters", "chapters"},
              {"homeViewMatrix", "matrix"},
+             {"homeViewBento", "bento"},
              {"homeViewList", "list"},
              {"homeViewCards", "cards"}}) {
         auto* btn = home->findChild<QToolButton*>(btnName);
@@ -779,12 +854,15 @@ void TestUi::multiShellAndHomeViewsWorkflow()
         QVERIFY(!scroll->horizontalScrollBar()->isVisible());
     }
 
-    // Switching back to classic restores hidden ShellTopBar and RailDrawerBar.
+    // Switching back to classic restores hidden chrome and ElaNavigationBar.
     themeMgr.setActiveTheme(QStringLiteral("classic"));
     QCoreApplication::processEvents();
     QVERIFY(elaNav->isVisibleTo(&window));
     QVERIFY(!railDrawer->isVisibleTo(&window));
+    QVERIFY(!wbSidebar->isVisibleTo(&window));
     QVERIFY(!topBar->isVisibleTo(&window));
+    QVERIFY(!topNav->isVisibleTo(&window));
+    QVERIFY(!statusBar->isVisibleTo(&window));
 
     window.close();
 }

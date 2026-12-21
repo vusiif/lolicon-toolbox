@@ -7,26 +7,28 @@
     "zh_TW": "溫潤紙感桌面"
   },
   "description": {
-    "en": "Warm stone paper canvas with terracotta accents and calm editorial spacing.",
-    "zh_CN": "宣纸暖白底色搭配赤陶砖红主色，以柔和色差取代硬边框，舒展耐看。",
-    "zh_TW": "宣紙暖白底色搭配赤陶磚紅主色，以柔和色差取代硬邊框，舒展耐看。"
+    "en": "Sidebar-free editorial reading layout with top category navigation, serif chapter headings, warm stone paper, and terracotta ink.",
+    "zh_CN": "无侧栏杂志阅读版式：顶部水平分类导航、居中阅读画布、衬线大章节报头与温润宣纸赤陶配色。",
+    "zh_TW": "無側欄雜誌閱讀版式：頂部水平分類導覽、置中閱讀畫布、襯線大章節報頭與溫潤宣紙赤陶配色。"
   },
   "author": "Toolbox Official",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "min_app_version": "0.4.0",
   "default_mode": "light",
   "layout": {
-    "shell": "sidebar",
+    "shell": "top-nav",
     "home_layout": "chapters",
     "sidebar_width": 244,
     "density": "spacious"
   },
   "metrics": {
-    "radius_sm": 6,
-    "radius_md": 10,
-    "radius_lg": 12,
+    "radius_sm": 4,
+    "radius_md": 8,
+    "radius_lg": 10,
     "border_width": 1,
-    "shadow_style": "soft"
+    "shadow_style": "none",
+    "typography": "serif",
+    "button_style": "flat"
   },
   "accents": [
     {

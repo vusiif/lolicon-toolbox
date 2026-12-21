@@ -1,8 +1,10 @@
 #include "ElaPushButton.h"
 
 #include "ElaApplication.h"
+#include <QApplication>
 #include <QPainter>
 #include <QPainterPath>
+#include <algorithm>
 
 #include "ElaTheme.h"
 #include "private/ElaPushButtonPrivate.h"
@@ -90,34 +92,107 @@ void ElaPushButton::mouseReleaseEvent(QMouseEvent* event)
 
 void ElaPushButton::paintEvent(QPaintEvent* event)
 {
+    Q_UNUSED(event);
     Q_D(ElaPushButton);
     QPainter painter(this);
     painter.setRenderHints(QPainter::SmoothPixmapTransform | QPainter::Antialiasing | QPainter::TextAntialiasing);
-    // 高性能阴影
-    eTheme->drawEffectShadow(&painter, rect(), d->_shadowBorderWidth, d->_pBorderRadius);
 
-    // 背景绘制
-    painter.save();
-    QRect foregroundRect(d->_shadowBorderWidth, d->_shadowBorderWidth, width() - 2 * (d->_shadowBorderWidth), height() - 2 * d->_shadowBorderWidth);
-    if (d->_themeMode == ElaThemeType::Light)
+    const QVariant localStyle = property("tbButtonStyle");
+    const QString buttonStyle = localStyle.isValid()
+        ? localStyle.toString()
+        : (qApp ? qApp->property("tbButtonStyle").toString() : QString());
+    const bool noShadow = property("tbNoShadow").toBool()
+        || (qApp && qApp->property("tbNoShadow").toBool())
+        || buttonStyle == QLatin1String("flat")
+        || buttonStyle == QLatin1String("industrial")
+        || buttonStyle == QLatin1String("pill");
+    const bool primaryFill = property("tbPrimaryFill").toBool();
+
+    int radius = d->_pBorderRadius;
+    if (qApp)
     {
-        painter.setPen(ElaThemeColor(ElaThemeType::Light, BasicBorder));
-        painter.setBrush(isEnabled() ? d->_isPressed ? d->_pLightPressColor : (underMouse() ? d->_pLightHoverColor : d->_pLightDefaultColor) : ElaThemeColor(d->_themeMode, BasicDisable));
+        const QVariant globalRadius = qApp->property("tbButtonRadius");
+        if (globalRadius.isValid())
+        {
+            radius = std::clamp(globalRadius.toInt(), 0, 20);
+        }
+    }
+
+    QRect foregroundRect;
+    if (!noShadow)
+    {
+        // 高性能阴影
+        eTheme->drawEffectShadow(&painter, rect(), d->_shadowBorderWidth, radius);
+        foregroundRect = QRect(d->_shadowBorderWidth, d->_shadowBorderWidth,
+                               width() - 2 * d->_shadowBorderWidth, height() - 2 * d->_shadowBorderWidth);
     }
     else
     {
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(isEnabled() ? d->_isPressed ? d->_pDarkPressColor : (underMouse() ? d->_pDarkHoverColor : d->_pDarkDefaultColor) : ElaThemeColor(d->_themeMode, BasicDisable));
+        foregroundRect = rect().adjusted(1, 1, -1, -1);
     }
-    painter.drawRoundedRect(foregroundRect, d->_pBorderRadius, d->_pBorderRadius);
-    // 底边线绘制
-    if (!d->_isPressed)
+
+    if (buttonStyle == QLatin1String("industrial"))
+    {
+        radius = std::min(radius, 2);
+    }
+    else if (buttonStyle == QLatin1String("pill"))
+    {
+        radius = std::max(radius, foregroundRect.height() / 2);
+    }
+
+    // 背景绘制
+    painter.save();
+    const QColor fillColor = isEnabled()
+        ? (d->_themeMode == ElaThemeType::Light
+               ? (d->_isPressed ? d->_pLightPressColor : (underMouse() ? d->_pLightHoverColor : d->_pLightDefaultColor))
+               : (d->_isPressed ? d->_pDarkPressColor : (underMouse() ? d->_pDarkHoverColor : d->_pDarkDefaultColor)))
+        : ElaThemeColor(d->_themeMode, BasicDisable);
+
+    if (noShadow)
+    {
+        if (primaryFill)
+        {
+            painter.setPen(Qt::NoPen);
+        }
+        else if (buttonStyle == QLatin1String("industrial"))
+        {
+            const QColor borderColor = underMouse()
+                ? ElaThemeColor(d->_themeMode, PrimaryNormal)
+                : ElaThemeColor(d->_themeMode, BasicBorderDeep);
+            painter.setPen(QPen(borderColor, 1));
+        }
+        else
+        {
+            const QColor borderColor = underMouse()
+                ? ElaThemeColor(d->_themeMode, BasicBorderHover)
+                : ElaThemeColor(d->_themeMode, BasicBorder);
+            painter.setPen(QPen(borderColor, 1));
+        }
+    }
+    else
+    {
+        if (d->_themeMode == ElaThemeType::Light)
+        {
+            painter.setPen(primaryFill ? QPen(Qt::NoPen) : QPen(ElaThemeColor(ElaThemeType::Light, BasicBorder)));
+        }
+        else
+        {
+            painter.setPen(Qt::NoPen);
+        }
+    }
+    painter.setBrush(fillColor);
+    painter.drawRoundedRect(foregroundRect, radius, radius);
+
+    // 底边线绘制 (仅 Fluent 默认风格绘制)
+    if (!noShadow && !d->_isPressed)
     {
         painter.setPen(ElaThemeColor(d->_themeMode, BasicBaseLine));
-        painter.drawLine(foregroundRect.x() + d->_pBorderRadius, height() - d->_shadowBorderWidth, foregroundRect.width(), height() - d->_shadowBorderWidth);
+        painter.drawLine(foregroundRect.x() + radius, height() - d->_shadowBorderWidth,
+                         foregroundRect.width(), height() - d->_shadowBorderWidth);
     }
-    //文字绘制
-    painter.setPen(isEnabled() ? d->_themeMode == ElaThemeType::Light ? d->_lightTextColor : d->_darkTextColor : ElaThemeColor(d->_themeMode, BasicTextDisable));
+    // 文字绘制
+    painter.setPen(isEnabled() ? (d->_themeMode == ElaThemeType::Light ? d->_lightTextColor : d->_darkTextColor)
+                               : ElaThemeColor(d->_themeMode, BasicTextDisable));
     painter.drawText(foregroundRect, Qt::AlignCenter, text());
     painter.restore();
 }

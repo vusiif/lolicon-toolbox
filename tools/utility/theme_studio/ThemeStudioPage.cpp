@@ -8,6 +8,7 @@
 #include "theme/ThemePackage.h"
 
 #include <ElaComboBox.h>
+#include <ElaFlowLayout.h>
 #include <ElaLineEdit.h>
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
@@ -144,21 +145,21 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent, theme::ThemeManager* themeMana
     templateRow->addWidget(m_loadTemplateBtn);
     actionOuter->addLayout(templateRow);
 
-    auto* buttonsRow = new QHBoxLayout;
-    buttonsRow->setSpacing(8);
-    m_tryOnBtn = new ElaPushButton(actionCard);
+    auto* buttonsHost = new QWidget(actionCard);
+    auto* buttonsRow = new ElaFlowLayout(buttonsHost, 0, 8, 8);
+    buttonsRow->setContentsMargins(0, 0, 0, 0);
+    m_tryOnBtn = new ElaPushButton(buttonsHost);
     m_tryOnBtn->setObjectName(QStringLiteral("studioTryOnBtn"));
     m_tryOnBtn->setCheckable(true);
-    m_saveBtn = new ElaPushButton(actionCard);
+    m_saveBtn = new ElaPushButton(buttonsHost);
     m_saveBtn->setObjectName(QStringLiteral("studioSaveBtn"));
     ui::primaryButton(m_saveBtn);
-    m_exportBtn = new ElaPushButton(actionCard);
+    m_exportBtn = new ElaPushButton(buttonsHost);
     m_exportBtn->setObjectName(QStringLiteral("studioExportBtn"));
     buttonsRow->addWidget(m_tryOnBtn);
     buttonsRow->addWidget(m_saveBtn);
     buttonsRow->addWidget(m_exportBtn);
-    buttonsRow->addStretch(1);
-    actionOuter->addLayout(buttonsRow);
+    actionOuter->addWidget(buttonsHost);
 
     m_statusLabel = ui::label({}, 10, ui::Tone::Secondary, actionCard);
     m_statusLabel->setObjectName(QStringLiteral("studioStatusLabel"));
@@ -174,9 +175,9 @@ ThemeStudioPage::ThemeStudioPage(QWidget* parent, theme::ThemeManager* themeMana
     auto* previewGrid = new QGridLayout;
     previewGrid->setContentsMargins(0, 0, 0, 0);
     previewGrid->setSpacing(12);
-    m_previewLight = new ThemePreviewWidget(false, previewCard);
+    m_previewLight = new ui::ThemePreviewWidget(false, previewCard);
     m_previewLight->setObjectName(QStringLiteral("studioPreviewLight"));
-    m_previewDark = new ThemePreviewWidget(true, previewCard);
+    m_previewDark = new ui::ThemePreviewWidget(true, previewCard);
     m_previewDark->setObjectName(QStringLiteral("studioPreviewDark"));
     previewGrid->addWidget(m_previewLight, 0, 0);
     previewGrid->addWidget(m_previewDark, 0, 1);
@@ -362,17 +363,21 @@ QWidget* ThemeStudioPage::buildIdentityTab()
     m_shellCombo = new ElaComboBox(layoutCard);
     m_shellCombo->setObjectName(QStringLiteral("studioShellCombo"));
     m_shellCombo->addItem(QStringLiteral("Classic"), QStringLiteral("classic"));
-    m_shellCombo->addItem(QStringLiteral("Sidebar"), QStringLiteral("sidebar"));
+    m_shellCombo->addItem(QStringLiteral("Workbench (IDE + Status Bar)"), QStringLiteral("workbench"));
+    m_shellCombo->addItem(QStringLiteral("Top Nav (No Sidebar)"), QStringLiteral("top-nav"));
     m_shellCombo->addItem(QStringLiteral("Rail + Drawer"), QStringLiteral("rail-drawer"));
     m_shellCombo->addItem(QStringLiteral("Inset Canvas"), QStringLiteral("inset-canvas"));
+    m_shellCombo->addItem(QStringLiteral("Sidebar (Legacy)"), QStringLiteral("sidebar"));
     lform->addRow(m_shellLabel, m_shellCombo);
 
     m_homeLayoutLabel = ui::label({}, 10, ui::Tone::Secondary, layoutCard);
     m_homeLayoutCombo = new ElaComboBox(layoutCard);
     m_homeLayoutCombo->setObjectName(QStringLiteral("studioHomeLayoutCombo"));
     m_homeLayoutCombo->addItem(QStringLiteral("Cards"), QStringLiteral("cards"));
+    m_homeLayoutCombo->addItem(QStringLiteral("Workbench"), QStringLiteral("workbench"));
     m_homeLayoutCombo->addItem(QStringLiteral("Chapters"), QStringLiteral("chapters"));
     m_homeLayoutCombo->addItem(QStringLiteral("Numbered Matrix"), QStringLiteral("matrix"));
+    m_homeLayoutCombo->addItem(QStringLiteral("Bento Hero"), QStringLiteral("bento"));
     m_homeLayoutCombo->addItem(QStringLiteral("Compact List"), QStringLiteral("list"));
     lform->addRow(m_homeLayoutLabel, m_homeLayoutCombo);
 
@@ -391,22 +396,40 @@ QWidget* ThemeStudioPage::buildIdentityTab()
     m_densityCombo->addItem(QStringLiteral("Spacious"), QStringLiteral("spacious"));
     lform->addRow(m_densityLabel, m_densityCombo);
 
-    auto* metricsRow = new QHBoxLayout;
-    metricsRow->setSpacing(8);
-    m_radiusSmLabel = ui::label({}, 9, ui::Tone::Secondary, layoutCard);
-    m_radiusSmSpin = new QSpinBox(layoutCard);
+    m_typographyLabel = ui::label({}, 10, ui::Tone::Secondary, layoutCard);
+    m_typographyCombo = new ElaComboBox(layoutCard);
+    m_typographyCombo->setObjectName(QStringLiteral("studioTypographyCombo"));
+    m_typographyCombo->addItem(QStringLiteral("Sans (Default)"), QStringLiteral("sans"));
+    m_typographyCombo->addItem(QStringLiteral("Serif (Editorial)"), QStringLiteral("serif"));
+    m_typographyCombo->addItem(QStringLiteral("Monospace (Technical)"), QStringLiteral("mono"));
+    lform->addRow(m_typographyLabel, m_typographyCombo);
+
+    m_buttonStyleLabel = ui::label({}, 10, ui::Tone::Secondary, layoutCard);
+    m_buttonStyleCombo = new ElaComboBox(layoutCard);
+    m_buttonStyleCombo->setObjectName(QStringLiteral("studioButtonStyleCombo"));
+    m_buttonStyleCombo->addItem(QStringLiteral("Fluent (Soft Shadow)"), QStringLiteral("fluent"));
+    m_buttonStyleCombo->addItem(QStringLiteral("Flat (1px Crisp Border)"), QStringLiteral("flat"));
+    m_buttonStyleCombo->addItem(QStringLiteral("Industrial (Sharp Hard Edge)"), QStringLiteral("industrial"));
+    m_buttonStyleCombo->addItem(QStringLiteral("Pill (Rounded Capsule)"), QStringLiteral("pill"));
+    lform->addRow(m_buttonStyleLabel, m_buttonStyleCombo);
+
+    auto* metricsHost = new QWidget(layoutCard);
+    auto* metricsRow = new ElaFlowLayout(metricsHost, 0, 8, 8);
+    metricsRow->setContentsMargins(0, 0, 0, 0);
+    m_radiusSmLabel = ui::label({}, 9, ui::Tone::Secondary, metricsHost);
+    m_radiusSmSpin = new QSpinBox(metricsHost);
     m_radiusSmSpin->setObjectName(QStringLiteral("studioRadiusSmSpin"));
     m_radiusSmSpin->setRange(0, 16);
-    m_radiusMdLabel = ui::label({}, 9, ui::Tone::Secondary, layoutCard);
-    m_radiusMdSpin = new QSpinBox(layoutCard);
+    m_radiusMdLabel = ui::label({}, 9, ui::Tone::Secondary, metricsHost);
+    m_radiusMdSpin = new QSpinBox(metricsHost);
     m_radiusMdSpin->setObjectName(QStringLiteral("studioRadiusMdSpin"));
     m_radiusMdSpin->setRange(0, 20);
-    m_radiusLgLabel = ui::label({}, 9, ui::Tone::Secondary, layoutCard);
-    m_radiusLgSpin = new QSpinBox(layoutCard);
+    m_radiusLgLabel = ui::label({}, 9, ui::Tone::Secondary, metricsHost);
+    m_radiusLgSpin = new QSpinBox(metricsHost);
     m_radiusLgSpin->setObjectName(QStringLiteral("studioRadiusLgSpin"));
     m_radiusLgSpin->setRange(0, 24);
-    m_borderWidthLabel = ui::label({}, 9, ui::Tone::Secondary, layoutCard);
-    m_borderWidthSpin = new QSpinBox(layoutCard);
+    m_borderWidthLabel = ui::label({}, 9, ui::Tone::Secondary, metricsHost);
+    m_borderWidthSpin = new QSpinBox(metricsHost);
     m_borderWidthSpin->setObjectName(QStringLiteral("studioBorderWidthSpin"));
     m_borderWidthSpin->setRange(0, 3);
     metricsRow->addWidget(m_radiusSmLabel);
@@ -417,8 +440,7 @@ QWidget* ThemeStudioPage::buildIdentityTab()
     metricsRow->addWidget(m_radiusLgSpin);
     metricsRow->addWidget(m_borderWidthLabel);
     metricsRow->addWidget(m_borderWidthSpin);
-    metricsRow->addStretch(1);
-    lform->addRow(metricsRow);
+    lform->addRow(metricsHost);
     layout->addWidget(layoutCard);
 
     auto bindText = [this](ElaLineEdit* edit, auto setter) {
@@ -460,6 +482,19 @@ QWidget* ThemeStudioPage::buildIdentityTab()
     connect(m_densityCombo, &QComboBox::currentIndexChanged, this, [this] {
         if (m_syncing) return;
         m_draft.layout.density = m_densityCombo->currentData().toString();
+        updatePreviewsAndAudits();
+    });
+    connect(m_typographyCombo, &QComboBox::currentIndexChanged, this, [this] {
+        if (m_syncing) return;
+        m_draft.metrics.typography = m_typographyCombo->currentData().toString();
+        updatePreviewsAndAudits();
+    });
+    connect(m_buttonStyleCombo, &QComboBox::currentIndexChanged, this, [this] {
+        if (m_syncing) return;
+        m_draft.metrics.buttonStyle = m_buttonStyleCombo->currentData().toString();
+        m_draft.metrics.shadowStyle = (m_draft.metrics.buttonStyle == QLatin1String("fluent"))
+            ? QStringLiteral("subtle")
+            : QStringLiteral("none");
         updatePreviewsAndAudits();
     });
     connect(m_radiusSmSpin, &QSpinBox::valueChanged, this, [this](const int v) {
@@ -826,6 +861,8 @@ void ThemeStudioPage::syncUiFromDraft()
     if (const int idx = m_homeLayoutCombo->findData(m_draft.layout.homeLayout); idx >= 0) m_homeLayoutCombo->setCurrentIndex(idx);
     m_sidebarWidthSpin->setValue(m_draft.layout.sidebarWidth);
     if (const int idx = m_densityCombo->findData(m_draft.layout.density); idx >= 0) m_densityCombo->setCurrentIndex(idx);
+    if (const int idx = m_typographyCombo->findData(m_draft.metrics.typography); idx >= 0) m_typographyCombo->setCurrentIndex(idx);
+    if (const int idx = m_buttonStyleCombo->findData(m_draft.metrics.buttonStyle); idx >= 0) m_buttonStyleCombo->setCurrentIndex(idx);
     m_radiusSmSpin->setValue(m_draft.metrics.radiusSm);
     m_radiusMdSpin->setValue(m_draft.metrics.radiusMd);
     m_radiusLgSpin->setValue(m_draft.metrics.radiusLg);
@@ -1053,6 +1090,8 @@ void ThemeStudioPage::retranslate()
     m_homeLayoutLabel->setText(tr("Home View"));
     m_sidebarWidthLabel->setText(tr("Sidebar Width"));
     m_densityLabel->setText(tr("Density"));
+    m_typographyLabel->setText(tr("Typography"));
+    m_buttonStyleLabel->setText(tr("Button Style"));
     m_radiusSmLabel->setText(tr("Radius Sm"));
     m_radiusMdLabel->setText(tr("Md"));
     m_radiusLgLabel->setText(tr("Lg"));

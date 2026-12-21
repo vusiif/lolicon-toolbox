@@ -1,10 +1,12 @@
 #include "ElaComboBoxStyle.h"
 
 #include "ElaApplication.h"
+#include <QApplication>
 #include <QDebug>
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleOption>
+#include <algorithm>
 
 #include "ElaTheme.h"
 ElaComboBoxStyle::ElaComboBoxStyle(QStyle* style)
@@ -154,10 +156,19 @@ void ElaComboBoxStyle::drawComplexControl(ComplexControl control, const QStyleOp
                                         : ElaThemeColor(_themeMode, BasicDisable));
             QRect comboBoxRect = copt->rect;
             comboBoxRect.adjust(_shadowBorderWidth, 1, -_shadowBorderWidth, -1);
-            painter->drawRoundedRect(comboBoxRect, 3, 3);
+            int comboRadius = 3;
+            if (qApp)
+            {
+                const QVariant globalR = qApp->property("tbInputRadius");
+                if (globalR.isValid()) comboRadius = std::clamp(globalR.toInt(), 0, 12);
+            }
+            painter->drawRoundedRect(comboBoxRect, comboRadius, comboRadius);
             // 底边线绘制
-            painter->setPen(ElaThemeColor(_themeMode, BasicBaseLine));
-            painter->drawLine(comboBoxRect.x() + 3, comboBoxRect.y() + comboBoxRect.height(), comboBoxRect.x() + comboBoxRect.width() - 3, comboBoxRect.y() + comboBoxRect.height());
+            if (!(qApp && qApp->property("tbNoShadow").toBool()))
+            {
+                painter->setPen(ElaThemeColor(_themeMode, BasicBaseLine));
+                painter->drawLine(comboBoxRect.x() + comboRadius, comboBoxRect.y() + comboBoxRect.height(), comboBoxRect.x() + comboBoxRect.width() - comboRadius, comboBoxRect.y() + comboBoxRect.height());
+            }
 
             //文字绘制
             if (!copt->editable)

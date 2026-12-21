@@ -8,6 +8,8 @@
 #include "Application.h"
 #include "MainWindow.h"
 #include "LazyToolPage.h"
+#include "UiTheme.h"
+#include "theme/ThemeManager.h"
 #include <ElaTheme.h>
 #include <QAbstractButton>
 #include <QAbstractScrollArea>
@@ -90,7 +92,15 @@ int main(int argc, char* argv[])
     });
     Application app(argc, argv);
     const auto args = QCoreApplication::arguments();
-    QDir out(args.size() > 1 ? args.at(1) : "ui-gallery");
+    const bool themesMode = args.contains(QStringLiteral("--themes"));
+    QString outPath = QStringLiteral("ui-gallery");
+    for (int i = 1; i < args.size(); ++i) {
+        if (!args.at(i).startsWith(QLatin1String("--"))) {
+            outPath = args.at(i);
+            break;
+        }
+    }
+    QDir out(outPath);
     out.mkpath(".");
     MainWindow* window = nullptr;
     for (auto* widget : QApplication::topLevelWidgets()) if ((window = qobject_cast<MainWindow*>(widget))) break;
@@ -98,6 +108,61 @@ int main(int argc, char* argv[])
     window->hide();
     window->setAttribute(Qt::WA_DontShowOnScreen);
     window->show();
+
+    if (themesMode) {
+        auto* mgr = ui::themeManager();
+        if (!mgr) { qCritical("UiGallery: ThemeManager not found"); return 1; }
+        const QStringList themeIds{
+            QStringLiteral("classic"),
+            QStringLiteral("obsidian-workbench"),
+            QStringLiteral("editorial-paper"),
+            QStringLiteral("braun-instrument"),
+            QStringLiteral("zenith-inset")
+        };
+        const QStringList pages{QStringLiteral("home"), QStringLiteral("settings")};
+        const QList<QSize> sizes{{1280, 800}, {640, 480}};
+        QJsonArray report;
+        for (const QString& tid : themeIds) {
+            mgr->setActiveTheme(tid, {});
+            settle(200);
+            for (const auto mode : {ElaThemeType::Light, ElaThemeType::Dark}) {
+                eTheme->setThemeMode(mode);
+                settle(320);
+                const QString modeStr = mode == ElaThemeType::Light ? QStringLiteral("light") : QStringLiteral("dark");
+                for (const auto& size : sizes) {
+                    window->resize(size);
+                    settle(160);
+                    for (const QString& pid : pages) {
+                        window->navigation(window->pageKey(pid));
+                        settle(220);
+                        const QString file = QStringLiteral("%1-%2-%3x%4-%5.png")
+                            .arg(tid, modeStr).arg(size.width()).arg(size.height()).arg(pid);
+                        window->grab().save(out.filePath(file));
+                        QWidget* page = nullptr;
+                        for (auto* candidate : window->findChildren<QWidget*>()) {
+                            if (candidate->property("ElaPageKey").toString() == window->pageKey(pid)) {
+                                page = candidate;
+                                break;
+                            }
+                        }
+                        report.append(QJsonObject{
+                            {"themeId", tid},
+                            {"mode", modeStr},
+                            {"size", QStringLiteral("%1x%2").arg(size.width()).arg(size.height())},
+                            {"page", pid},
+                            {"file", file},
+                            {"issues", page ? inspect(window, page) : QJsonArray{}}
+                        });
+                    }
+                }
+            }
+        }
+        QFile json(out.filePath("themes-report.json"));
+        if (!json.open(QIODevice::WriteOnly)) return 1;
+        json.write(QJsonDocument(report).toJson(QJsonDocument::Indented));
+        window->close();
+        return 0;
+    }
     QStringList ids{"home"};
     for (const auto* page : window->findChildren<LazyToolPage*>()) ids << page->objectName();
     ids << "settings";

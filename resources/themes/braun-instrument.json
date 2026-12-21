@@ -22,11 +22,13 @@
     "density": "compact"
   },
   "metrics": {
-    "radius_sm": 2,
-    "radius_md": 3,
-    "radius_lg": 4,
+    "radius_sm": 1,
+    "radius_md": 2,
+    "radius_lg": 2,
     "border_width": 1,
-    "shadow_style": "none"
+    "shadow_style": "none",
+    "typography": "mono",
+    "button_style": "industrial"
   },
   "accents": [
     {

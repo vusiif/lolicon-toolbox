@@ -9,8 +9,10 @@
 #include "SettingsPage.h"
 #include "ShellChrome.h"
 #include "UiTheme.h"
+#include <ElaAppBar.h>
 #include <ElaCentralStackedWidget.h>
 #include <ElaTheme.h>
+#include <ElaToolButton.h>
 #include <ElaNavigationBar.h>
 #ifdef Q_OS_WIN
 #include <ElaWinShadowHelper.h>
@@ -21,6 +23,8 @@
 #include <QShortcut>
 #include <QShowEvent>
 #include <QStyle>
+#include <QVBoxLayout>
+#include <algorithm>
 
 MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const NavigationManager& navigationConfig,
                        QWidget* parent, theme::ThemeManager* themeManager)
@@ -52,11 +56,22 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
         | ElaAppBarType::MaximizeButtonHint | ElaAppBarType::CloseButtonHint);
     // Adapt the two utility positions; Ela retains drag, resize and window controls.
     auto* bar = findChild<ElaAppBar*>();
+    m_sidebarToggle = bar ? bar->findChild<ElaToolButton*>(QStringLiteral("sidebarToggle")) : nullptr;
     auto* box = bar ? qobject_cast<QHBoxLayout*>(bar->layout()) : nullptr;
     auto* last = box && box->count() > 0 ? box->itemAt(box->count() - 1) : nullptr;
     auto* right = last ? qobject_cast<QHBoxLayout*>(last->layout()) : nullptr;
     if (auto* first = right && right->count() > 1 ? right->itemAt(0) : nullptr; first && first->layout()) right->insertLayout(1, right->takeAt(0)->layout());
     else qWarning("Toolbox: ElaAppBar layout changed; keeping the default title bar button order.");
+
+    if (bar) {
+        connect(bar, &ElaAppBar::navigationButtonClicked, this, [this] {
+            if (m_activeShell == QLatin1String("rail-drawer") && m_railDrawer) {
+                m_railDrawer->setDrawerExpanded(!m_railDrawer->isDrawerExpanded());
+            } else if (m_activeShell == QLatin1String("workbench") && m_workbenchSidebar) {
+                m_workbenchSidebar->setVisible(!m_workbenchSidebar->isVisible());
+            }
+        });
+    }
 
     connect(eTheme, &ElaTheme::themeModeChanged, &settings, [&settings](const ElaThemeType::ThemeMode mode) {
         if (mode != settings.themeMode()) settings.setThemeMode(mode);
@@ -77,6 +92,10 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     if (addPageNode(tr("Home"), m_homePage, ElaIconType::House) == ElaNavigationType::Success)
         m_pageKeys.insert("home", m_homePage->property("ElaPageKey").toString());
     connect(m_homePage, &HomePage::toolSelected, this, &MainWindow::navigateToPageId);
+    connect(m_homePage, &HomePage::openThemeStudioRequested, this, [this] {
+        navigateToPageId(QStringLiteral("utility.theme_studio"));
+    });
+    connect(m_homePage, &HomePage::commandPaletteRequested, this, &MainWindow::openCommandPalette);
 
     const QString firstPageKey = populateNavigationGroups();
 
@@ -85,10 +104,26 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     addFooterNode(tr("Settings"), m_settingsPage, key, 0, ElaIconType::Gear);
     m_pageKeys.insert("settings", key);
 
-    m_shellTopBar = new ShellTopBar(this);
+    // Top chrome container holds ShellTopBar and TopNavBar (swapped cleanly by active shell).
+    m_topChromeHost = new QWidget(this);
+    m_topChromeHost->setObjectName(QStringLiteral("shellTopChromeHost"));
+    m_topChromeHost->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* topChromeLayout = new QVBoxLayout(m_topChromeHost);
+    topChromeLayout->setContentsMargins(0, 0, 0, 0);
+    topChromeLayout->setSpacing(0);
+
+    m_shellTopBar = new ShellTopBar(m_topChromeHost);
     m_shellTopBar->setToolCount(m_toolNames.size());
     m_shellTopBar->hide();
-    setCentralCustomWidget(m_shellTopBar);
+    topChromeLayout->addWidget(m_shellTopBar);
+
+    m_topNavBar = new TopNavBar(m_tools, m_navigation, m_topChromeHost);
+    m_topNavBar->hide();
+    topChromeLayout->addWidget(m_topNavBar);
+
+    m_topChromeHost->hide();
+    setCentralCustomWidget(m_topChromeHost);
+
     connect(m_shellTopBar, &ShellTopBar::homeRequested, this, [this] { navigateToPageId(QStringLiteral("home")); });
     connect(m_shellTopBar, &ShellTopBar::commandPaletteRequested, this, &MainWindow::openCommandPalette);
     connect(m_shellTopBar, &ShellTopBar::accentSelected, this, [this](const QString& accentId) {
@@ -96,15 +131,39 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
         m_settings.setActiveAccentId(accentId);
         m_themeManager->setActiveAccent(accentId);
     });
+    connect(m_topNavBar, &TopNavBar::pageSelected, this, &MainWindow::navigateToPageId);
+    connect(m_topNavBar, &TopNavBar::commandPaletteRequested, this, &MainWindow::openCommandPalette);
 
+    // Left custom shells (locked width, stretch factor 0) + bottom ShellStatusBar.
     m_railDrawer = new RailDrawerBar(m_tools, m_navigation, this);
     m_railDrawer->hide();
+    m_workbenchSidebar = new WorkbenchSidebar(m_tools, m_navigation, this);
+    m_workbenchSidebar->hide();
+    m_shellStatusBar = new ShellStatusBar(this);
+    m_shellStatusBar->hide();
+
     if (auto* navCentral = findChild<QWidget*>(QStringLiteral("ElaWindowNavigationCentralWidget"))) {
         if (auto* hbox = qobject_cast<QHBoxLayout*>(navCentral->layout())) {
-            hbox->insertWidget(0, m_railDrawer);
+            hbox->insertWidget(0, m_workbenchSidebar, 0);
+            hbox->insertWidget(0, m_railDrawer, 0);
+            if (auto* elaNav = findChild<ElaNavigationBar*>()) {
+                hbox->setStretchFactor(elaNav, 0);
+            }
+            if (hbox->count() > 0) {
+                if (auto* centralStack = qobject_cast<ElaCentralStackedWidget*>(hbox->itemAt(hbox->count() - 1)->widget())) {
+                    hbox->setStretchFactor(centralStack, 1);
+                    if (auto* centralLayout = qobject_cast<QVBoxLayout*>(centralStack->layout())) {
+                        centralLayout->setStretchFactor(m_topChromeHost, 0);
+                        centralLayout->setStretchFactor(centralStack->getContainerStackedWidget(), 1);
+                        centralLayout->addWidget(m_shellStatusBar, 0);
+                    }
+                }
+            }
         }
     }
     connect(m_railDrawer, &RailDrawerBar::pageSelected, this, &MainWindow::navigateToPageId);
+    connect(m_workbenchSidebar, &WorkbenchSidebar::pageSelected, this, &MainWindow::navigateToPageId);
+    connect(m_shellStatusBar, &ShellStatusBar::commandPaletteRequested, this, &MainWindow::openCommandPalette);
 
     connect(m_settingsPage, &SettingsPage::navigationResetRequested, this, [this] {
         m_navigation = m_defaultNavigation;
@@ -222,6 +281,8 @@ void MainWindow::rebuildNavigationTree()
     populateNavigationGroups();
     if (m_homePage) m_homePage->reloadNavigation(m_tools, m_navigation);
     if (m_railDrawer) m_railDrawer->reloadNavigation(m_tools, m_navigation);
+    if (m_workbenchSidebar) m_workbenchSidebar->reloadNavigation(m_tools, m_navigation);
+    if (m_topNavBar) m_topNavBar->reloadNavigation(m_tools, m_navigation);
     if (m_shellTopBar) m_shellTopBar->setToolCount(m_toolNames.size());
     if (m_settingsPage) m_settingsPage->refreshNavigationView();
 
@@ -250,7 +311,8 @@ void MainWindow::navigateToPageId(const QString& pageId)
 void MainWindow::syncChromeCurrentPage(const QString& pageId)
 {
     if (m_railDrawer) m_railDrawer->setCurrentPage(pageId);
-    if (!m_shellTopBar) return;
+    if (m_workbenchSidebar) m_workbenchSidebar->setCurrentPage(pageId);
+    if (m_topNavBar) m_topNavBar->setCurrentPage(pageId);
 
     QString groupTitle;
     QString pageTitle;
@@ -267,7 +329,15 @@ void MainWindow::syncChromeCurrentPage(const QString& pageId)
             pageTitle = QCoreApplication::translate("Tools", tname.toUtf8().constData());
         }
     }
-    m_shellTopBar->setBreadcrumb(pageId, groupTitle, pageTitle);
+    if (m_shellTopBar) {
+        m_shellTopBar->setBreadcrumb(pageId, groupTitle, pageTitle);
+    }
+    if (m_shellStatusBar) {
+        const QString themeName = m_themeManager
+            ? m_themeManager->activeTheme().localizedName(m_settings.locale())
+            : QStringLiteral("Classic");
+        m_shellStatusBar->setContext(pageId, pageTitle, m_toolNames.size(), themeName);
+    }
 }
 
 void MainWindow::applyActiveThemeLayout()
@@ -277,22 +347,30 @@ void MainWindow::applyActiveThemeLayout()
 
     const auto& active = m_themeManager->activeTheme();
     const QString shell = active.layout.shell;
+    m_activeShell = shell;
+
+    const bool isWorkbench = (shell == QLatin1String("workbench"));
+    const bool isTopNav = (shell == QLatin1String("top-nav"));
     const bool isRailDrawer = (shell == QLatin1String("rail-drawer"));
     const bool isInset = (shell == QLatin1String("inset-canvas"));
+    const bool usesElaNav = !isWorkbench && !isTopNav && !isRailDrawer;
 
-    if (!isRailDrawer && active.layout.sidebarWidth >= 180 && active.layout.sidebarWidth <= 320) {
+    if (usesElaNav && active.layout.sidebarWidth >= 180 && active.layout.sidebarWidth <= 320) {
         setNavigationBarWidth(active.layout.sidebarWidth);
     }
 
-    setIsNavigationBarEnable(!isRailDrawer);
+    setIsNavigationBarEnable(usesElaNav);
     if (m_railDrawer) m_railDrawer->setVisible(isRailDrawer);
+    if (m_workbenchSidebar) m_workbenchSidebar->setVisible(isWorkbench);
+    if (m_shellStatusBar) m_shellStatusBar->setVisible(isWorkbench);
+    if (m_sidebarToggle) m_sidebarToggle->setVisible(!isTopNav);
 
     if (auto* navCentral = findChild<QWidget*>(QStringLiteral("ElaWindowNavigationCentralWidget"))) {
         if (auto* hbox = qobject_cast<QHBoxLayout*>(navCentral->layout())) {
             if (isInset) {
-                hbox->setContentsMargins(6, 4, 10, 10);
-                hbox->setSpacing(8);
-            } else if (isRailDrawer) {
+                hbox->setContentsMargins(12, 8, 12, 12);
+                hbox->setSpacing(10);
+            } else if (isRailDrawer || isWorkbench || isTopNav) {
                 hbox->setContentsMargins(0, 0, 0, 0);
                 hbox->setSpacing(0);
             } else {
@@ -301,9 +379,10 @@ void MainWindow::applyActiveThemeLayout()
             }
             if (hbox->count() > 0) {
                 if (auto* centralStack = qobject_cast<ElaCentralStackedWidget*>(hbox->itemAt(hbox->count() - 1)->widget())) {
+                    hbox->setStretchFactor(centralStack, 1);
                     centralStack->setProperty("tbInsetCanvas", isInset);
-                    centralStack->setProperty("tbInsetRadius", active.metrics.radiusLg);
-                    centralStack->setIsHasRadius(!isRailDrawer);
+                    centralStack->setProperty("tbInsetRadius", qMax(14, active.metrics.radiusLg));
+                    centralStack->setIsHasRadius(usesElaNav);
                     centralStack->update();
                 }
             }
@@ -313,6 +392,13 @@ void MainWindow::applyActiveThemeLayout()
     if (m_shellTopBar) {
         m_shellTopBar->setToolCount(m_toolNames.size());
         m_shellTopBar->setShellMode(shell, active, m_themeManager->activeAccentId());
+    }
+    if (m_topNavBar) {
+        m_topNavBar->setVisible(isTopNav);
+    }
+    if (m_topChromeHost) {
+        const bool showTopHost = isTopNav || (shell != QLatin1String("classic"));
+        m_topChromeHost->setVisible(showTopHost);
     }
 
     if (m_homePage && m_lastAppliedHomeLayout != active.layout.homeLayout) {
@@ -341,7 +427,10 @@ void MainWindow::retranslate()
     for (auto it = m_toolNames.cbegin(); it != m_toolNames.cend(); ++it)
         setNavigationNodeTitle(pageKey(it.key()), QCoreApplication::translate("Tools", it.value().toUtf8().constData()));
     if (m_railDrawer) m_railDrawer->retranslate();
+    if (m_workbenchSidebar) m_workbenchSidebar->retranslate();
+    if (m_topNavBar) m_topNavBar->retranslate();
     if (m_shellTopBar) m_shellTopBar->retranslate();
+    if (m_shellStatusBar) m_shellStatusBar->retranslate();
     syncChromeCurrentPage(m_pageKeys.key(getCurrentNavigationPageKey()));
 }
 

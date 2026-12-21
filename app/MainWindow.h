@@ -4,12 +4,16 @@
 #include <QMap>
 class AppSettings;
 class CommandPalette;
+class ElaToolButton;
 class ToolRegistry;
 class HomePage;
 class LazyToolPage;
 class RailDrawerBar;
 class SettingsPage;
+class ShellStatusBar;
 class ShellTopBar;
+class TopNavBar;
+class WorkbenchSidebar;
 namespace theme { class ThemeManager; }
 class MainWindow : public ElaWindow
 {
@@ -45,8 +49,14 @@ private:
     HomePage* m_homePage = nullptr;
     SettingsPage* m_settingsPage = nullptr;
     CommandPalette* m_commandPalette = nullptr;
+    ElaToolButton* m_sidebarToggle = nullptr;
     RailDrawerBar* m_railDrawer = nullptr;
+    WorkbenchSidebar* m_workbenchSidebar = nullptr;
+    QWidget* m_topChromeHost = nullptr;
     ShellTopBar* m_shellTopBar = nullptr;
+    TopNavBar* m_topNavBar = nullptr;
+    ShellStatusBar* m_shellStatusBar = nullptr;
+    QString m_activeShell = QStringLiteral("classic");
     QString m_lastAppliedHomeLayout;
     bool m_rebuildingNav = false;
 };

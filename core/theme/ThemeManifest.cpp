@@ -380,6 +380,8 @@ QJsonObject ThemeManifest::toJson() const {
     metricsObj.insert(QStringLiteral("radius_lg"), metrics.radiusLg);
     metricsObj.insert(QStringLiteral("border_width"), metrics.borderWidth);
     metricsObj.insert(QStringLiteral("shadow_style"), metrics.shadowStyle);
+    metricsObj.insert(QStringLiteral("typography"), metrics.typography);
+    metricsObj.insert(QStringLiteral("button_style"), metrics.buttonStyle);
     obj.insert(QStringLiteral("metrics"), metricsObj);
 
     if (!accents.isEmpty()) {
@@ -461,6 +463,7 @@ std::optional<ThemeManifest> ThemeManifest::fromJson(const QJsonObject& obj,
                                   .toString(QStringLiteral("classic"))
                                   .trimmed();
         if (shell == QLatin1String("classic") || shell == QLatin1String("sidebar") ||
+            shell == QLatin1String("workbench") || shell == QLatin1String("top-nav") ||
             shell == QLatin1String("rail-drawer") || shell == QLatin1String("inset-canvas")) {
             manifest.layout.shell = shell;
         } else {
@@ -473,8 +476,9 @@ std::optional<ThemeManifest> ThemeManifest::fromJson(const QJsonObject& obj,
         const QString homeLayout = layoutObj.value(QStringLiteral("home_layout"))
                                        .toString(QStringLiteral("cards"))
                                        .trimmed();
-        if (homeLayout == QLatin1String("cards") || homeLayout == QLatin1String("chapters") ||
-            homeLayout == QLatin1String("matrix") || homeLayout == QLatin1String("list")) {
+        if (homeLayout == QLatin1String("cards") || homeLayout == QLatin1String("workbench") ||
+            homeLayout == QLatin1String("chapters") || homeLayout == QLatin1String("matrix") ||
+            homeLayout == QLatin1String("bento") || homeLayout == QLatin1String("list")) {
             manifest.layout.homeLayout = homeLayout;
         } else {
             if (warnings) {
@@ -519,6 +523,26 @@ std::optional<ThemeManifest> ThemeManifest::fromJson(const QJsonObject& obj,
             manifest.metrics.shadowStyle = shadow;
         } else if (warnings) {
             warnings->append(QStringLiteral("Unknown shadow_style '%1'; falling back to 'subtle'.").arg(shadow));
+        }
+
+        const QString typography = metricsObj.value(QStringLiteral("typography"))
+                                       .toString(QStringLiteral("sans"))
+                                       .trimmed();
+        if (typography == QLatin1String("sans") || typography == QLatin1String("serif") ||
+            typography == QLatin1String("mono")) {
+            manifest.metrics.typography = typography;
+        } else if (warnings) {
+            warnings->append(QStringLiteral("Unknown typography '%1'; falling back to 'sans'.").arg(typography));
+        }
+
+        const QString buttonStyle = metricsObj.value(QStringLiteral("button_style"))
+                                        .toString(QStringLiteral("fluent"))
+                                        .trimmed();
+        if (buttonStyle == QLatin1String("fluent") || buttonStyle == QLatin1String("flat") ||
+            buttonStyle == QLatin1String("industrial") || buttonStyle == QLatin1String("pill")) {
+            manifest.metrics.buttonStyle = buttonStyle;
+        } else if (warnings) {
+            warnings->append(QStringLiteral("Unknown button_style '%1'; falling back to 'fluent'.").arg(buttonStyle));
         }
     }
 

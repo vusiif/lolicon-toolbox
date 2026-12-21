@@ -57,6 +57,8 @@ struct ThemeMetrics {
     int radiusLg = 8;
     int borderWidth = 1;
     QString shadowStyle = QStringLiteral("subtle");
+    QString typography = QStringLiteral("sans");
+    QString buttonStyle = QStringLiteral("fluent");
 };
 
 struct ThemeLayout {

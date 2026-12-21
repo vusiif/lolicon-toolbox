@@ -2,9 +2,13 @@
 #include "theme/ThemeColorMath.h"
 #include "theme/ThemeManager.h"
 #include <ElaTheme.h>
+#include <ElaComboBox.h>
+#include <ElaLineEdit.h>
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
 #include <QApplication>
+#include <QFont>
+#include <QFontDatabase>
 #include <QLabel>
 #include <QFrame>
 #include <QPainter>
@@ -79,6 +83,8 @@ void syncElaThemeMode(const ElaThemeType::ThemeMode mode, const theme::ThemePale
     const QColor selectedHoverAlpha = QColor(p.primary.red(), p.primary.green(), p.primary.blue(), isDark ? 72 : 48);
     const QColor hoverAlpha = QColor(p.textPrimary.red(), p.textPrimary.green(), p.textPrimary.blue(), isDark ? 18 : 14);
     const QColor pressAlpha = QColor(p.textPrimary.red(), p.textPrimary.green(), p.textPrimary.blue(), isDark ? 28 : 22);
+    const QColor baseAlpha = p.surfaceBg;
+    const QColor disableBg = theme::ThemeColorMath::blend(p.surfaceBg, p.wellBg, 0.55);
 
     eTheme->setThemeColor(mode, ElaThemeType::WindowBase, p.shellBg);
     eTheme->setThemeColor(mode, ElaThemeType::WindowCentralStackBase, p.canvasBg);
@@ -89,8 +95,11 @@ void syncElaThemeMode(const ElaThemeType::ThemeMode mode, const theme::ThemePale
     eTheme->setThemeColor(mode, ElaThemeType::DialogBase, p.surfaceBg);
     eTheme->setThemeColor(mode, ElaThemeType::DialogLayoutArea, p.wellBg);
     eTheme->setThemeColor(mode, ElaThemeType::BasicBase, p.surfaceBg);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicBaseAlpha, baseAlpha);
     eTheme->setThemeColor(mode, ElaThemeType::BasicBaseDeep, p.wellBg);
     eTheme->setThemeColor(mode, ElaThemeType::BasicBaseLine, p.border);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicHemline, p.borderStrong);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicDisable, disableBg);
     eTheme->setThemeColor(mode, ElaThemeType::BasicHover, hoverBg);
     eTheme->setThemeColor(mode, ElaThemeType::BasicPress, pressBg);
     eTheme->setThemeColor(mode, ElaThemeType::BasicBorder, p.border);
@@ -357,6 +366,62 @@ void applyPalette()
     qApp->setPalette(palette);
 
     applyGlobalStyleSheet();
+
+    const auto m = currentMetrics();
+    const bool noShadow = (m.shadowStyle == QLatin1String("none"))
+        || (m.buttonStyle == QLatin1String("flat"))
+        || (m.buttonStyle == QLatin1String("industrial"))
+        || (m.buttonStyle == QLatin1String("pill"));
+    const int btnRadius = (m.buttonStyle == QLatin1String("industrial"))
+        ? std::min(m.radiusSm, 2)
+        : (m.buttonStyle == QLatin1String("pill") ? 18 : m.radiusMd);
+    const int inputRadius = (m.buttonStyle == QLatin1String("industrial"))
+        ? std::min(m.radiusSm, 2)
+        : m.radiusMd;
+
+    if (qApp) {
+        qApp->setProperty("tbButtonStyle", m.buttonStyle);
+        qApp->setProperty("tbNoShadow", noShadow);
+        qApp->setProperty("tbButtonRadius", btnRadius);
+        qApp->setProperty("tbInputRadius", inputRadius);
+    }
+
+    // Hot-refresh all live ElaPushButton / ElaComboBox / ElaLineEdit widgets so switching
+    // between themes never leaves stale constructor-copied colors or radii behind.
+    const QColor lBase = ElaThemeColor(ElaThemeType::Light, BasicBase);
+    const QColor lHover = ElaThemeColor(ElaThemeType::Light, BasicHover);
+    const QColor lPress = ElaThemeColor(ElaThemeType::Light, BasicPress);
+    const QColor lText = ElaThemeColor(ElaThemeType::Light, BasicText);
+    const QColor dBase = ElaThemeColor(ElaThemeType::Dark, BasicBase);
+    const QColor dHover = ElaThemeColor(ElaThemeType::Dark, BasicHover);
+    const QColor dPress = ElaThemeColor(ElaThemeType::Dark, BasicPress);
+    const QColor dText = ElaThemeColor(ElaThemeType::Dark, BasicText);
+
+    for (auto* w : QApplication::allWidgets()) {
+        if (!w) continue;
+        if (auto* btn = qobject_cast<ElaPushButton*>(w)) {
+            btn->setBorderRadius(btnRadius);
+            if (!btn->property("tbPrimaryBound").toBool() && !btn->property("tbSegBound").toBool()) {
+                btn->setProperty("tbPrimaryFill", false);
+                btn->setLightDefaultColor(lBase);
+                btn->setLightHoverColor(lHover);
+                btn->setLightPressColor(lPress);
+                btn->setLightTextColor(lText);
+                btn->setDarkDefaultColor(dBase);
+                btn->setDarkHoverColor(dHover);
+                btn->setDarkPressColor(dPress);
+                btn->setDarkTextColor(dText);
+            }
+            btn->update();
+        } else if (auto* combo = qobject_cast<ElaComboBox*>(w)) {
+            combo->setBorderRadius(inputRadius);
+            combo->update();
+        } else if (auto* edit = qobject_cast<ElaLineEdit*>(w)) {
+            edit->setBorderRadius(inputRadius);
+            edit->update();
+        }
+    }
+
     broadcaster().notifyAll();
     for (auto* w : QApplication::topLevelWidgets()) {
         if (w) w->update();
@@ -387,6 +452,38 @@ theme::ThemePalette ui::activePalette()
 theme::ThemeMetrics ui::activeMetrics()
 {
     return currentMetrics();
+}
+
+QFont ui::headingFont(const int pointSize, const bool bold)
+{
+    const QString typo = currentMetrics().typography;
+    QFont f = qApp ? qApp->font() : QFont();
+    if (typo == QLatin1String("serif")) {
+        f.setFamilies({QStringLiteral("Georgia"), QStringLiteral("Noto Serif SC"),
+                       QStringLiteral("Source Han Serif SC"), QStringLiteral("SimSun"),
+                       QStringLiteral("Times New Roman")});
+        f.setStyleHint(QFont::Serif);
+    } else if (typo == QLatin1String("mono")) {
+        f.setFamilies({QStringLiteral("Cascadia Mono"), QStringLiteral("Consolas"),
+                       QStringLiteral("Sarasa Fixed SC"), QStringLiteral("Courier New")});
+        f.setStyleHint(QFont::Monospace);
+    } else {
+        f.setStyleHint(QFont::SansSerif);
+    }
+    f.setPointSize(pointSize);
+    f.setBold(bold);
+    return f;
+}
+
+QFont ui::monoFont(const int pointSize, const bool bold)
+{
+    QFont f;
+    f.setFamilies({QStringLiteral("Cascadia Mono"), QStringLiteral("Consolas"),
+                   QStringLiteral("Sarasa Fixed SC"), QStringLiteral("Courier New")});
+    f.setStyleHint(QFont::Monospace);
+    f.setPointSize(pointSize);
+    f.setBold(bold);
+    return f;
 }
 
 QIcon ui::appIcon(const QColor& accent)
@@ -533,6 +630,7 @@ namespace {
 void applyPrimaryButtonColors(ElaPushButton* button)
 {
     if (!button) return;
+    button->setProperty("tbPrimaryFill", true);
     button->setLightDefaultColor(ElaThemeColor(ElaThemeType::Light, PrimaryNormal));
     button->setLightHoverColor(ElaThemeColor(ElaThemeType::Light, PrimaryHover));
     button->setLightPressColor(ElaThemeColor(ElaThemeType::Light, PrimaryPress));
@@ -547,6 +645,7 @@ void applyPrimaryButtonColors(ElaPushButton* button)
 void applySegmentedButtonColors(ElaPushButton* button, const bool selected)
 {
     if (!button) return;
+    button->setProperty("tbPrimaryFill", selected);
     for (const auto mode : {ElaThemeType::Light, ElaThemeType::Dark}) {
         const auto base = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryNormal : ElaThemeType::BasicBase);
         const auto hover = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryHover : ElaThemeType::BasicHover);

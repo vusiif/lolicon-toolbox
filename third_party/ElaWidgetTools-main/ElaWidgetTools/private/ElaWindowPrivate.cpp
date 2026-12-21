@@ -23,7 +23,7 @@ ElaWindowPrivate::~ElaWindowPrivate()
 
 void ElaWindowPrivate::onNavigationButtonClicked()
 {
-    if (_isNavigationBarFloat)
+    if (!_isNavigationEnable || _isNavigationBarFloat)
     {
         return;
     }

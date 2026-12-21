@@ -4,13 +4,13 @@
 
 #include <QWidget>
 
-namespace theme_studio {
+namespace ui {
 
 class ThemePreviewWidget : public QWidget {
     Q_OBJECT
 
 public:
-    explicit ThemePreviewWidget(bool darkMode, QWidget* parent = nullptr);
+    explicit ThemePreviewWidget(bool darkMode, QWidget* parent = nullptr, bool compact = false);
 
     void setManifest(const theme::ThemeManifest& manifest, const QString& accentId = {});
     void setDarkMode(bool darkMode);
@@ -26,6 +26,7 @@ private:
     theme::ThemeManifest m_manifest;
     QString m_accentId;
     bool m_darkMode = false;
+    bool m_compact = false;
 };
 
-}  // namespace theme_studio
+}  // namespace ui

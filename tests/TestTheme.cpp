@@ -346,6 +346,46 @@ void TestTheme::manifestRoundTripAndValidation() {
     QCOMPARE(nestedParsed->layout.homeLayout, QStringLiteral("chapters"));
     QCOMPARE(nestedParsed->layout.density, QStringLiteral("spacious"));
     QCOMPARE(nestedParsed->metrics.shadowStyle, QStringLiteral("soft"));
+    QCOMPARE(nestedParsed->metrics.typography, QStringLiteral("sans"));
+    QCOMPARE(nestedParsed->metrics.buttonStyle, QStringLiteral("fluent"));
+
+    // Extended v1.1 shells, home layouts, typography, and button styles parse cleanly.
+    for (const auto& [shell, home, typo, btn] : QList<std::tuple<QString, QString, QString, QString>>{
+             {QStringLiteral("workbench"), QStringLiteral("workbench"), QStringLiteral("mono"), QStringLiteral("flat")},
+             {QStringLiteral("top-nav"), QStringLiteral("chapters"), QStringLiteral("serif"), QStringLiteral("flat")},
+             {QStringLiteral("rail-drawer"), QStringLiteral("matrix"), QStringLiteral("mono"), QStringLiteral("industrial")},
+             {QStringLiteral("inset-canvas"), QStringLiteral("bento"), QStringLiteral("sans"), QStringLiteral("pill")}}) {
+        QJsonObject ext = original.toJson();
+        QJsonObject lObj = ext.value(QStringLiteral("layout")).toObject();
+        lObj.insert(QStringLiteral("shell"), shell);
+        lObj.insert(QStringLiteral("home_layout"), home);
+        ext.insert(QStringLiteral("layout"), lObj);
+        QJsonObject mObj = ext.value(QStringLiteral("metrics")).toObject();
+        mObj.insert(QStringLiteral("typography"), typo);
+        mObj.insert(QStringLiteral("button_style"), btn);
+        ext.insert(QStringLiteral("metrics"), mObj);
+        QStringList extWarnings;
+        const auto extParsed = ThemeManifest::fromJson(ext, &err, &extWarnings);
+        QVERIFY2(extParsed.has_value(), qPrintable(err));
+        QVERIFY(extWarnings.isEmpty());
+        QCOMPARE(extParsed->layout.shell, shell);
+        QCOMPARE(extParsed->layout.homeLayout, home);
+        QCOMPARE(extParsed->metrics.typography, typo);
+        QCOMPARE(extParsed->metrics.buttonStyle, btn);
+    }
+
+    // Invalid typography / button_style fall back gracefully with warnings.
+    QJsonObject badMetrics = original.toJson();
+    QJsonObject bmObj = badMetrics.value(QStringLiteral("metrics")).toObject();
+    bmObj.insert(QStringLiteral("typography"), QStringLiteral("comic-sans"));
+    bmObj.insert(QStringLiteral("button_style"), QStringLiteral("3d-bevel"));
+    badMetrics.insert(QStringLiteral("metrics"), bmObj);
+    QStringList bmWarnings;
+    const auto bmParsed = ThemeManifest::fromJson(badMetrics, &err, &bmWarnings);
+    QVERIFY2(bmParsed.has_value(), qPrintable(err));
+    QCOMPARE(bmWarnings.size(), 2);
+    QCOMPARE(bmParsed->metrics.typography, QStringLiteral("sans"));
+    QCOMPARE(bmParsed->metrics.buttonStyle, QStringLiteral("fluent"));
 }
 
 void TestTheme::packageRoundTripAndOverwriteProtection() {

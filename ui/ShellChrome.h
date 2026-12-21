@@ -11,6 +11,7 @@
 #include <QWidget>
 
 class QLabel;
+class QLineEdit;
 class QPushButton;
 class QScrollArea;
 class QToolButton;
@@ -74,6 +75,123 @@ private:
     QMap<QString, QPushButton*> m_toolButtons;
 };
 
+class WorkbenchSidebar : public QFrame {
+    Q_OBJECT
+
+public:
+    WorkbenchSidebar(const ToolRegistry& tools, const NavigationManager& navigation, QWidget* parent = nullptr);
+
+    void reloadNavigation(const ToolRegistry& tools, const NavigationManager& navigation);
+    void setCurrentPage(const QString& pageId);
+    void retranslate();
+    void refreshTheme();
+
+signals:
+    void pageSelected(const QString& pageId);
+
+private:
+    struct GroupEntry {
+        NavigationGroup group;
+        QList<ToolDescriptor> tools;
+    };
+
+    void rebuildList();
+    void applyFilter();
+    void updateSelectionVisuals();
+
+    QList<GroupEntry> m_groups;
+    QString m_currentPageId = QStringLiteral("home");
+
+    QLineEdit* m_filterEdit = nullptr;
+    QPushButton* m_homeBtn = nullptr;
+    QScrollArea* m_scroll = nullptr;
+    QWidget* m_listHost = nullptr;
+    QVBoxLayout* m_listLayout = nullptr;
+    QList<QWidget*> m_groupHeaders;
+    QMap<QString, QWidget*> m_groupHeaderMap;
+    QMap<QString, QPushButton*> m_toolButtons;
+    QMap<QString, QString> m_toolGroupMap;
+    QMap<QString, QString> m_toolSearchKeys;
+    QPushButton* m_settingsBtn = nullptr;
+};
+
+class TopNavBar : public QFrame {
+    Q_OBJECT
+
+public:
+    TopNavBar(const ToolRegistry& tools, const NavigationManager& navigation, QWidget* parent = nullptr);
+
+    void reloadNavigation(const ToolRegistry& tools, const NavigationManager& navigation);
+    void setCurrentPage(const QString& pageId);
+    void retranslate();
+    void refreshTheme();
+
+signals:
+    void pageSelected(const QString& pageId);
+    void commandPaletteRequested();
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
+private:
+    struct GroupEntry {
+        NavigationGroup group;
+        QList<ToolDescriptor> tools;
+    };
+
+    void rebuildGroupButtons();
+    void openGroupMenu(const QString& groupId, QWidget* anchor);
+    void openOverflowMenu();
+    void updateResponsiveOverflow();
+    void updateSelectionVisuals();
+
+    QList<GroupEntry> m_groups;
+    QMap<QString, QString> m_toolToGroup;
+    QString m_currentPageId = QStringLiteral("home");
+    QString m_activeGroupId;
+
+    QPushButton* m_homeBtn = nullptr;
+    QWidget* m_tabsHost = nullptr;
+    QHBoxLayout* m_tabsLayout = nullptr;
+    QList<QPushButton*> m_groupButtons;
+    QList<QString> m_overflowGroupIds;
+    QToolButton* m_moreBtn = nullptr;
+    QPushButton* m_cmdBtn = nullptr;
+    QToolButton* m_settingsBtn = nullptr;
+};
+
+class ShellStatusBar : public QFrame {
+    Q_OBJECT
+
+public:
+    explicit ShellStatusBar(QWidget* parent = nullptr);
+
+    void setContext(const QString& pageId, const QString& pageTitle, int toolCount, const QString& themeName);
+    void retranslate();
+    void refreshTheme();
+
+signals:
+    void commandPaletteRequested();
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
+private:
+    void updateResponsiveItems();
+    QString m_pageId = QStringLiteral("home");
+    QString m_pageTitle;
+    QString m_themeName;
+    int m_toolCount = 0;
+
+    QLabel* m_dot = nullptr;
+    QLabel* m_routeLabel = nullptr;
+    QLabel* m_pageLabel = nullptr;
+    QLabel* m_offlineBadge = nullptr;
+    QLabel* m_modulesLabel = nullptr;
+    QLabel* m_themeLabel = nullptr;
+    QPushButton* m_cmdBtn = nullptr;
+};
+
 class ShellTopBar : public QFrame {
     Q_OBJECT
 
@@ -90,6 +208,9 @@ signals:
     void homeRequested();
     void commandPaletteRequested();
     void accentSelected(const QString& accentId);
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     void rebuildAccentDots();

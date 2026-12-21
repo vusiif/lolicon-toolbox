@@ -3,6 +3,7 @@
 #include "ai/AiService.h"
 class AppSettings;
 class ElaComboBox;
+class ElaFlowLayout;
 class QLabel;
 class QListWidget;
 class QPlainTextEdit;
@@ -81,6 +82,9 @@ private:
     ElaComboBox* m_language = nullptr;
     ElaComboBox* m_theme = nullptr;
     QLabel* m_uiThemeHeading = nullptr;
+    QWidget* m_themeCardHost = nullptr;
+    ElaFlowLayout* m_themeCardLayout = nullptr;
+    QList<QWidget*> m_themeCards;
     QLabel* m_uiThemeLabel = nullptr;
     QLabel* m_uiAccentLabel = nullptr;
     QLabel* m_uiThemeDesc = nullptr;

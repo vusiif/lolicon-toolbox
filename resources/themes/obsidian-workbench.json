@@ -7,26 +7,28 @@
     "zh_TW": "精密工程工作台"
   },
   "description": {
-    "en": "Cool slate neutral surfaces with crisp 1px borders and restrained teal accents.",
-    "zh_CN": "冷岩中性灰阶、1px 细腻描边与克制的青碧翡翠主色，冷静锋利。",
-    "zh_TW": "冷岩中性灰階、1px 細膩描邊與克制的青碧翡翠主色，冷靜鋒利。"
+    "en": "IDE-inspired developer workbench with filterable compact sidebar, bottom telemetry status bar, crisp 1px borders, and emerald teal accents.",
+    "zh_CN": "极客工程工作台：内置筛选侧栏、底部状态栏、冷岩灰阶 1px 细腻描边与青碧翡翠主色。",
+    "zh_TW": "極客工程工作台：內建篩選側欄、底部狀態列、冷岩灰階 1px 細膩描邊與青碧翡翠主色。"
   },
   "author": "Toolbox Official",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "min_app_version": "0.4.0",
   "default_mode": "dark",
   "layout": {
-    "shell": "sidebar",
-    "home_layout": "cards",
-    "sidebar_width": 228,
+    "shell": "workbench",
+    "home_layout": "workbench",
+    "sidebar_width": 236,
     "density": "compact"
   },
   "metrics": {
     "radius_sm": 4,
-    "radius_md": 6,
-    "radius_lg": 8,
+    "radius_md": 5,
+    "radius_lg": 6,
     "border_width": 1,
-    "shadow_style": "subtle"
+    "shadow_style": "none",
+    "typography": "mono",
+    "button_style": "flat"
   },
   "accents": [
     {

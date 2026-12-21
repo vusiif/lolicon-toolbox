@@ -7,26 +7,28 @@
     "zh_TW": "清透懸浮畫布艙"
   },
   "description": {
-    "en": "Tinted pine-slate frame cradling a rounded inset workspace with breadcrumb bar and 4 live accent presets.",
-    "zh_CN": "深海松烟微色温外框包裹大圆角悬浮画布，配面包屑顶栏与 4 套实时切换强调色。",
-    "zh_TW": "深海松煙微色溫外框包裹大圓角懸浮畫布，配麵包屑頂欄與 4 套即時切換強調色。"
+    "en": "Tinted pine-slate frame cradling a 14px rounded inset workspace, Bento Hero home dashboard, pill controls, and 4 live accent presets.",
+    "zh_CN": "深海松烟着色外框包裹 14px 大圆角悬浮画布舱、Bento 欢迎仪表盘、胶囊控件与 4 套实时强调色。",
+    "zh_TW": "深海松煙著色外框包裹 14px 大圓角懸浮畫布艙、Bento 歡迎儀表板、膠囊控制項與 4 套即時強調色。"
   },
   "author": "Toolbox Official",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "min_app_version": "0.4.0",
   "default_mode": "dark",
   "layout": {
     "shell": "inset-canvas",
-    "home_layout": "cards",
+    "home_layout": "bento",
     "sidebar_width": 232,
     "density": "comfortable"
   },
   "metrics": {
-    "radius_sm": 6,
-    "radius_md": 8,
-    "radius_lg": 12,
+    "radius_sm": 8,
+    "radius_md": 10,
+    "radius_lg": 14,
     "border_width": 1,
-    "shadow_style": "subtle"
+    "shadow_style": "subtle",
+    "typography": "sans",
+    "button_style": "pill"
   },
   "accents": [
     {

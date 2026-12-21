@@ -135,10 +135,17 @@ void TestThemeStudio::saveExportReimportAndUnsafeQssRejection()
     draft.name = {{QStringLiteral("en"), QStringLiteral("Aurora Lab")},
                   {QStringLiteral("zh_CN"), QStringLiteral("极光实验室")}};
     draft.author = QStringLiteral("Creator");
-    draft.layout.shell = QStringLiteral("inset-canvas");
-    draft.layout.homeLayout = QStringLiteral("matrix");
+    draft.layout.shell = QStringLiteral("top-nav");
+    draft.layout.homeLayout = QStringLiteral("bento");
+    draft.metrics.typography = QStringLiteral("serif");
+    draft.metrics.buttonStyle = QStringLiteral("pill");
     draft.overrideQss = QStringLiteral("QFrame[card=\"true\"] { border-color: {{primary}}; }");
     page.loadDraft(draft);
+    auto* typoCombo = page.findChild<ElaComboBox*>("studioTypographyCombo");
+    auto* btnStyleCombo = page.findChild<ElaComboBox*>("studioButtonStyleCombo");
+    QVERIFY(typoCombo && btnStyleCombo);
+    QCOMPARE(typoCombo->currentData().toString(), QStringLiteral("serif"));
+    QCOMPARE(btnStyleCombo->currentData().toString(), QStringLiteral("pill"));
 
     // Unsafe QSS must be blocked on save & export.
     auto* qssEdit = page.findChild<QPlainTextEdit*>("studioQssEdit");
@@ -170,8 +177,10 @@ void TestThemeStudio::saveExportReimportAndUnsafeQssRejection()
     const auto imported = freshMgr.importPackage(pkgPath, &err);
     QVERIFY2(imported.has_value(), qPrintable(err));
     QCOMPARE(imported->id, QStringLiteral("aurora-lab"));
-    QCOMPARE(imported->layout.shell, QStringLiteral("inset-canvas"));
-    QCOMPARE(imported->layout.homeLayout, QStringLiteral("matrix"));
+    QCOMPARE(imported->layout.shell, QStringLiteral("top-nav"));
+    QCOMPARE(imported->layout.homeLayout, QStringLiteral("bento"));
+    QCOMPARE(imported->metrics.typography, QStringLiteral("serif"));
+    QCOMPARE(imported->metrics.buttonStyle, QStringLiteral("pill"));
     QCOMPARE(imported->localizedName(QStringLiteral("zh_CN")), QStringLiteral("极光实验室"));
     QVERIFY(imported->overrideQss.contains(QStringLiteral("{{primary}}")));
 
