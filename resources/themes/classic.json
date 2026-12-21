@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "id": "classic",
+  "name": {
+    "en": "Classic Default",
+    "zh_CN": "经典默认",
+    "zh_TW": "經典預設"
+  },
+  "description": {
+    "en": "The original Toolbox appearance with standard Fluent accents and balanced density.",
+    "zh_CN": "Toolbox 原始经典外观，保留标准 Fluent 蓝与均衡密度。",
+    "zh_TW": "Toolbox 原始經典外觀，保留標準 Fluent 藍與均衡密度。"
+  },
+  "author": "Toolbox Official",
+  "version": "1.0.0",
+  "min_app_version": "0.4.0",
+  "default_mode": "system",
+  "layout": {
+    "shell": "classic",
+    "home_layout": "cards",
+    "sidebar_width": 220,
+    "density": "comfortable"
+  },
+  "metrics": {
+    "radius_sm": 4,
+    "radius_md": 6,
+    "radius_lg": 8,
+    "border_width": 1,
+    "shadow_style": "subtle"
+  },
+  "palettes": {
+    "light": {
+      "shell_bg": "#F3F3F3",
+      "canvas_bg": "#F9F9F9",
+      "surface_bg": "#FFFFFF",
+      "well_bg": "#F0F1F5",
+      "border": "#D9DCE0",
+      "border_strong": "#B8BDC4",
+      "text_primary": "#1A1C1E",
+      "text_secondary": "#5A6068",
+      "text_muted": "#666D75",
+      "primary": "#0067C0",
+      "primary_hover": "#005AA8",
+      "primary_text": "#FFFFFF",
+      "primary_tint": "#E8F3FC",
+      "primary_tint_text": "#004B8D",
+      "success": "#0F7B0F",
+      "danger": "#C42B1C",
+      "warning": "#9D5D00"
+    },
+    "dark": {
+      "shell_bg": "#1F1F1F",
+      "canvas_bg": "#242424",
+      "surface_bg": "#2C2C2C",
+      "well_bg": "#202025",
+      "border": "#3D3D42",
+      "border_strong": "#55555D",
+      "text_primary": "#F3F3F3",
+      "text_secondary": "#B6B8BE",
+      "text_muted": "#92959E",
+      "primary": "#0067C0",
+      "primary_hover": "#1975C5",
+      "primary_text": "#FFFFFF",
+      "primary_tint": "#173046",
+      "primary_tint_text": "#7CC4FF",
+      "success": "#6CCB5F",
+      "danger": "#FF6B6B",
+      "warning": "#F2B84B"
+    }
+  }
+}

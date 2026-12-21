@@ -30,5 +30,6 @@ private slots:
     void textStyleRestoreAiWorkflow();
     void voiceDesignerWorkflow();
     void characterArtWorkflow();
+    void themeAndNavigationWorkflow();
     void windowWorkflow();
 };

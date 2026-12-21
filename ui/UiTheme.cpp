@@ -1,4 +1,6 @@
 #include "UiTheme.h"
+#include "theme/ThemeColorMath.h"
+#include "theme/ThemeManager.h"
 #include <ElaTheme.h>
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
@@ -6,6 +8,7 @@
 #include <QLabel>
 #include <QFrame>
 #include <QPalette>
+#include <QPointer>
 #include <QStyle>
 #include <QTabWidget>
 #include <QTabBar>
@@ -13,17 +16,111 @@
 #include <QTableWidget>
 #include <QHeaderView>
 #include <QVBoxLayout>
+#include <QWidget>
 
 namespace {
-QColor color(const ElaThemeType::ThemeColor role) { return eTheme->getThemeColor(eTheme->getThemeMode(), role); }
+class ThemeBroadcaster : public QObject {
+public:
+    explicit ThemeBroadcaster(QObject* parent = nullptr) : QObject(parent) {}
+    void notifyAll() {
+        for (auto it = m_listeners.begin(); it != m_listeners.end();) {
+            if (!it->receiver) {
+                it = m_listeners.erase(it);
+                continue;
+            }
+            const auto cb = it->callback;
+            ++it;
+            if (cb) cb();
+        }
+    }
+    void addListener(QObject* receiver, std::function<void()> cb) {
+        if (!receiver || !cb) return;
+        m_listeners.append({QPointer<QObject>(receiver), std::move(cb)});
+    }
+private:
+    struct Entry {
+        QPointer<QObject> receiver;
+        std::function<void()> callback;
+    };
+    QList<Entry> m_listeners;
+};
+
+ThemeBroadcaster& broadcaster() {
+    static ThemeBroadcaster instance;
+    return instance;
+}
+
+QPointer<theme::ThemeManager> g_themeManager;
+
+theme::ThemePalette currentPalette(const bool dark) {
+    if (g_themeManager) return g_themeManager->effectivePalette(dark);
+    return dark ? theme::ThemePalette::classicDark() : theme::ThemePalette::classicLight();
+}
+
+theme::ThemeMetrics currentMetrics() {
+    if (g_themeManager) return g_themeManager->activeTheme().metrics;
+    return theme::ThemeMetrics{};
+}
+
+QColor color(const ElaThemeType::ThemeColor role) {
+    return eTheme->getThemeColor(eTheme->getThemeMode(), role);
+}
+
+void syncElaThemeMode(const ElaThemeType::ThemeMode mode, const theme::ThemePalette& p)
+{
+    const bool isDark = mode == ElaThemeType::Dark;
+    const QColor hoverBg = theme::ThemeColorMath::blend(p.surfaceBg, p.textPrimary, isDark ? 0.08 : 0.05);
+    const QColor pressBg = theme::ThemeColorMath::blend(p.surfaceBg, p.textPrimary, isDark ? 0.14 : 0.09);
+    const QColor primaryPress = theme::ThemeColorMath::blend(p.primaryHover, isDark ? Qt::black : Qt::black, 0.12);
+    const QColor disabledText = theme::ThemeColorMath::blend(p.textMuted, p.surfaceBg, 0.40);
+    const QColor selectedAlpha = QColor(p.primary.red(), p.primary.green(), p.primary.blue(), isDark ? 52 : 34);
+    const QColor selectedHoverAlpha = QColor(p.primary.red(), p.primary.green(), p.primary.blue(), isDark ? 72 : 48);
+    const QColor hoverAlpha = QColor(p.textPrimary.red(), p.textPrimary.green(), p.textPrimary.blue(), isDark ? 18 : 14);
+    const QColor pressAlpha = QColor(p.textPrimary.red(), p.textPrimary.green(), p.textPrimary.blue(), isDark ? 28 : 22);
+
+    eTheme->setThemeColor(mode, ElaThemeType::WindowBase, p.shellBg);
+    eTheme->setThemeColor(mode, ElaThemeType::WindowCentralStackBase, p.canvasBg);
+    eTheme->setThemeColor(mode, ElaThemeType::PopupBase, p.surfaceBg);
+    eTheme->setThemeColor(mode, ElaThemeType::PopupHover, hoverBg);
+    eTheme->setThemeColor(mode, ElaThemeType::PopupBorder, p.border);
+    eTheme->setThemeColor(mode, ElaThemeType::PopupBorderHover, p.borderStrong);
+    eTheme->setThemeColor(mode, ElaThemeType::DialogBase, p.surfaceBg);
+    eTheme->setThemeColor(mode, ElaThemeType::DialogLayoutArea, p.wellBg);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicBase, p.surfaceBg);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicBaseDeep, p.wellBg);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicHover, hoverBg);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicPress, pressBg);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicBorder, p.border);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicBorderDeep, p.borderStrong);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicBorderHover, p.borderStrong);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicText, p.textPrimary);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicTextInvert, p.primaryText);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicDetailsText, p.textSecondary);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicTextNoFocus, p.textSecondary);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicTextCategory, p.textMuted);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicTextDisable, disabledText);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicTextPress, p.textPrimary);
+    eTheme->setThemeColor(mode, ElaThemeType::PrimaryNormal, p.primary);
+    eTheme->setThemeColor(mode, ElaThemeType::PrimaryHover, p.primaryHover);
+    eTheme->setThemeColor(mode, ElaThemeType::PrimaryPress, primaryPress);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicIndicator, p.primary);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicHoverAlpha, hoverAlpha);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicPressAlpha, pressAlpha);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicSelectedAlpha, selectedAlpha);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicSelectedHoverAlpha, selectedHoverAlpha);
+    eTheme->setThemeColor(mode, ElaThemeType::ScrollBarHandle, p.borderStrong);
+    eTheme->setThemeColor(mode, ElaThemeType::StatusDanger, p.danger);
+}
 
 void refreshLabel(QLabel* label)
 {
+    const bool isDark = eTheme->getThemeMode() == ElaThemeType::Dark;
+    const auto p = currentPalette(isDark);
     const auto tone = static_cast<ui::Tone>(label->property("tone").toInt());
-    QColor foreground = color(ElaThemeType::BasicText);
-    if (tone == ui::Tone::Secondary) foreground = color(ElaThemeType::BasicDetailsText);
-    if (tone == ui::Tone::Danger) foreground = color(ElaThemeType::StatusDanger);
-    if (tone == ui::Tone::Success) foreground = eTheme->getThemeMode() == ElaThemeType::Light ? QColor("#0F7B0F") : QColor("#6CCB5F");
+    QColor foreground = p.textPrimary;
+    if (tone == ui::Tone::Secondary) foreground = p.textSecondary;
+    if (tone == ui::Tone::Danger) foreground = p.danger;
+    if (tone == ui::Tone::Success) foreground = p.success;
     auto palette = label->palette();
     palette.setColor(QPalette::WindowText, foreground);
     label->setPalette(palette);
@@ -33,29 +130,31 @@ void refreshLabel(QLabel* label)
 void applyGlobalStyleSheet()
 {
     const bool isDark = eTheme->getThemeMode() == ElaThemeType::Dark;
+    const auto p = currentPalette(isDark);
+    const auto m = currentMetrics();
 
-    const QString basicBorder = color(ElaThemeType::BasicBorder).name();
-    const QString basicText = color(ElaThemeType::BasicText).name();
-    const QString basicDetailsText = color(ElaThemeType::BasicDetailsText).name();
-    const QString primaryNormal = color(ElaThemeType::PrimaryNormal).name();
-    const QString selectedText = color(ElaThemeType::BasicTextInvert).name();
-    const QString inputBase = color(ElaThemeType::BasicBase).name();
-    const QString cardBg = color(ElaThemeType::PopupBase).name();
+    const QString basicBorder = p.border.name();
+    const QString basicText = p.textPrimary.name();
+    const QString basicDetailsText = p.textSecondary.name();
+    const QString primaryNormal = p.primary.name();
+    const QString selectedText = p.primaryText.name();
+    const QString inputBase = p.surfaceBg.name();
+    const QString cardBg = p.surfaceBg.name();
 
-    const QString tabUnselectedBg = isDark ? "#232328" : "#EBECEF";
-    const QString tabHoverBg = isDark ? "#2D2D34" : "#F4F5F7";
-    const QString tabSelectedBg = isDark ? "#2A2A30" : "#FFFFFF";
+    const QString tabUnselectedBg = p.wellBg.name();
+    const QString tabHoverBg = theme::ThemeColorMath::blend(p.wellBg, p.surfaceBg, 0.5).name();
+    const QString tabSelectedBg = p.surfaceBg.name();
     const QString tableAltRowBg = isDark ? "rgba(255, 255, 255, 0.03)" : "rgba(0, 0, 0, 0.02)";
-    const QString headerBg = isDark ? "#202025" : "#F0F1F5";
-    const QString scrollTrack = isDark ? "#1A1A1E" : "#F0F0F2";
-    const QString scrollThumb = isDark ? "#404048" : "#C4C6CC";
+    const QString headerBg = p.wellBg.name();
+    const QString scrollTrack = p.shellBg.name();
+    const QString scrollThumb = p.borderStrong.name();
 
     QString qss = QString(R"(
         /* Global Cards */
         QFrame[card="true"] {
             background: %14;
-            border: 1px solid %1;
-            border-radius: 8px;
+            border: %18px solid %1;
+            border-radius: %17px;
         }
 
         /* Global TabWidget & TabBar */
@@ -63,9 +162,9 @@ void applyGlobalStyleSheet()
             background: transparent;
         }
         QTabWidget::pane {
-            border: 1px solid %1;
+            border: %18px solid %1;
             background: transparent;
-            border-radius: 8px;
+            border-radius: %17px;
             top: -1px;
         }
         QTabBar {
@@ -75,10 +174,10 @@ void applyGlobalStyleSheet()
         QTabBar::tab {
             background: %2;
             color: %3;
-            border: 1px solid %1;
+            border: %18px solid %1;
             border-bottom: 2px solid transparent;
-            border-top-left-radius: 6px;
-            border-top-right-radius: 6px;
+            border-top-left-radius: %16px;
+            border-top-right-radius: %16px;
             padding: 7px 12px;
             margin-right: 4px;
             font-size: 13px;
@@ -104,8 +203,8 @@ void applyGlobalStyleSheet()
             alternate-background-color: %8;
             color: %5;
             gridline-color: %1;
-            border: 1px solid %1;
-            border-radius: 6px;
+            border: %18px solid %1;
+            border-radius: %16px;
             selection-background-color: %7;
             selection-color: %12;
         }
@@ -141,8 +240,8 @@ void applyGlobalStyleSheet()
         QDateTimeEdit {
             background-color: %13;
             color: %5;
-            border: 1px solid %1;
-            border-radius: 6px;
+            border: %18px solid %1;
+            border-radius: %16px;
             padding: 4px 8px;
         }
         QDateTimeEdit:focus {
@@ -167,12 +266,12 @@ void applyGlobalStyleSheet()
             background: %10;
             width: 8px;
             margin: 0px;
-            border-radius: 4px;
+            border-radius: %15px;
         }
         QScrollBar::handle:vertical {
             background: %11;
             min-height: 24px;
-            border-radius: 4px;
+            border-radius: %15px;
         }
         QScrollBar::handle:vertical:hover {
             background: %7;
@@ -188,12 +287,12 @@ void applyGlobalStyleSheet()
             background: %10;
             height: 8px;
             margin: 0px;
-            border-radius: 4px;
+            border-radius: %15px;
         }
         QScrollBar::handle:horizontal {
             background: %11;
             min-width: 24px;
-            border-radius: 4px;
+            border-radius: %15px;
         }
         QScrollBar::handle:horizontal:hover {
             background: %7;
@@ -215,13 +314,30 @@ void applyGlobalStyleSheet()
     .arg(scrollThumb)           // %11
     .arg(selectedText)          // %12
     .arg(inputBase)             // %13
-    .arg(cardBg);               // %14
+    .arg(cardBg)                // %14
+    .arg(m.radiusSm)            // %15
+    .arg(m.radiusMd)            // %16
+    .arg(m.radiusLg)            // %17
+    .arg(m.borderWidth);        // %18
+
+    if (g_themeManager) {
+        const QString extra = g_themeManager->effectiveOverrideQss(isDark);
+        if (!extra.isEmpty()) {
+            qss += QStringLiteral("\n/* Theme package override.qss */\n");
+            qss += extra;
+        }
+    }
 
     qApp->setStyleSheet(qss);
 }
 
 void applyPalette()
 {
+    if (g_themeManager) {
+        syncElaThemeMode(ElaThemeType::Light, g_themeManager->effectivePalette(false));
+        syncElaThemeMode(ElaThemeType::Dark, g_themeManager->effectivePalette(true));
+    }
+
     auto palette = qApp->palette();
     palette.setColor(QPalette::Window, color(ElaThemeType::WindowBase));
     palette.setColor(QPalette::WindowText, color(ElaThemeType::BasicText));
@@ -238,13 +354,36 @@ void applyPalette()
     qApp->setPalette(palette);
 
     applyGlobalStyleSheet();
+    broadcaster().notifyAll();
+    for (auto* w : QApplication::topLevelWidgets()) {
+        if (w) w->update();
+    }
 }
 }
 
-void ui::initializeTheme(const QObject* lifetime)
+void ui::initializeTheme(const QObject* lifetime, theme::ThemeManager* manager)
 {
+    g_themeManager = manager;
     applyPalette();
     QObject::connect(eTheme, &ElaTheme::themeModeChanged, lifetime, applyPalette);
+    if (manager) {
+        QObject::connect(manager, &theme::ThemeManager::activeThemeChanged, lifetime, applyPalette);
+    }
+}
+
+theme::ThemeManager* ui::themeManager()
+{
+    return g_themeManager.data();
+}
+
+void ui::refreshTheme()
+{
+    applyPalette();
+}
+
+void ui::onThemeChanged(QObject* receiver, std::function<void()> callback)
+{
+    broadcaster().addListener(receiver, std::move(callback));
 }
 
 QLabel* ui::label(const QString& text, const int size, const Tone tone, QWidget* parent)
@@ -256,7 +395,7 @@ QLabel* ui::label(const QString& text, const int size, const Tone tone, QWidget*
     result->setFont(font);
     result->setWordWrap(true);
     setTone(result, tone);
-    QObject::connect(eTheme, &ElaTheme::themeModeChanged, result, [result] { refreshLabel(result); });
+    onThemeChanged(result, [result] { refreshLabel(result); });
     return result;
 }
 
@@ -334,8 +473,10 @@ void ui::setButtonText(ElaPushButton* button, const QString& text)
     button->setMinimumWidth(button->fontMetrics().horizontalAdvance(text) + padding);
 }
 
-void ui::primaryButton(ElaPushButton* button)
+namespace {
+void applyPrimaryButtonColors(ElaPushButton* button)
 {
+    if (!button) return;
     button->setLightDefaultColor(ElaThemeColor(ElaThemeType::Light, PrimaryNormal));
     button->setLightHoverColor(ElaThemeColor(ElaThemeType::Light, PrimaryHover));
     button->setLightPressColor(ElaThemeColor(ElaThemeType::Light, PrimaryPress));
@@ -347,7 +488,7 @@ void ui::primaryButton(ElaPushButton* button)
     button->update();
 }
 
-void ui::styleSegmentedButton(ElaPushButton* button, const bool selected)
+void applySegmentedButtonColors(ElaPushButton* button, const bool selected)
 {
     if (!button) return;
     for (const auto mode : {ElaThemeType::Light, ElaThemeType::Dark}) {
@@ -368,4 +509,28 @@ void ui::styleSegmentedButton(ElaPushButton* button, const bool selected)
         }
     }
     button->update();
+}
+}
+
+void ui::primaryButton(ElaPushButton* button)
+{
+    if (!button) return;
+    applyPrimaryButtonColors(button);
+    if (!button->property("tbPrimaryBound").toBool()) {
+        button->setProperty("tbPrimaryBound", true);
+        onThemeChanged(button, [button] { applyPrimaryButtonColors(button); });
+    }
+}
+
+void ui::styleSegmentedButton(ElaPushButton* button, const bool selected)
+{
+    if (!button) return;
+    button->setProperty("tbSegSelected", selected);
+    applySegmentedButtonColors(button, selected);
+    if (!button->property("tbSegBound").toBool()) {
+        button->setProperty("tbSegBound", true);
+        onThemeChanged(button, [button] {
+            applySegmentedButtonColors(button, button->property("tbSegSelected").toBool());
+        });
+    }
 }

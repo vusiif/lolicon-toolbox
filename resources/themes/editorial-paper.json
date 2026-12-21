@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "id": "editorial-paper",
+  "name": {
+    "en": "Warm Craft & Paper",
+    "zh_CN": "温润纸感桌面",
+    "zh_TW": "溫潤紙感桌面"
+  },
+  "description": {
+    "en": "Warm stone paper canvas with terracotta accents and calm editorial spacing.",
+    "zh_CN": "宣纸暖白底色搭配赤陶砖红主色，以柔和色差取代硬边框，舒展耐看。",
+    "zh_TW": "宣紙暖白底色搭配赤陶磚紅主色，以柔和色差取代硬邊框，舒展耐看。"
+  },
+  "author": "Toolbox Official",
+  "version": "1.0.0",
+  "min_app_version": "0.4.0",
+  "default_mode": "light",
+  "layout": {
+    "shell": "sidebar",
+    "home_layout": "chapters",
+    "sidebar_width": 244,
+    "density": "spacious"
+  },
+  "metrics": {
+    "radius_sm": 6,
+    "radius_md": 10,
+    "radius_lg": 12,
+    "border_width": 1,
+    "shadow_style": "soft"
+  },
+  "accents": [
+    {
+      "id": "terracotta",
+      "name": "Terracotta",
+      "light": "#B84C21",
+      "light_hover": "#983014",
+      "dark": "#BA4E23",
+      "dark_hover": "#D46234"
+    }
+  ],
+  "palettes": {
+    "light": {
+      "shell_bg": "#F2EFE9",
+      "canvas_bg": "#FAF8F5",
+      "surface_bg": "#FFFFFF",
+      "well_bg": "#F5EFE6",
+      "border": "#E4E2D3",
+      "border_strong": "#C8C3B1",
+      "text_primary": "#24201B",
+      "text_secondary": "#5C5449",
+      "text_muted": "#6B6256",
+      "primary": "#B84C21",
+      "primary_hover": "#983014",
+      "primary_text": "#FFFFFF",
+      "primary_tint": "#FFF3E6",
+      "primary_tint_text": "#821F0A",
+      "success": "#3D6B4F",
+      "danger": "#B42318",
+      "warning": "#9A4E10"
+    },
+    "dark": {
+      "shell_bg": "#161412",
+      "canvas_bg": "#1E1B18",
+      "surface_bg": "#26221E",
+      "well_bg": "#1B1815",
+      "border": "#35302A",
+      "border_strong": "#4B443C",
+      "text_primary": "#F3EFEA",
+      "text_secondary": "#B8AFA4",
+      "text_muted": "#9C9285",
+      "primary": "#BA4E23",
+      "primary_hover": "#D46234",
+      "primary_text": "#FFFDFB",
+      "primary_tint": "#331D13",
+      "primary_tint_text": "#F3A982",
+      "success": "#6AC28A",
+      "danger": "#F27474",
+      "warning": "#F0B15A"
+    }
+  }
+}

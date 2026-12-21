@@ -228,6 +228,9 @@ void ElaWindowPrivate::onNavigationNodeRemoved(ElaNavigationType::NavigationNode
     _routeMap.remove(nodeKey);
     _pageMetaMap.remove(nodeKey);
     _navigationCenterStackedWidget->getContainerStackedWidget()->removeWidget(page);
+    const int curIdx = _navigationCenterStackedWidget->getContainerStackedWidget()->currentIndex();
+    _navigationTargetIndex = curIdx;
+    _navigationCenterStackedWidget->setLastTargetIndex(curIdx);
     QWidget* currentWidget = _navigationCenterStackedWidget->getContainerStackedWidget()->currentWidget();
     if (currentWidget)
     {

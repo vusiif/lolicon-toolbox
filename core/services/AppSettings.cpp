@@ -7,8 +7,12 @@
 #include <QEvent>
 #include <QTimer>
 #include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QStandardPaths>
 #include <QUrl>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -34,6 +38,9 @@ AppSettings::AppSettings(const QString& path, QObject* parent) : QObject(parent)
 {
     m_store = path.isEmpty() ? std::make_unique<QSettings>("Toolbox", "Toolbox")
         : std::make_unique<QSettings>(path, QSettings::IniFormat);
+    m_settingsDir = path.isEmpty()
+        ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        : QFileInfo(path).absolutePath();
     m_themeMode = followsSystemTheme() ? systemTheme()
         : m_store->value("Appearance/theme").toString() == "light" ? ElaThemeType::Light : ElaThemeType::Dark;
     const auto preference = localePreference();
@@ -238,6 +245,84 @@ void AppSettings::toggleToolPinned(const QString& id)
 }
 bool AppSettings::navigationExpanded() const { return m_store->value("Window/navigationExpanded", true).toBool(); }
 void AppSettings::setNavigationExpanded(const bool expanded) { m_store->setValue("Window/navigationExpanded", expanded); }
+QString AppSettings::activeThemeId() const
+{
+    const auto id = m_store->value("Appearance/uiTheme", QStringLiteral("classic")).toString().trimmed();
+    return id.isEmpty() ? QStringLiteral("classic") : id;
+}
+void AppSettings::setActiveThemeId(const QString& id)
+{
+    const auto clean = id.trimmed().isEmpty() ? QStringLiteral("classic") : id.trimmed();
+    if (activeThemeId() == clean) return;
+    m_store->setValue("Appearance/uiTheme", clean);
+    emit activeThemeChanged();
+}
+QString AppSettings::activeAccentId() const
+{
+    return m_store->value("Appearance/uiAccent").toString().trimmed();
+}
+void AppSettings::setActiveAccentId(const QString& accentId)
+{
+    const auto clean = accentId.trimmed();
+    if (activeAccentId() == clean) return;
+    if (clean.isEmpty()) m_store->remove("Appearance/uiAccent");
+    else m_store->setValue("Appearance/uiAccent", clean);
+    emit activeThemeChanged();
+}
+QString AppSettings::themesDirectory() const
+{
+    return QDir(m_settingsDir).filePath(QStringLiteral("themes"));
+}
+QJsonObject AppSettings::navigationConfigJson() const
+{
+    const QString navPath = QDir(m_settingsDir).filePath(QStringLiteral("navigation.json"));
+    QFile file(navPath);
+    if (file.exists() && file.open(QIODevice::ReadOnly)) {
+        const auto doc = QJsonDocument::fromJson(file.readAll());
+        if (doc.isObject()) return doc.object();
+    }
+    const auto raw = m_store->value("Navigation/configJson").toByteArray();
+    if (!raw.isEmpty()) {
+        const auto doc = QJsonDocument::fromJson(raw);
+        if (doc.isObject()) return doc.object();
+    }
+    return {};
+}
+bool AppSettings::hasNavigationConfig() const
+{
+    const QString navPath = QDir(m_settingsDir).filePath(QStringLiteral("navigation.json"));
+    return QFile::exists(navPath) || m_store->contains("Navigation/configJson");
+}
+void AppSettings::setNavigationConfigJson(const QJsonObject& json)
+{
+    const QByteArray bytes = QJsonDocument(json).toJson(QJsonDocument::Indented);
+    if (!m_settingsDir.isEmpty()) {
+        QDir().mkpath(m_settingsDir);
+        const QString navPath = QDir(m_settingsDir).filePath(QStringLiteral("navigation.json"));
+        const QString tmpPath = navPath + QStringLiteral(".tmp");
+        QFile tmp(tmpPath);
+        if (tmp.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            if (tmp.write(bytes) == bytes.size()) {
+                tmp.close();
+                QFile::remove(navPath);
+                QFile::rename(tmpPath, navPath);
+            } else {
+                tmp.close();
+                QFile::remove(tmpPath);
+            }
+        }
+    }
+    m_store->setValue("Navigation/configJson", QJsonDocument(json).toJson(QJsonDocument::Compact));
+    emit navigationConfigChanged();
+}
+void AppSettings::clearNavigationConfig()
+{
+    if (!m_settingsDir.isEmpty()) {
+        QFile::remove(QDir(m_settingsDir).filePath(QStringLiteral("navigation.json")));
+    }
+    m_store->remove("Navigation/configJson");
+    emit navigationConfigChanged();
+}
 void AppSettings::sync() { m_store->sync(); }
 namespace {
 QString unprotectKey(QByteArray encrypted) {

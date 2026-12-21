@@ -329,6 +329,7 @@ HomePage::HomePage(AppSettings& settings, const ToolRegistry& tools, const Navig
         }
     });
     connect(eTheme, &ElaTheme::themeModeChanged, this, &HomePage::refreshThemeStyles);
+    ui::onThemeChanged(this, [this] { refreshThemeStyles(); });
 
     m_columns = columnCountForWidth(m_scroll->viewport()->width());
     initCatalogSections();
@@ -336,6 +337,55 @@ HomePage::HomePage(AppSettings& settings, const ToolRegistry& tools, const Navig
 }
 
 HomePage::~HomePage() = default;
+
+void HomePage::reloadNavigation(const ToolRegistry& tools, const NavigationManager& navigationConfig)
+{
+    // Clear existing catalog sections and pooled cards cleanly.
+    for (auto& sec : m_catalogSections) {
+        if (sec.grid) {
+            while (QLayoutItem* item = sec.grid->takeAt(0)) delete item;
+        }
+        for (auto* card : sec.cards) {
+            card->hide();
+            card->setParent(nullptr);
+            card->deleteLater();
+        }
+        if (sec.box) {
+            m_catalogLayout->removeWidget(sec.box);
+            sec.box->hide();
+            sec.box->setParent(nullptr);
+            sec.box->deleteLater();
+        }
+    }
+    m_catalogSections.clear();
+    m_catalogCards.clear();
+    m_sections.clear();
+    m_allTools.clear();
+
+    for (const auto& section : navigationConfig.sections(tools)) {
+        SectionData data;
+        data.group = section.group;
+        for (const auto& item : section.items) {
+            if (!item.visible) continue;
+            const auto tool = tools.findTool(item.toolId);
+            if (!tool) continue;
+            ToolEntry entry{.descriptor = *tool, .groupId = section.group.id, .groupName = section.group.name};
+            data.tools.append(entry);
+            m_allTools.append(entry);
+        }
+        if (!data.tools.isEmpty()) m_sections.append(std::move(data));
+    }
+
+    if (m_selectedCategory != QLatin1String("all")) {
+        const bool stillExists = std::ranges::any_of(m_sections, [this](const SectionData& s) {
+            return s.group.id == m_selectedCategory;
+        });
+        if (!stillExists) m_selectedCategory = QStringLiteral("all");
+    }
+
+    initCatalogSections();
+    retranslate();
+}
 
 int HomePage::columnCountForWidth(const int width) const
 {

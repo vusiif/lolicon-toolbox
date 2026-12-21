@@ -1,6 +1,7 @@
 #include "Application.h"
 #include "MainWindow.h"
 #include "services/AppSettings.h"
+#include "theme/ThemeManager.h"
 #include "tool/ToolRegistry.h"
 #include "navigation/NavigationManager.h"
 #include "Base64Page.h"
@@ -41,8 +42,10 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
     setApplicationVersion(TOOLBOX_VERSION);
     eApp->init();
     m_settings = std::make_unique<AppSettings>(settingsPath);
+    m_themeManager = std::make_unique<theme::ThemeManager>(m_settings->themesDirectory());
+    m_themeManager->setActiveTheme(m_settings->activeThemeId(), m_settings->activeAccentId());
     eTheme->setThemeMode(m_settings->themeMode());
-    ui::initializeTheme(this);
+    ui::initializeTheme(this, m_themeManager.get());
     m_tools = std::make_unique<ToolRegistry>();
     const auto registerTool = [this](const char* id, const char* name, ElaIconType::IconName icon,
                                      const char* description, auto factory) {
@@ -137,15 +140,15 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
 
     NavigationManager navigation;
     const NavigationGroup groups[] = {
-        {"encoding", QT_TRANSLATE_NOOP("Navigation", "Text and Encoding"), 10},
-        {"speech", QT_TRANSLATE_NOOP("Navigation", "Audio and Speech"), 20},
-        {"image", QT_TRANSLATE_NOOP("Navigation", "Image Tools"), 30},
-        {"security", QT_TRANSLATE_NOOP("Navigation", "Security & Checksum"), 35},
-        {"dev", QT_TRANSLATE_NOOP("Navigation", "Developer & Logic"), 40},
-        {"math", QT_TRANSLATE_NOOP("Navigation", "Mathematics & Computing"), 45},
-        {"casual", QT_TRANSLATE_NOOP("Navigation", "Casual & Utility"), 50},
-        {"utility", QT_TRANSLATE_NOOP("Navigation", "Utility & Tools"), 55},
-        {"physics", QT_TRANSLATE_NOOP("Navigation", "Physics & Electronics"), 60},
+        {"encoding", QT_TRANSLATE_NOOP("Navigation", "Text and Encoding"), 10, true, ElaIconType::Language},
+        {"speech", QT_TRANSLATE_NOOP("Navigation", "Audio and Speech"), 20, true, ElaIconType::Microphone},
+        {"image", QT_TRANSLATE_NOOP("Navigation", "Image Tools"), 30, true, ElaIconType::Image},
+        {"security", QT_TRANSLATE_NOOP("Navigation", "Security & Checksum"), 35, true, ElaIconType::ShieldCheck},
+        {"dev", QT_TRANSLATE_NOOP("Navigation", "Developer & Logic"), 40, true, ElaIconType::Code},
+        {"math", QT_TRANSLATE_NOOP("Navigation", "Mathematics & Computing"), 45, true, ElaIconType::Function},
+        {"casual", QT_TRANSLATE_NOOP("Navigation", "Casual & Utility"), 50, true, ElaIconType::DiceD6},
+        {"utility", QT_TRANSLATE_NOOP("Navigation", "Utility & Tools"), 55, true, ElaIconType::Wrench},
+        {"physics", QT_TRANSLATE_NOOP("Navigation", "Physics & Electronics"), 60, true, ElaIconType::Microchip},
     };
     for (const auto& g : groups) navigation.addGroup(g);
     const NavigationItem items[] = {
@@ -180,7 +183,7 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
         {"physics.circuit", "physics", 10, true},
     };
     for (const auto& item : items) navigation.addItem(item);
-    m_window = std::make_unique<MainWindow>(*m_settings, *m_tools, navigation);
+    m_window = std::make_unique<MainWindow>(*m_settings, *m_tools, navigation, nullptr, m_themeManager.get());
     if (headless) m_window->setAttribute(Qt::WA_DontShowOnScreen);
     m_window->show();
 }

@@ -356,6 +356,14 @@ QStringList ElaNavigationModel::removeNavigationNode(const QString& nodeKey)
     {
         removeKeyList.append(node->getNodeKey());
     }
+    if (_pSelectedNode == node)
+    {
+        _pSelectedNode = nullptr;
+    }
+    if (_pSelectedExpandedNode == node)
+    {
+        _pSelectedExpandedNode = nullptr;
+    }
     _nodesMap.remove(node->getNodeKey());
     int removeRow = parentNode->getChildrenNodes().indexOf(node);
     beginRemoveRows(parentNode->getModelIndex(), removeRow, removeRow);

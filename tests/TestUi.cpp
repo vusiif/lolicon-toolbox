@@ -26,14 +26,17 @@
 #include <QTreeView>
 
 #include "MainWindow.h"
+#include "CommandPalette.h"
 #include "LazyToolPage.h"
 #include "HomePage.h"
 #include "SettingsPage.h"
 #include "UiTheme.h"
 #include "Base64Page.h"
 #include "services/AppSettings.h"
+#include "theme/ThemeManager.h"
 #include "tool/ToolRegistry.h"
 #include "navigation/NavigationManager.h"
+#include <QListWidget>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -540,6 +543,115 @@ void TestUi::windowWorkflow()
     QCOMPARE(reopened.size(), window.size());
     QCOMPARE(restored.themeMode(), ElaThemeType::Light);
     reopened.close();
+}
+
+void TestUi::themeAndNavigationWorkflow()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppSettings settings(dir.filePath("theme-nav.ini"));
+    QVERIFY(settings.setLocale("en"));
+    settings.setThemeMode(ElaThemeType::Dark);
+    eTheme->setThemeMode(ElaThemeType::Dark);
+
+    theme::ThemeManager themeMgr(settings.themesDirectory());
+    QVERIFY(themeMgr.findTheme(QStringLiteral("classic")).has_value());
+    QVERIFY(themeMgr.findTheme(QStringLiteral("obsidian-workbench")).has_value());
+    QVERIFY(themeMgr.findTheme(QStringLiteral("editorial-paper")).has_value());
+    ui::initializeTheme(&themeMgr, &themeMgr);
+    const auto cleanupTheme = qScopeGuard([] { ui::initializeTheme(qApp, nullptr); });
+
+    ToolRegistry tools;
+    for (const auto& [id, name] : QList<std::pair<QString, QString>>{
+             {"encoding.base64", "Base64"},
+             {"encoding.url", "URL Repair & Codec"},
+             {"dev.regex", "Regex Assistant"}}) {
+        ToolDescriptor d;
+        d.id = id;
+        d.name = name;
+        d.description = name;
+        d.factory = [](QWidget* parent) { return new Base64Page(parent); };
+        QVERIFY(tools.registerTool(d));
+    }
+    NavigationManager nav;
+    QVERIFY(nav.addGroup({.id = "encoding", .name = "Text and Encoding", .order = 10, .visible = true, .icon = ElaIconType::Language}));
+    QVERIFY(nav.addGroup({.id = "dev", .name = "Developer & Logic", .order = 20, .visible = true, .icon = ElaIconType::Code}));
+    QVERIFY(nav.addItem({.toolId = "encoding.base64", .groupId = "encoding", .order = 10, .visible = true}));
+    QVERIFY(nav.addItem({.toolId = "encoding.url", .groupId = "encoding", .order = 20, .visible = true}));
+    QVERIFY(nav.addItem({.toolId = "dev.regex", .groupId = "dev", .order = 10, .visible = true}));
+
+    MainWindow window(settings, tools, nav, nullptr, &themeMgr);
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.show();
+    QTest::qWait(80);
+
+    // 1. Switch theme package in SettingsPage and verify ElaTheme PrimaryNormal updates live.
+    window.navigation(window.pageKey("settings"));
+    QCoreApplication::processEvents();
+    auto* settingsPage = window.findChild<SettingsPage*>();
+    QVERIFY(settingsPage);
+    auto* uiThemeCombo = settingsPage->findChild<ElaComboBox*>("uiThemeCombo");
+    QVERIFY(uiThemeCombo);
+    const int obsIdx = uiThemeCombo->findData(QStringLiteral("obsidian-workbench"));
+    QVERIFY(obsIdx >= 0);
+    uiThemeCombo->setCurrentIndex(obsIdx);
+    QCoreApplication::processEvents();
+    QCOMPARE(themeMgr.activeThemeId(), QStringLiteral("obsidian-workbench"));
+    QCOMPARE(settings.activeThemeId(), QStringLiteral("obsidian-workbench"));
+    QCOMPARE(eTheme->getThemeColor(ElaThemeType::Dark, ElaThemeType::PrimaryNormal), QColor(QStringLiteral("#0A7B6D")));
+
+    // 2. Customize navigation: hide encoding.url and verify live sync to sidebar & HomePage.
+    auto* navTabBtn = settingsPage->findChild<ElaPushButton*>("settingsTabNavigation");
+    QVERIFY(navTabBtn);
+    navTabBtn->click();
+    QCoreApplication::processEvents();
+    auto* groupList = settingsPage->findChild<QListWidget*>("navGroupList");
+    auto* toolList = settingsPage->findChild<QListWidget*>("navToolList");
+    auto* toolToggle = settingsPage->findChild<ElaPushButton*>("navToolToggleBtn");
+    auto* resetBtn = settingsPage->findChild<ElaPushButton*>("navResetButton");
+    QVERIFY(groupList && toolList && toolToggle && resetBtn);
+    QCOMPARE(groupList->count(), 2);
+    groupList->setCurrentRow(0); // encoding
+    QCoreApplication::processEvents();
+    QCOMPARE(toolList->count(), 2);
+    toolList->setCurrentRow(1); // encoding.url
+    toolToggle->click();
+    QCoreApplication::processEvents();
+
+    QVERIFY(window.pageKey("encoding.url").isEmpty());
+    QVERIFY(!window.pageKey("encoding.base64").isEmpty());
+    auto* home = window.findChild<HomePage*>();
+    QVERIFY(home);
+    QVERIFY(!home->findChild<QFrame*>("homeCard_encoding.url"));
+    QVERIFY(home->findChild<QFrame*>("homeCard_encoding.base64"));
+    QVERIFY(settings.hasNavigationConfig());
+
+    // 3. Reset navigation defaults restores hidden tool immediately.
+    resetBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!window.pageKey("encoding.url").isEmpty());
+    QVERIFY(home->findChild<QFrame*>("homeCard_encoding.url"));
+    QVERIFY(!settings.hasNavigationConfig());
+
+    // 4. Command palette launches tool cleanly via keyboard.
+    window.openCommandPalette();
+    QCoreApplication::processEvents();
+    auto* palette = window.findChild<CommandPalette*>("commandPaletteDialog");
+    QVERIFY(palette && palette->isVisible());
+    auto* palInput = palette->findChild<ElaLineEdit*>("commandPaletteInput");
+    QVERIFY(palInput);
+    palInput->setText("Regex");
+    QCoreApplication::processEvents();
+    auto* palList = palette->findChild<QListWidget*>("commandPaletteList");
+    QVERIFY(palList);
+    QCOMPARE(palList->count(), 1);
+    QCOMPARE(palList->currentItem()->data(Qt::UserRole).toString(), QStringLiteral("dev.regex"));
+    QTest::keyClick(palInput, Qt::Key_Return);
+    QCoreApplication::processEvents();
+    QVERIFY2(!palette->isVisible(), "CommandPalette did not hide after Return key");
+    QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("dev.regex"));
+
+    window.close();
 }
 
 int main(int argc, char** argv)

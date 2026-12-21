@@ -1,29 +1,44 @@
 #pragma once
+#include "navigation/NavigationManager.h"
 #include <ElaWindow.h>
 #include <QMap>
 class AppSettings;
+class CommandPalette;
 class ToolRegistry;
-class NavigationManager;
 class HomePage;
+class LazyToolPage;
 class SettingsPage;
+namespace theme { class ThemeManager; }
 class MainWindow : public ElaWindow
 {
     Q_OBJECT
 public:
-    MainWindow(AppSettings& settings, const ToolRegistry& tools, const NavigationManager& navigation, QWidget* parent = nullptr);
+    MainWindow(AppSettings& settings, const ToolRegistry& tools, const NavigationManager& navigation,
+               QWidget* parent = nullptr, theme::ThemeManager* themeManager = nullptr);
     QString pageKey(const QString& id) const;
     QString groupKey(const QString& id) const;
+    void openCommandPalette();
 protected:
     void showEvent(QShowEvent* event) override;
     void changeEvent(QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
 private:
+    QString populateNavigationGroups();
+    void rebuildNavigationTree();
+    void applyActiveThemeLayout();
     void retranslate();
     AppSettings& m_settings;
+    const ToolRegistry& m_tools;
+    NavigationManager m_defaultNavigation;
+    NavigationManager m_navigation;
+    theme::ThemeManager* m_themeManager = nullptr;
     QMap<QString, QString> m_pageKeys;
     QMap<QString, QString> m_groupKeys;
     QMap<QString, QString> m_groupNames;
     QMap<QString, QString> m_toolNames;
+    QMap<QString, LazyToolPage*> m_toolPages;
     HomePage* m_homePage = nullptr;
-    SettingsPage* m_settingsPage;
+    SettingsPage* m_settingsPage = nullptr;
+    CommandPalette* m_commandPalette = nullptr;
+    bool m_rebuildingNav = false;
 };

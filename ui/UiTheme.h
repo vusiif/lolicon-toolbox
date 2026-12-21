@@ -1,6 +1,7 @@
 #pragma once
 #include <QMargins>
 #include <QString>
+#include <functional>
 class QObject;
 class QWidget;
 class QLabel;
@@ -11,6 +12,9 @@ class QTableWidget;
 class QVBoxLayout;
 class ElaPushButton;
 class ElaScrollArea;
+namespace theme {
+class ThemeManager;
+}
 namespace ui {
 enum class Tone { Primary, Secondary, Success, Danger };
 struct ScrollPage {
@@ -18,7 +22,10 @@ struct ScrollPage {
     QWidget* content = nullptr;
     QVBoxLayout* layout = nullptr;
 };
-void initializeTheme(const QObject* lifetime);
+void initializeTheme(const QObject* lifetime, theme::ThemeManager* manager = nullptr);
+theme::ThemeManager* themeManager();
+void refreshTheme();
+void onThemeChanged(QObject* receiver, std::function<void()> callback);
 QLabel* label(const QString& text, int pointSize, Tone tone = Tone::Primary, QWidget* parent = nullptr);
 void setTone(QLabel* label, Tone tone);
 void styleCard(QFrame* card);

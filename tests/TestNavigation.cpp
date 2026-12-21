@@ -1,0 +1,163 @@
+#include <QTest>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include "navigation/NavigationManager.h"
+#include "services/AppSettings.h"
+#include "tool/ToolRegistry.h"
+
+namespace {
+class TestNavigation : public QObject {
+    Q_OBJECT
+private slots:
+    void reorderAndVisibility();
+    void jsonPersistenceAndForwardCompat();
+    void appSettingsPersistence();
+};
+
+ToolRegistry makeSampleTools()
+{
+    ToolRegistry reg;
+    for (const auto* id : {"encoding.base64", "encoding.mojibake", "encoding.url",
+                           "dev.regex", "dev.tree", "math.matrix"}) {
+        ToolDescriptor d;
+        d.id = QString::fromLatin1(id);
+        d.name = d.id;
+        d.factory = [](QWidget*) -> ToolPage* { return nullptr; };
+        const bool ok = reg.registerTool(d);
+        Q_ASSERT(ok);
+        Q_UNUSED(ok);
+    }
+    return reg;
+}
+
+NavigationManager makeSampleNav()
+{
+    NavigationManager nav;
+    nav.addGroup({.id = "encoding", .name = "Text and Encoding", .order = 10, .visible = true, .icon = ElaIconType::Language});
+    nav.addGroup({.id = "dev", .name = "Developer & Logic", .order = 20, .visible = true, .icon = ElaIconType::Code});
+    nav.addGroup({.id = "math", .name = "Mathematics & Computing", .order = 30, .visible = true, .icon = ElaIconType::Function});
+    nav.addItem({.toolId = "encoding.base64", .groupId = "encoding", .order = 10, .visible = true});
+    nav.addItem({.toolId = "encoding.mojibake", .groupId = "encoding", .order = 20, .visible = true});
+    nav.addItem({.toolId = "encoding.url", .groupId = "encoding", .order = 30, .visible = true});
+    nav.addItem({.toolId = "dev.regex", .groupId = "dev", .order = 10, .visible = true});
+    nav.addItem({.toolId = "dev.tree", .groupId = "dev", .order = 20, .visible = true});
+    nav.addItem({.toolId = "math.matrix", .groupId = "math", .order = 10, .visible = true});
+    return nav;
+}
+
+void TestNavigation::reorderAndVisibility()
+{
+    const auto tools = makeSampleTools();
+    auto nav = makeSampleNav();
+
+    // Move group "math" up twice so it becomes first.
+    QVERIFY(nav.moveGroup("math", -1));
+    QVERIFY(nav.moveGroup("math", -1));
+    QVERIFY(!nav.moveGroup("math", -1));
+    auto secs = nav.sections(tools);
+    QCOMPARE(secs.size(), 3);
+    QCOMPARE(secs[0].group.id, QString("math"));
+    QCOMPARE(secs[1].group.id, QString("encoding"));
+    QCOMPARE(secs[2].group.id, QString("dev"));
+
+    // Hide a group: omitted from sections() but preserved in allSections().
+    QVERIFY(nav.setGroupVisible("dev", false));
+    secs = nav.sections(tools);
+    QCOMPARE(secs.size(), 2);
+    QCOMPARE(nav.allSections(tools).size(), 3);
+
+    // Move item inside group and hide another.
+    QVERIFY(nav.moveItem("encoding.url", -1));
+    QVERIFY(nav.moveItem("encoding.url", -1));
+    QVERIFY(nav.setItemVisible("encoding.base64", false));
+    secs = nav.sections(tools);
+    QCOMPARE(secs[1].items.size(), 2);
+    QCOMPARE(secs[1].items[0].toolId, QString("encoding.url"));
+    QCOMPARE(secs[1].items[1].toolId, QString("encoding.mojibake"));
+}
+
+void TestNavigation::jsonPersistenceAndForwardCompat()
+{
+    auto tools = makeSampleTools();
+    auto original = makeSampleNav();
+    QVERIFY(original.moveGroup("dev", -1));
+    QVERIFY(original.setGroupVisible("math", false));
+    QVERIFY(original.moveItem("encoding.mojibake", -1));
+    QVERIFY(original.setItemVisible("encoding.url", false));
+
+    const QJsonObject saved = original.toJson();
+    QCOMPARE(saved.value("schema_version").toInt(), NavigationManager::SchemaVersion);
+
+    // Simulate an upgraded app with a brand new tool + brand new group, while one old tool is removed.
+    ToolDescriptor newTool;
+    newTool.id = "utility.theme_studio";
+    newTool.name = "Theme Studio";
+    newTool.factory = [](QWidget*) -> ToolPage* { return nullptr; };
+    QVERIFY(tools.registerTool(newTool));
+    ToolDescriptor newEncodingTool;
+    newEncodingTool.id = "encoding.new_tool";
+    newEncodingTool.name = "New Encoding Tool";
+    newEncodingTool.factory = [](QWidget*) -> ToolPage* { return nullptr; };
+    QVERIFY(tools.registerTool(newEncodingTool));
+
+    auto upgraded = makeSampleNav();
+    upgraded.addGroup({.id = "utility", .name = "Utility & Tools", .order = 40, .visible = true});
+    upgraded.addItem({.toolId = "utility.theme_studio", .groupId = "utility", .order = 10, .visible = true});
+    upgraded.addItem({.toolId = "encoding.new_tool", .groupId = "encoding", .order = 40, .visible = true});
+
+    // Apply old saved JSON: saved ordering & visibility must apply, and newly added group/tools must appear visibly.
+    QVERIFY(upgraded.applyJson(saved));
+    const auto secs = upgraded.sections(tools);
+    QCOMPARE(secs.size(), 3); // dev, encoding, utility (math stays hidden)
+    QCOMPARE(secs[0].group.id, QString("dev"));
+    QCOMPARE(secs[1].group.id, QString("encoding"));
+    QCOMPARE(secs[2].group.id, QString("utility"));
+
+    // Inside encoding: mojibake moved first, base64 second, url hidden, new_tool appended visibly.
+    QCOMPARE(secs[1].items.size(), 3);
+    QCOMPARE(secs[1].items[0].toolId, QString("encoding.mojibake"));
+    QCOMPARE(secs[1].items[1].toolId, QString("encoding.base64"));
+    QCOMPARE(secs[1].items[2].toolId, QString("encoding.new_tool"));
+
+    // Invalid schema version is rejected cleanly.
+    QJsonObject bad = saved;
+    bad["schema_version"] = 999;
+    QVERIFY(!upgraded.applyJson(bad));
+}
+
+void TestNavigation::appSettingsPersistence()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto iniPath = dir.filePath("nav.ini");
+    const auto sample = makeSampleNav();
+    auto modified = sample;
+    modified.setGroupVisible("math", false);
+    modified.moveGroup("dev", -1);
+
+    {
+        AppSettings s(iniPath);
+        QVERIFY(!s.hasNavigationConfig());
+        s.setNavigationConfigJson(modified.toJson());
+        QVERIFY(s.hasNavigationConfig());
+        s.sync();
+    }
+    {
+        AppSettings restored(iniPath);
+        QVERIFY(restored.hasNavigationConfig());
+        const auto obj = restored.navigationConfigJson();
+        QCOMPARE(obj.value("schema_version").toInt(), 1);
+        auto fresh = makeSampleNav();
+        QVERIFY(fresh.applyJson(obj));
+        const auto secs = fresh.sections(makeSampleTools());
+        QCOMPARE(secs.size(), 2);
+        QCOMPARE(secs[0].group.id, QString("dev"));
+        restored.clearNavigationConfig();
+        QVERIFY(!restored.hasNavigationConfig());
+    }
+}
+}  // namespace
+
+QTEST_GUILESS_MAIN(TestNavigation)
+#include "TestNavigation.moc"

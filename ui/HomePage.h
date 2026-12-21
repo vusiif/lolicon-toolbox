@@ -25,6 +25,7 @@ class HomePage : public QWidget {
 public:
     HomePage(AppSettings& settings, const ToolRegistry& tools, const NavigationManager& navigationConfig, QWidget* parent = nullptr);
     ~HomePage() override;
+    void reloadNavigation(const ToolRegistry& tools, const NavigationManager& navigationConfig);
 
 signals:
     void toolSelected(const QString& toolId);

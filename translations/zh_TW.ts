@@ -2321,6 +2321,45 @@ Unavailable</source>
         <source>Display Language</source>
         <translation>顯示語言</translation>
     </message>
+    <message><source>Appearance &amp; Themes</source><translation>外觀與主題</translation></message>
+    <message><source>AI &amp; Audio APIs</source><translation>AI 與音訊介面</translation></message>
+    <message><source>Navigation</source><translation>導覽自訂</translation></message>
+    <message><source>UI Theme Packages</source><translation>UI 主題套件</translation></message>
+    <message><source>Active theme</source><translation>目前主題</translation></message>
+    <message><source>Accent preset</source><translation>強調色預設</translation></message>
+    <message><source>Import .tbtheme…</source><translation>匯入 .tbtheme…</translation></message>
+    <message><source>Clone as custom</source><translation>複製為自訂主題</translation></message>
+    <message><source>Export .tbtheme…</source><translation>匯出 .tbtheme…</translation></message>
+    <message><source>Delete</source><translation>刪除</translation></message>
+    <message><source>Import UI Theme Package</source><translation>匯入 UI 主題套件</translation></message>
+    <message><source>Toolbox Theme Packages (*.tbtheme *.zip)</source><translation>Toolbox 主題套件 (*.tbtheme *.zip)</translation></message>
+    <message><source>Import failed: %1</source><translation>匯入失敗：%1</translation></message>
+    <message><source>Imported and activated theme: %1</source><translation>已匯入並啟用主題：%1</translation></message>
+    <message><source>Clone Theme</source><translation>複製主題</translation></message>
+    <message><source>Name for your custom copy:</source><translation>請輸入自訂主題名稱：</translation></message>
+    <message><source> Copy</source><translation> 副本</translation></message>
+    <message><source>Clone failed: %1</source><translation>複製失敗：%1</translation></message>
+    <message><source>Created custom theme %1 in %2</source><translation>已在 %2 建立自訂主題 %1</translation></message>
+    <message><source>Export Theme Package</source><translation>匯出主題套件</translation></message>
+    <message><source>Toolbox Theme Package (*.tbtheme)</source><translation>Toolbox 主題套件 (*.tbtheme)</translation></message>
+    <message><source>Export failed: %1</source><translation>匯出失敗：%1</translation></message>
+    <message><source>Exported theme package to %1</source><translation>已匯出主題套件至 %1</translation></message>
+    <message><source>Delete failed: %1</source><translation>刪除失敗：%1</translation></message>
+    <message><source>Removed custom theme %1.</source><translation>已刪除自訂主題 %1。</translation></message>
+    <message><source>Built-in</source><translation>內建</translation></message>
+    <message><source>Custom</source><translation>自訂</translation></message>
+    <message><source>Theme default</source><translation>主題預設</translation></message>
+    <message><source>Unknown author</source><translation>未知作者</translation></message>
+    <message><source>Author: %1 · Version %2 · Shell: %3</source><translation>作者：%1 · 版本 %2 · 殼層：%3</translation></message>
+    <message><source>Customize Navigation &amp; Tool Order</source><translation>自訂導覽與工具排序</translation></message>
+    <message><source>Show, hide, or reorder categories and tools. Changes apply immediately to the sidebar and Home page and persist to navigation.json.</source><translation>自訂各分類與工具的顯示、隱藏與順序。變更立即生效至側邊欄與主頁，並持久保存至 navigation.json。</translation></message>
+    <message><source>Categories</source><translation>分類分組</translation></message>
+    <message><source>Tools in selected category</source><translation>所選分類內的工具</translation></message>
+    <message><source>Show / Hide</source><translation>顯示 / 隱藏</translation></message>
+    <message><source>Move up</source><translation>上移</translation></message>
+    <message><source>Move down</source><translation>下移</translation></message>
+    <message><source>Reset defaults</source><translation>恢復預設</translation></message>
+    <message><source>Preview JSON</source><translation>預覽 JSON</translation></message>
     <message>
         <location filename="../ui/SettingsPage.cpp" line="252"/>
         <source>Light</source>
@@ -10729,5 +10768,17 @@ Unavailable</source>
         <source>Size</source>
         <translation>大小</translation>
     </message>
+</context>
+<context>
+    <name>CommandPalette</name>
+    <message><source>Jump to any tool, Home, Settings, or command…</source><translation>搜尋並跳轉至任意工具、主頁、設定或命令…</translation></message>
+    <message><source>↑/↓ select · Enter open · Esc close</source><translation>↑/↓ 選擇 · Enter 開啟 · Esc 關閉</translation></message>
+    <message><source>Home</source><translation>主頁</translation></message>
+    <message><source>Tool directory, search, pinned and recent tools</source><translation>工具總覽、搜尋、釘選與最近使用</translation></message>
+    <message><source>Settings</source><translation>設定</translation></message>
+    <message><source>Appearance, themes, API endpoints, and navigation layout</source><translation>外觀主題、API 介面與導覽自訂</translation></message>
+    <message><source>Toggle Light / Dark Theme</source><translation>切換淺色 / 深色主題</translation></message>
+    <message><source>Switch between light and dark appearance</source><translation>在淺色與深色介面之間切換</translation></message>
+    <message><source>No matching tools or commands.</source><translation>找不到符合的工具或命令。</translation></message>
 </context>
 </TS>

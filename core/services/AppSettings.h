@@ -1,4 +1,5 @@
 #pragma once
+#include <QJsonObject>
 #include <QObject>
 #include <QTranslator>
 #include <QStringList>
@@ -35,6 +36,15 @@ public:
     void toggleToolPinned(const QString& id);
     bool navigationExpanded() const;
     void setNavigationExpanded(bool expanded);
+    QString activeThemeId() const;
+    void setActiveThemeId(const QString& id);
+    QString activeAccentId() const;
+    void setActiveAccentId(const QString& accentId);
+    QString themesDirectory() const;
+    QJsonObject navigationConfigJson() const;
+    bool hasNavigationConfig() const;
+    void setNavigationConfigJson(const QJsonObject& json);
+    void clearNavigationConfig();
     void sync();
     ai::Configuration aiConfiguration() const;
     bool setAiConfiguration(const ai::Configuration& config);
@@ -52,6 +62,8 @@ public:
 signals:
     void themeChanged(ElaThemeType::ThemeMode mode);
     void themePreferenceChanged();
+    void activeThemeChanged();
+    void navigationConfigChanged();
     void localeChanged();
     void recentToolsChanged();
     void pinnedToolsChanged();
@@ -67,4 +79,5 @@ private:
     std::unique_ptr<QTranslator> m_translator;
     QString m_locale = "en";
     ElaThemeType::ThemeMode m_themeMode = ElaThemeType::Light;
+    QString m_settingsDir;
 };

@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "id": "obsidian-workbench",
+  "name": {
+    "en": "Precision Workbench",
+    "zh_CN": "精密工程工作台",
+    "zh_TW": "精密工程工作台"
+  },
+  "description": {
+    "en": "Cool slate neutral surfaces with crisp 1px borders and restrained teal accents.",
+    "zh_CN": "冷岩中性灰阶、1px 细腻描边与克制的青碧翡翠主色，冷静锋利。",
+    "zh_TW": "冷岩中性灰階、1px 細膩描邊與克制的青碧翡翠主色，冷靜鋒利。"
+  },
+  "author": "Toolbox Official",
+  "version": "1.0.0",
+  "min_app_version": "0.4.0",
+  "default_mode": "dark",
+  "layout": {
+    "shell": "sidebar",
+    "home_layout": "cards",
+    "sidebar_width": 228,
+    "density": "compact"
+  },
+  "metrics": {
+    "radius_sm": 4,
+    "radius_md": 6,
+    "radius_lg": 8,
+    "border_width": 1,
+    "shadow_style": "subtle"
+  },
+  "accents": [
+    {
+      "id": "teal",
+      "name": "Emerald Teal",
+      "light": "#0A7B6D",
+      "light_hover": "#098B75",
+      "dark": "#0A7B6D",
+      "dark_hover": "#0D9488"
+    }
+  ],
+  "palettes": {
+    "light": {
+      "shell_bg": "#EEF4F7",
+      "canvas_bg": "#F7FAFC",
+      "surface_bg": "#FFFFFF",
+      "well_bg": "#E7EFF3",
+      "border": "#D3DEE4",
+      "border_strong": "#B1C0C8",
+      "text_primary": "#11121F",
+      "text_secondary": "#494E62",
+      "text_muted": "#5C6479",
+      "primary": "#0A7B6D",
+      "primary_hover": "#098B75",
+      "primary_text": "#FFFFFF",
+      "primary_tint": "#E6F8F6",
+      "primary_tint_text": "#006B41",
+      "success": "#0F7B0F",
+      "danger": "#C41818",
+      "warning": "#B45309"
+    },
+    "dark": {
+      "shell_bg": "#0E1017",
+      "canvas_bg": "#141720",
+      "surface_bg": "#1B1F2B",
+      "well_bg": "#11141C",
+      "border": "#272C3D",
+      "border_strong": "#394158",
+      "text_primary": "#F1F5F9",
+      "text_secondary": "#94A3B8",
+      "text_muted": "#8392A7",
+      "primary": "#0A7B6D",
+      "primary_hover": "#0D9488",
+      "primary_text": "#FFFFFF",
+      "primary_tint": "#0C2E2B",
+      "primary_tint_text": "#5BEAE4",
+      "success": "#32D385",
+      "danger": "#EF4D72",
+      "warning": "#F59E0B"
+    }
+  }
+}
