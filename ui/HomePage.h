@@ -16,6 +16,7 @@ class ElaPushButton;
 class ElaScrollArea;
 class QGridLayout;
 class QLabel;
+class QToolButton;
 class QVBoxLayout;
 class ToolRegistry;
 
@@ -26,6 +27,8 @@ public:
     HomePage(AppSettings& settings, const ToolRegistry& tools, const NavigationManager& navigationConfig, QWidget* parent = nullptr);
     ~HomePage() override;
     void reloadNavigation(const ToolRegistry& tools, const NavigationManager& navigationConfig);
+    void setLayoutMode(const QString& mode);
+    QString layoutMode() const;
 
 signals:
     void toolSelected(const QString& toolId);
@@ -39,6 +42,7 @@ private:
         ToolDescriptor descriptor;
         QString groupId;
         QString groupName;
+        int globalIndex = 0;
     };
 
     struct SectionData {
@@ -66,6 +70,7 @@ private:
     void rebuildCatalog();
     void rebuildCategoryPills();
     void updateCategoryPillSelection();
+    void updateViewButtons();
     void refreshThemeStyles();
     void retranslate();
     void updateSubtitle(int visibleCount);
@@ -74,6 +79,7 @@ private:
     QList<SectionData> m_sections;
     QList<ToolEntry> m_allTools;
     QString m_selectedCategory = QStringLiteral("all");
+    QString m_layoutMode = QStringLiteral("cards");
     QString m_firstVisibleToolId;
     int m_columns = 2;
 
@@ -86,6 +92,7 @@ private:
     QLabel* m_titleLabel = nullptr;
     QLabel* m_subtitleLabel = nullptr;
     ElaLineEdit* m_searchEdit = nullptr;
+    QList<QToolButton*> m_viewButtons;
     QWidget* m_pillContainer = nullptr;
     ElaFlowLayout* m_pillLayout = nullptr;
     QList<ElaPushButton*> m_categoryButtons;

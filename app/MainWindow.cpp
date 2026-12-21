@@ -7,7 +7,9 @@
 #include "LazyToolPage.h"
 #include "HomePage.h"
 #include "SettingsPage.h"
+#include "ShellChrome.h"
 #include "UiTheme.h"
+#include <ElaCentralStackedWidget.h>
 #include <ElaTheme.h>
 #include <ElaNavigationBar.h>
 #ifdef Q_OS_WIN
@@ -35,7 +37,7 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
 
     setObjectName("toolboxWindow");
     setWindowTitle("Toolbox");
-    setWindowIcon(style()->standardIcon(QStyle::SP_ComputerIcon));
+    setWindowIcon(ui::appIcon());
     resize(1000, 700);
     setMinimumSize(640, 480);
     setUserInfoCardVisible(false);
@@ -74,13 +76,7 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     m_homePage = new HomePage(settings, tools, m_navigation, this);
     if (addPageNode(tr("Home"), m_homePage, ElaIconType::House) == ElaNavigationType::Success)
         m_pageKeys.insert("home", m_homePage->property("ElaPageKey").toString());
-    connect(m_homePage, &HomePage::toolSelected, this, [this](const QString& toolId) {
-        const auto key = pageKey(toolId);
-        if (key.isEmpty()) return;
-        navigation(key);
-        m_settings.setLastPage(toolId);
-        m_settings.recordRecentTool(toolId);
-    });
+    connect(m_homePage, &HomePage::toolSelected, this, &MainWindow::navigateToPageId);
 
     const QString firstPageKey = populateNavigationGroups();
 
@@ -88,6 +84,27 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     QString key;
     addFooterNode(tr("Settings"), m_settingsPage, key, 0, ElaIconType::Gear);
     m_pageKeys.insert("settings", key);
+
+    m_shellTopBar = new ShellTopBar(this);
+    m_shellTopBar->setToolCount(m_toolNames.size());
+    m_shellTopBar->hide();
+    setCentralCustomWidget(m_shellTopBar);
+    connect(m_shellTopBar, &ShellTopBar::homeRequested, this, [this] { navigateToPageId(QStringLiteral("home")); });
+    connect(m_shellTopBar, &ShellTopBar::commandPaletteRequested, this, &MainWindow::openCommandPalette);
+    connect(m_shellTopBar, &ShellTopBar::accentSelected, this, [this](const QString& accentId) {
+        if (!m_themeManager) return;
+        m_settings.setActiveAccentId(accentId);
+        m_themeManager->setActiveAccent(accentId);
+    });
+
+    m_railDrawer = new RailDrawerBar(m_tools, m_navigation, this);
+    m_railDrawer->hide();
+    if (auto* navCentral = findChild<QWidget*>(QStringLiteral("ElaWindowNavigationCentralWidget"))) {
+        if (auto* hbox = qobject_cast<QHBoxLayout*>(navCentral->layout())) {
+            hbox->insertWidget(0, m_railDrawer);
+        }
+    }
+    connect(m_railDrawer, &RailDrawerBar::pageSelected, this, &MainWindow::navigateToPageId);
 
     connect(m_settingsPage, &SettingsPage::navigationResetRequested, this, [this] {
         m_navigation = m_defaultNavigation;
@@ -97,23 +114,19 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     if (m_themeManager) {
         connect(m_themeManager, &theme::ThemeManager::activeThemeChanged, this, &MainWindow::applyActiveThemeLayout);
     }
+    ui::onThemeChanged(this, [this] { setWindowIcon(ui::appIcon()); });
 
     connect(this, &ElaWindow::navigationNodeClicked, this, [this](ElaNavigationType::NavigationNodeType, const QString& nodeKey) {
         if (m_rebuildingNav) return;
         if (const auto id = m_pageKeys.key(nodeKey); !id.isEmpty()) {
             m_settings.setLastPage(id);
             if (id != "home" && id != "settings") m_settings.recordRecentTool(id);
+            syncChromeCurrentPage(id);
         }
     });
 
     m_commandPalette = new CommandPalette(m_tools, m_navigation, this);
-    connect(m_commandPalette, &CommandPalette::pageActivated, this, [this](const QString& pageId) {
-        const auto targetKey = pageKey(pageId);
-        if (targetKey.isEmpty()) return;
-        navigation(targetKey);
-        m_settings.setLastPage(pageId);
-        if (pageId != "home" && pageId != "settings") m_settings.recordRecentTool(pageId);
-    });
+    connect(m_commandPalette, &CommandPalette::pageActivated, this, &MainWindow::navigateToPageId);
     connect(m_commandPalette, &CommandPalette::toggleThemeRequested, this, [this] {
         const auto next = eTheme->getThemeMode() == ElaThemeType::Dark ? ElaThemeType::Light : ElaThemeType::Dark;
         m_settings.setThemeMode(next);
@@ -130,7 +143,9 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     if (savedKey.isEmpty()) savedKey = firstPageKey.isEmpty() ? pageKey("settings") : firstPageKey;
     if (!savedKey.isEmpty()) {
         navigation(savedKey);
-        m_settings.setLastPage(m_pageKeys.key(savedKey));
+        const QString initialId = m_pageKeys.key(savedKey);
+        m_settings.setLastPage(initialId);
+        syncChromeCurrentPage(initialId);
     }
     setNavigationBarDisplayMode(settings.navigationExpanded() ? ElaNavigationType::Maximal : ElaNavigationType::Compact);
 }
@@ -159,6 +174,7 @@ QString MainWindow::populateNavigationGroups()
                 const auto key = page->property("ElaPageKey").toString();
                 m_pageKeys.insert(tool->id, key);
                 m_toolNames.insert(tool->id, tool->name);
+                m_toolGroupIds.insert(tool->id, group.id);
                 if (firstPageKey.isEmpty()) firstPageKey = key;
             } else if (created) {
                 delete page;
@@ -193,6 +209,7 @@ void MainWindow::rebuildNavigationTree()
     m_groupKeys.clear();
     m_groupNames.clear();
     m_toolNames.clear();
+    m_toolGroupIds.clear();
     const QString homeKey = m_pageKeys.value(QStringLiteral("home"));
     const QString settingsKey = m_pageKeys.value(QStringLiteral("settings"));
     m_pageKeys.clear();
@@ -201,22 +218,106 @@ void MainWindow::rebuildNavigationTree()
 
     populateNavigationGroups();
     if (m_homePage) m_homePage->reloadNavigation(m_tools, m_navigation);
+    if (m_railDrawer) m_railDrawer->reloadNavigation(m_tools, m_navigation);
+    if (m_shellTopBar) m_shellTopBar->setToolCount(m_toolNames.size());
     if (m_settingsPage) m_settingsPage->refreshNavigationView();
 
     QString targetKey = pageKey(currentId);
     if (targetKey.isEmpty()) targetKey = pageKey(QStringLiteral("home"));
-    if (!targetKey.isEmpty()) navigation(targetKey);
+    if (!targetKey.isEmpty()) {
+        navigation(targetKey);
+        syncChromeCurrentPage(m_pageKeys.key(targetKey));
+    }
 
     m_rebuildingNav = false;
 }
 
+void MainWindow::navigateToPageId(const QString& pageId)
+{
+    const auto targetKey = pageKey(pageId);
+    if (targetKey.isEmpty()) return;
+    navigation(targetKey);
+    m_settings.setLastPage(pageId);
+    if (pageId != QLatin1String("home") && pageId != QLatin1String("settings")) {
+        m_settings.recordRecentTool(pageId);
+    }
+    syncChromeCurrentPage(pageId);
+}
+
+void MainWindow::syncChromeCurrentPage(const QString& pageId)
+{
+    if (m_railDrawer) m_railDrawer->setCurrentPage(pageId);
+    if (!m_shellTopBar) return;
+
+    QString groupTitle;
+    QString pageTitle;
+    if (pageId == QLatin1String("home") || pageId.isEmpty()) {
+        pageTitle = tr("Home");
+    } else if (pageId == QLatin1String("settings")) {
+        pageTitle = tr("Settings");
+    } else {
+        const QString gid = m_toolGroupIds.value(pageId);
+        if (const QString gname = m_groupNames.value(gid); !gname.isEmpty()) {
+            groupTitle = QCoreApplication::translate("Navigation", gname.toUtf8().constData());
+        }
+        if (const QString tname = m_toolNames.value(pageId); !tname.isEmpty()) {
+            pageTitle = QCoreApplication::translate("Tools", tname.toUtf8().constData());
+        }
+    }
+    m_shellTopBar->setBreadcrumb(pageId, groupTitle, pageTitle);
+}
+
 void MainWindow::applyActiveThemeLayout()
 {
+    setWindowIcon(ui::appIcon());
     if (!m_themeManager) return;
+
     const auto& active = m_themeManager->activeTheme();
-    if (active.layout.sidebarWidth >= 180 && active.layout.sidebarWidth <= 320) {
+    const QString shell = active.layout.shell;
+    const bool isRailDrawer = (shell == QLatin1String("rail-drawer"));
+    const bool isInset = (shell == QLatin1String("inset-canvas"));
+
+    if (!isRailDrawer && active.layout.sidebarWidth >= 180 && active.layout.sidebarWidth <= 320) {
         setNavigationBarWidth(active.layout.sidebarWidth);
     }
+
+    setIsNavigationBarEnable(!isRailDrawer);
+    if (m_railDrawer) m_railDrawer->setVisible(isRailDrawer);
+
+    if (auto* navCentral = findChild<QWidget*>(QStringLiteral("ElaWindowNavigationCentralWidget"))) {
+        if (auto* hbox = qobject_cast<QHBoxLayout*>(navCentral->layout())) {
+            if (isInset) {
+                hbox->setContentsMargins(6, 4, 10, 10);
+                hbox->setSpacing(8);
+            } else if (isRailDrawer) {
+                hbox->setContentsMargins(0, 0, 0, 0);
+                hbox->setSpacing(0);
+            } else {
+                hbox->setContentsMargins(5, 0, 0, 0);
+                hbox->setSpacing(5);
+            }
+            if (hbox->count() > 0) {
+                if (auto* centralStack = qobject_cast<ElaCentralStackedWidget*>(hbox->itemAt(hbox->count() - 1)->widget())) {
+                    centralStack->setProperty("tbInsetCanvas", isInset);
+                    centralStack->setProperty("tbInsetRadius", active.metrics.radiusLg);
+                    centralStack->setIsHasRadius(!isRailDrawer);
+                    centralStack->update();
+                }
+            }
+        }
+    }
+
+    if (m_shellTopBar) {
+        m_shellTopBar->setToolCount(m_toolNames.size());
+        m_shellTopBar->setShellMode(shell, active, m_themeManager->activeAccentId());
+    }
+
+    if (m_homePage && m_lastAppliedHomeLayout != active.layout.homeLayout) {
+        m_lastAppliedHomeLayout = active.layout.homeLayout;
+        m_homePage->setLayoutMode(active.layout.homeLayout);
+    }
+
+    syncChromeCurrentPage(m_pageKeys.key(getCurrentNavigationPageKey()));
 }
 
 void MainWindow::openCommandPalette()
@@ -236,6 +337,9 @@ void MainWindow::retranslate()
         setNavigationNodeTitle(groupKey(it.key()), QCoreApplication::translate("Navigation", it.value().toUtf8().constData()));
     for (auto it = m_toolNames.cbegin(); it != m_toolNames.cend(); ++it)
         setNavigationNodeTitle(pageKey(it.key()), QCoreApplication::translate("Tools", it.value().toUtf8().constData()));
+    if (m_railDrawer) m_railDrawer->retranslate();
+    if (m_shellTopBar) m_shellTopBar->retranslate();
+    syncChromeCurrentPage(m_pageKeys.key(getCurrentNavigationPageKey()));
 }
 
 void MainWindow::showEvent(QShowEvent* event)

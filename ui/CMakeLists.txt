@@ -1,6 +1,7 @@
 add_library(ToolboxUI STATIC
     UiTheme.h UiTheme.cpp
     CommandPalette.h CommandPalette.cpp
+    ShellChrome.h ShellChrome.cpp
     LazyToolPage.h LazyToolPage.cpp
     HomePage.h HomePage.cpp
     SettingsPage.h SettingsPage.cpp

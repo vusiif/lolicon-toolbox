@@ -30,6 +30,7 @@
 #include "LazyToolPage.h"
 #include "HomePage.h"
 #include "SettingsPage.h"
+#include "ShellChrome.h"
 #include "UiTheme.h"
 #include "Base64Page.h"
 #include "services/AppSettings.h"
@@ -650,6 +651,140 @@ void TestUi::themeAndNavigationWorkflow()
     QCoreApplication::processEvents();
     QVERIFY2(!palette->isVisible(), "CommandPalette did not hide after Return key");
     QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("dev.regex"));
+
+    window.close();
+}
+
+void TestUi::multiShellAndHomeViewsWorkflow()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppSettings settings(dir.filePath("multishell.ini"));
+    QVERIFY(settings.setLocale("en"));
+    settings.setThemeMode(ElaThemeType::Dark);
+    eTheme->setThemeMode(ElaThemeType::Dark);
+
+    theme::ThemeManager themeMgr(settings.themesDirectory());
+    const auto allThemes = themeMgr.themes();
+    QVERIFY(allThemes.size() >= 5);
+    QCOMPARE(allThemes[0].id, QStringLiteral("classic"));
+    QCOMPARE(allThemes[1].id, QStringLiteral("obsidian-workbench"));
+    QCOMPARE(allThemes[2].id, QStringLiteral("editorial-paper"));
+    QCOMPARE(allThemes[3].id, QStringLiteral("braun-instrument"));
+    QCOMPARE(allThemes[4].id, QStringLiteral("zenith-inset"));
+
+    ui::initializeTheme(&themeMgr, &themeMgr);
+    const auto cleanupTheme = qScopeGuard([] { ui::initializeTheme(qApp, nullptr); });
+
+    ToolRegistry tools;
+    for (const auto& [id, name] : QList<std::pair<QString, QString>>{
+             {"encoding.base64", "Base64"},
+             {"encoding.url", "URL Repair & Codec"},
+             {"dev.regex", "Regex Assistant"}}) {
+        ToolDescriptor d;
+        d.id = id;
+        d.name = name;
+        d.description = name;
+        d.factory = [](QWidget* parent) { return new Base64Page(parent); };
+        QVERIFY(tools.registerTool(d));
+    }
+    NavigationManager nav;
+    QVERIFY(nav.addGroup({.id = "encoding", .name = "Text and Encoding", .order = 10, .visible = true, .icon = ElaIconType::Language}));
+    QVERIFY(nav.addGroup({.id = "dev", .name = "Developer & Logic", .order = 20, .visible = true, .icon = ElaIconType::Code}));
+    QVERIFY(nav.addItem({.toolId = "encoding.base64", .groupId = "encoding", .order = 10, .visible = true}));
+    QVERIFY(nav.addItem({.toolId = "encoding.url", .groupId = "encoding", .order = 20, .visible = true}));
+    QVERIFY(nav.addItem({.toolId = "dev.regex", .groupId = "dev", .order = 10, .visible = true}));
+
+    MainWindow window(settings, tools, nav, nullptr, &themeMgr);
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1000, 700);
+    window.show();
+    QTest::qWait(60);
+
+    auto* elaNav = window.findChild<ElaNavigationBar*>();
+    auto* railDrawer = window.findChild<RailDrawerBar*>("shellRailDrawer");
+    auto* topBar = window.findChild<ShellTopBar*>("shellTopBar");
+    auto* home = window.findChild<HomePage*>();
+    QVERIFY(elaNav && railDrawer && topBar && home);
+
+    // Classic shell: ElaNavigationBar visible, RailDrawerBar & ShellTopBar hidden.
+    QVERIFY(elaNav->isVisibleTo(&window));
+    QVERIFY(!railDrawer->isVisibleTo(&window));
+    QVERIFY(!topBar->isVisibleTo(&window));
+    QVERIFY(!window.windowIcon().isNull());
+
+    // Switch to Braun Instrument (rail-drawer + matrix home view).
+    themeMgr.setActiveTheme(QStringLiteral("braun-instrument"));
+    QCoreApplication::processEvents();
+    QVERIFY(!elaNav->isVisibleTo(&window));
+    QVERIFY(railDrawer->isVisibleTo(&window));
+    QVERIFY(topBar->isVisibleTo(&window));
+    QCOMPARE(home->layoutMode(), QStringLiteral("matrix"));
+
+    // Navigate via RailDrawerBar: select 'dev' group icon, click drawer button for dev.regex.
+    auto* devRailBtn = railDrawer->findChild<QToolButton*>("railBtn_dev");
+    QVERIFY(devRailBtn);
+    devRailBtn->click();
+    QCoreApplication::processEvents();
+    auto* regexDrawerBtn = railDrawer->findChild<QPushButton*>("drawerBtn_dev.regex");
+    QVERIFY(regexDrawerBtn);
+    regexDrawerBtn->click();
+    QCoreApplication::processEvents();
+    QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("dev.regex"));
+
+    // Toggle drawer collapse/expand cleanly.
+    auto* drawerToggle = railDrawer->findChild<QToolButton*>("railDrawerToggle");
+    QVERIFY(drawerToggle);
+    QVERIFY(railDrawer->isDrawerExpanded());
+    drawerToggle->click();
+    QVERIFY(!railDrawer->isDrawerExpanded());
+    drawerToggle->click();
+    QVERIFY(railDrawer->isDrawerExpanded());
+
+    // Switch to Zenith Inset Canvas (inset-canvas + live accent dots).
+    themeMgr.setActiveTheme(QStringLiteral("zenith-inset"));
+    QCoreApplication::processEvents();
+    QVERIFY(elaNav->isVisibleTo(&window));
+    QVERIFY(!railDrawer->isVisibleTo(&window));
+    QVERIFY(topBar->isVisibleTo(&window));
+    QCOMPARE(home->layoutMode(), QStringLiteral("cards"));
+
+    auto* roseDot = topBar->findChild<QToolButton*>("shellAccentDot_rose");
+    QVERIFY(roseDot);
+    roseDot->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(themeMgr.activeAccentId(), QStringLiteral("rose"));
+    QCOMPARE(settings.activeAccentId(), QStringLiteral("rose"));
+    QCOMPARE(eTheme->getThemeColor(ElaThemeType::Dark, ElaThemeType::PrimaryNormal), QColor(QStringLiteral("#E11D48")));
+
+    // Return to Home via ShellTopBar breadcrumb button and verify all 4 Home views at compact 640x480.
+    auto* crumbHome = topBar->findChild<QToolButton*>("shellCrumbHome");
+    QVERIFY(crumbHome);
+    crumbHome->click();
+    QTRY_COMPARE(window.getCurrentNavigationPageKey(), window.pageKey("home"));
+
+    window.resize(640, 480);
+    auto* scroll = home->findChild<QScrollArea*>();
+    QVERIFY(scroll);
+    for (const auto& [btnName, mode] : QList<std::pair<QString, QString>>{
+             {"homeViewChapters", "chapters"},
+             {"homeViewMatrix", "matrix"},
+             {"homeViewList", "list"},
+             {"homeViewCards", "cards"}}) {
+        auto* btn = home->findChild<QToolButton*>(btnName);
+        QVERIFY(btn);
+        btn->click();
+        QCoreApplication::processEvents();
+        QCOMPARE(home->layoutMode(), mode);
+        QVERIFY(!scroll->horizontalScrollBar()->isVisible());
+    }
+
+    // Switching back to classic restores hidden ShellTopBar and RailDrawerBar.
+    themeMgr.setActiveTheme(QStringLiteral("classic"));
+    QCoreApplication::processEvents();
+    QVERIFY(elaNav->isVisibleTo(&window));
+    QVERIFY(!railDrawer->isVisibleTo(&window));
+    QVERIFY(!topBar->isVisibleTo(&window));
 
     window.close();
 }

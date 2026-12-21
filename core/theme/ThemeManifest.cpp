@@ -460,7 +460,8 @@ std::optional<ThemeManifest> ThemeManifest::fromJson(const QJsonObject& obj,
         const QString shell = layoutObj.value(QStringLiteral("shell"))
                                   .toString(QStringLiteral("classic"))
                                   .trimmed();
-        if (shell == QLatin1String("classic") || shell == QLatin1String("sidebar")) {
+        if (shell == QLatin1String("classic") || shell == QLatin1String("sidebar") ||
+            shell == QLatin1String("rail-drawer") || shell == QLatin1String("inset-canvas")) {
             manifest.layout.shell = shell;
         } else {
             if (warnings) {
@@ -472,7 +473,8 @@ std::optional<ThemeManifest> ThemeManifest::fromJson(const QJsonObject& obj,
         const QString homeLayout = layoutObj.value(QStringLiteral("home_layout"))
                                        .toString(QStringLiteral("cards"))
                                        .trimmed();
-        if (homeLayout == QLatin1String("cards") || homeLayout == QLatin1String("chapters")) {
+        if (homeLayout == QLatin1String("cards") || homeLayout == QLatin1String("chapters") ||
+            homeLayout == QLatin1String("matrix") || homeLayout == QLatin1String("list")) {
             manifest.layout.homeLayout = homeLayout;
         } else {
             if (warnings) {

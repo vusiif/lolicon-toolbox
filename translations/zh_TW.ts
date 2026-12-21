@@ -1419,6 +1419,22 @@ Unavailable</source>
         <source>Clear filters</source>
         <translation>清除篩選</translation>
     </message>
+    <message>
+        <source>Cards view</source>
+        <translation>卡片檢視</translation>
+    </message>
+    <message>
+        <source>Chapters view</source>
+        <translation>章節檢視</translation>
+    </message>
+    <message>
+        <source>Numbered matrix view</source>
+        <translation>編號矩陣檢視</translation>
+    </message>
+    <message>
+        <source>Compact list view</source>
+        <translation>緊湊列表檢視</translation>
+    </message>
 </context>
 <context>
     <name>KMapSolver</name>
@@ -10780,5 +10796,39 @@ Unavailable</source>
     <message><source>Toggle Light / Dark Theme</source><translation>切換淺色 / 深色主題</translation></message>
     <message><source>Switch between light and dark appearance</source><translation>在淺色與深色介面之間切換</translation></message>
     <message><source>No matching tools or commands.</source><translation>找不到符合的工具或命令。</translation></message>
+</context>
+<context>
+    <name>RailDrawerBar</name>
+    <message>
+        <source>Home</source>
+        <translation>主頁</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>設定</translation>
+    </message>
+    <message>
+        <source>Collapse drawer</source>
+        <translation>收合抽屜</translation>
+    </message>
+    <message>
+        <source>Expand drawer</source>
+        <translation>展開抽屜</translation>
+    </message>
+</context>
+<context>
+    <name>ShellTopBar</name>
+    <message>
+        <source>Home</source>
+        <translation>主頁</translation>
+    </message>
+    <message>
+        <source>Search…  Ctrl+K</source>
+        <translation>搜尋…  Ctrl+K</translation>
+    </message>
+    <message>
+        <source>Open Command Palette (Ctrl+K)</source>
+        <translation>開啟命令面板 (Ctrl+K)</translation>
+    </message>
 </context>
 </TS>

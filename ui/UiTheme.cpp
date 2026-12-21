@@ -7,7 +7,9 @@
 #include <QApplication>
 #include <QLabel>
 #include <QFrame>
+#include <QPainter>
 #include <QPalette>
+#include <QPixmap>
 #include <QPointer>
 #include <QStyle>
 #include <QTabWidget>
@@ -88,6 +90,7 @@ void syncElaThemeMode(const ElaThemeType::ThemeMode mode, const theme::ThemePale
     eTheme->setThemeColor(mode, ElaThemeType::DialogLayoutArea, p.wellBg);
     eTheme->setThemeColor(mode, ElaThemeType::BasicBase, p.surfaceBg);
     eTheme->setThemeColor(mode, ElaThemeType::BasicBaseDeep, p.wellBg);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicBaseLine, p.border);
     eTheme->setThemeColor(mode, ElaThemeType::BasicHover, hoverBg);
     eTheme->setThemeColor(mode, ElaThemeType::BasicPress, pressBg);
     eTheme->setThemeColor(mode, ElaThemeType::BasicBorder, p.border);
@@ -374,6 +377,59 @@ void ui::initializeTheme(const QObject* lifetime, theme::ThemeManager* manager)
 theme::ThemeManager* ui::themeManager()
 {
     return g_themeManager.data();
+}
+
+theme::ThemePalette ui::activePalette()
+{
+    return currentPalette(eTheme->getThemeMode() == ElaThemeType::Dark);
+}
+
+theme::ThemeMetrics ui::activeMetrics()
+{
+    return currentMetrics();
+}
+
+QIcon ui::appIcon(const QColor& accent)
+{
+    const theme::ThemePalette p = activePalette();
+    const QColor bg = accent.isValid() ? accent : p.primary;
+    const QColor fg = p.primaryText.isValid() ? p.primaryText : QColor(Qt::white);
+    const QColor fgSoft(fg.red(), fg.green(), fg.blue(), 190);
+
+    QIcon icon;
+    for (const int sz : {16, 24, 32, 48, 64}) {
+        QPixmap pm(sz, sz);
+        pm.fill(Qt::transparent);
+        QPainter painter(&pm);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+
+        const qreal s = static_cast<qreal>(sz);
+        const qreal pad = s * 0.06;
+        const qreal box = s - pad * 2.0;
+        const qreal radius = s * 0.22;
+
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(bg);
+        painter.drawRoundedRect(QRectF(pad, pad, box, box), radius, radius);
+
+        // 2x2 precision geometric toolbox mark (top-right block slightly offset)
+        const qreal cell = box * 0.28;
+        const qreal gap = box * 0.11;
+        const qreal origin = pad + (box - (cell * 2.0 + gap)) * 0.5;
+        const qreal cellR = std::max(1.0, s * 0.055);
+
+        painter.setBrush(fg);
+        painter.drawRoundedRect(QRectF(origin, origin, cell, cell), cellR, cellR);
+        painter.drawRoundedRect(QRectF(origin, origin + cell + gap, cell, cell), cellR, cellR);
+        painter.drawRoundedRect(QRectF(origin + cell + gap, origin + cell + gap, cell, cell), cellR, cellR);
+
+        painter.setBrush(fgSoft);
+        const qreal shift = box * 0.04;
+        painter.drawRoundedRect(QRectF(origin + cell + gap + shift, origin - shift, cell, cell), cellR, cellR);
+        painter.end();
+        icon.addPixmap(pm);
+    }
+    return icon;
 }
 
 void ui::refreshTheme()

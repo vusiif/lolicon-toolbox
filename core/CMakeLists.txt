@@ -29,6 +29,8 @@ qt_add_resources(ToolboxCore builtin_themes PREFIX "/themes" BASE "${PROJECT_SOU
         "${PROJECT_SOURCE_DIR}/resources/themes/classic.json"
         "${PROJECT_SOURCE_DIR}/resources/themes/obsidian-workbench.json"
         "${PROJECT_SOURCE_DIR}/resources/themes/editorial-paper.json"
+        "${PROJECT_SOURCE_DIR}/resources/themes/braun-instrument.json"
+        "${PROJECT_SOURCE_DIR}/resources/themes/zenith-inset.json"
 )
 target_include_directories(ToolboxCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ToolboxCore PUBLIC ToolboxCoreUtils Qt6::Core Qt6::Widgets Qt6::Network Ela::WidgetTools)

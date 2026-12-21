@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "id": "braun-instrument",
+  "name": {
+    "en": "Braun Precision Instrument",
+    "zh_CN": "博朗精密仪器台",
+    "zh_TW": "博朗精密儀器台"
+  },
+  "description": {
+    "en": "Swiss industrial concrete surfaces, 56px icon rail + category drawer, numbered matrix, and Signal Orange controls.",
+    "zh_CN": "博朗工业美学：56px 左侧图标轨道 + 分类抽屉、等宽编号矩阵、中性混凝土灰配国际信号橙。",
+    "zh_TW": "博朗工業美學：56px 左側圖示軌道 + 分類抽屜、等寬編號矩陣、中性混凝土灰配國際信號橙。"
+  },
+  "author": "Toolbox Official",
+  "version": "1.0.0",
+  "min_app_version": "0.4.0",
+  "default_mode": "light",
+  "layout": {
+    "shell": "rail-drawer",
+    "home_layout": "matrix",
+    "sidebar_width": 272,
+    "density": "compact"
+  },
+  "metrics": {
+    "radius_sm": 2,
+    "radius_md": 3,
+    "radius_lg": 4,
+    "border_width": 1,
+    "shadow_style": "none"
+  },
+  "accents": [
+    {
+      "id": "signal-orange",
+      "name": "Signal Orange",
+      "light": "#CE430D",
+      "light_hover": "#B03608",
+      "dark": "#E04F16",
+      "dark_hover": "#F05D23"
+    },
+    {
+      "id": "studio-yellow",
+      "name": "Instrument Amber",
+      "light": "#A16207",
+      "light_hover": "#854D0E",
+      "dark": "#CA8A04",
+      "dark_hover": "#EAB308"
+    }
+  ],
+  "palettes": {
+    "light": {
+      "shell_bg": "#E6E7E3",
+      "canvas_bg": "#F4F5F2",
+      "surface_bg": "#FFFFFF",
+      "well_bg": "#ECEEE9",
+      "border": "#C9CBC4",
+      "border_strong": "#9EA199",
+      "text_primary": "#181818",
+      "text_secondary": "#525252",
+      "text_muted": "#5B5D58",
+      "primary": "#CE430D",
+      "primary_hover": "#B03608",
+      "primary_text": "#FFFFFF",
+      "primary_tint": "#FFF1EB",
+      "primary_tint_text": "#9A2D06",
+      "success": "#146C35",
+      "danger": "#B42318",
+      "warning": "#A16207"
+    },
+    "dark": {
+      "shell_bg": "#111211",
+      "canvas_bg": "#191A18",
+      "surface_bg": "#212220",
+      "well_bg": "#141513",
+      "border": "#2E302C",
+      "border_strong": "#444741",
+      "text_primary": "#F2F3EF",
+      "text_secondary": "#A3A69E",
+      "text_muted": "#8E9189",
+      "primary": "#E04F16",
+      "primary_hover": "#F05D23",
+      "primary_text": "#FFFFFF",
+      "primary_tint": "#2B1810",
+      "primary_tint_text": "#FF9A70",
+      "success": "#4ADE80",
+      "danger": "#F87171",
+      "warning": "#FACC15"
+    }
+  }
+}

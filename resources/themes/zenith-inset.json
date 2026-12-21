@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "id": "zenith-inset",
+  "name": {
+    "en": "Zenith Inset Canvas",
+    "zh_CN": "清透悬浮画布舱",
+    "zh_TW": "清透懸浮畫布艙"
+  },
+  "description": {
+    "en": "Tinted pine-slate frame cradling a rounded inset workspace with breadcrumb bar and 4 live accent presets.",
+    "zh_CN": "深海松烟微色温外框包裹大圆角悬浮画布，配面包屑顶栏与 4 套实时切换强调色。",
+    "zh_TW": "深海松煙微色溫外框包裹大圓角懸浮畫布，配麵包屑頂欄與 4 套即時切換強調色。"
+  },
+  "author": "Toolbox Official",
+  "version": "1.0.0",
+  "min_app_version": "0.4.0",
+  "default_mode": "dark",
+  "layout": {
+    "shell": "inset-canvas",
+    "home_layout": "cards",
+    "sidebar_width": 232,
+    "density": "comfortable"
+  },
+  "metrics": {
+    "radius_sm": 6,
+    "radius_md": 8,
+    "radius_lg": 12,
+    "border_width": 1,
+    "shadow_style": "subtle"
+  },
+  "accents": [
+    {
+      "id": "ocean",
+      "name": "Oceanic Cyan",
+      "light": "#0067B2",
+      "light_hover": "#004E9A",
+      "dark": "#0284C7",
+      "dark_hover": "#1FBBF3"
+    },
+    {
+      "id": "teal",
+      "name": "Emerald Teal",
+      "light": "#0A7B6D",
+      "light_hover": "#098B75",
+      "dark": "#0D9488",
+      "dark_hover": "#28CBC0"
+    },
+    {
+      "id": "amber",
+      "name": "Amber Gold",
+      "light": "#B45309",
+      "light_hover": "#92400E",
+      "dark": "#D97706",
+      "dark_hover": "#F59E0B"
+    },
+    {
+      "id": "rose",
+      "name": "Crimson Rose",
+      "light": "#BE123C",
+      "light_hover": "#9F1239",
+      "dark": "#E11D48",
+      "dark_hover": "#F43F5E"
+    }
+  ],
+  "palettes": {
+    "light": {
+      "shell_bg": "#E7EDF3",
+      "canvas_bg": "#FFFFFF",
+      "surface_bg": "#F7F9FB",
+      "well_bg": "#EEF3F8",
+      "border": "#DCE4EC",
+      "border_strong": "#B8C6D4",
+      "text_primary": "#0F172A",
+      "text_secondary": "#475569",
+      "text_muted": "#526277",
+      "primary": "#0067B2",
+      "primary_hover": "#004E9A",
+      "primary_text": "#FFFFFF",
+      "primary_tint": "#E6F5FD",
+      "primary_tint_text": "#004E9A",
+      "success": "#107E3E",
+      "danger": "#BE123C",
+      "warning": "#B45309"
+    },
+    "dark": {
+      "shell_bg": "#0D1117",
+      "canvas_bg": "#141A22",
+      "surface_bg": "#1B232E",
+      "well_bg": "#10161D",
+      "border": "#26303F",
+      "border_strong": "#3B4A60",
+      "text_primary": "#F0F6FC",
+      "text_secondary": "#94A3B8",
+      "text_muted": "#8093AB",
+      "primary": "#0284C7",
+      "primary_hover": "#1FBBF3",
+      "primary_text": "#FFFFFF",
+      "primary_tint": "#0C2D42",
+      "primary_tint_text": "#7DD3FC",
+      "success": "#32D385",
+      "danger": "#F43F5E",
+      "warning": "#F59E0B"
+    }
+  }
+}

@@ -247,16 +247,29 @@ void ElaCentralStackedWidget::doWindowStackSwitch(ElaWindowType::StackSwitchMode
 
 void ElaCentralStackedWidget::paintEvent(QPaintEvent* event)
 {
+    const bool insetCanvas = property("tbInsetCanvas").toBool();
     QRect targetRect = this->rect();
-    targetRect.adjust(1, 1, 10, 10);
+    if (insetCanvas)
+    {
+        targetRect.adjust(1, 1, -1, -1);
+    }
+    else
+    {
+        targetRect.adjust(1, 1, 10, 10);
+    }
     QPainter painter(this);
     painter.save();
     painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
     if (!_isTransparent)
     {
-        painter.setPen(QPen(ElaThemeColor(_themeMode, BasicBaseLine), 1.5));
+        painter.setPen(QPen(ElaThemeColor(_themeMode, BasicBaseLine), insetCanvas ? 1.0 : 1.5));
         painter.setBrush(ElaThemeColor(_themeMode, WindowCentralStackBase));
-        if (_isHasRadius)
+        if (insetCanvas)
+        {
+            const int r = qBound(4, property("tbInsetRadius").toInt() > 0 ? property("tbInsetRadius").toInt() : 12, 24);
+            painter.drawRoundedRect(targetRect, r, r);
+        }
+        else if (_isHasRadius)
         {
             painter.drawRoundedRect(targetRect, 10, 10);
         }

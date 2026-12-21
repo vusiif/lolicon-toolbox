@@ -1,4 +1,7 @@
 #pragma once
+#include "theme/ThemeManifest.h"
+#include <QColor>
+#include <QIcon>
 #include <QMargins>
 #include <QString>
 #include <functional>
@@ -24,6 +27,9 @@ struct ScrollPage {
 };
 void initializeTheme(const QObject* lifetime, theme::ThemeManager* manager = nullptr);
 theme::ThemeManager* themeManager();
+theme::ThemePalette activePalette();
+theme::ThemeMetrics activeMetrics();
+QIcon appIcon(const QColor& accent = {});
 void refreshTheme();
 void onThemeChanged(QObject* receiver, std::function<void()> callback);
 QLabel* label(const QString& text, int pointSize, Tone tone = Tone::Primary, QWidget* parent = nullptr);

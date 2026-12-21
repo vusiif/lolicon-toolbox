@@ -7,11 +7,21 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QSet>
+#include <algorithm>
 
 #include "theme/ThemePackage.h"
 
 namespace theme {
 namespace {
+
+int builtinSortRank(const QString& id) {
+    if (id == QLatin1String("classic")) return 0;
+    if (id == QLatin1String("obsidian-workbench")) return 1;
+    if (id == QLatin1String("editorial-paper")) return 2;
+    if (id == QLatin1String("braun-instrument")) return 3;
+    if (id == QLatin1String("zenith-inset")) return 4;
+    return 100;
+}
 
 bool isPathStrictlyInside(const QString& baseDir, const QString& childDir) {
     const QFileInfo baseInfo(baseDir);
@@ -122,6 +132,16 @@ void ThemeManager::loadAll() {
             }
         }
     }
+
+    std::stable_sort(m_themes.begin(), m_themes.end(), [](const ThemeManifest& a, const ThemeManifest& b) {
+        if (a.builtIn != b.builtIn) return a.builtIn > b.builtIn;
+        if (a.builtIn) {
+            const int ra = builtinSortRank(a.id);
+            const int rb = builtinSortRank(b.id);
+            if (ra != rb) return ra < rb;
+        }
+        return a.id < b.id;
+    });
 
     if (!loadedIds.contains(m_activeThemeId)) {
         m_activeThemeId = QStringLiteral("classic");

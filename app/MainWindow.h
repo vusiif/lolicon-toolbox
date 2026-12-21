@@ -7,7 +7,9 @@ class CommandPalette;
 class ToolRegistry;
 class HomePage;
 class LazyToolPage;
+class RailDrawerBar;
 class SettingsPage;
+class ShellTopBar;
 namespace theme { class ThemeManager; }
 class MainWindow : public ElaWindow
 {
@@ -26,6 +28,8 @@ private:
     QString populateNavigationGroups();
     void rebuildNavigationTree();
     void applyActiveThemeLayout();
+    void syncChromeCurrentPage(const QString& pageId);
+    void navigateToPageId(const QString& pageId);
     void retranslate();
     AppSettings& m_settings;
     const ToolRegistry& m_tools;
@@ -36,9 +40,13 @@ private:
     QMap<QString, QString> m_groupKeys;
     QMap<QString, QString> m_groupNames;
     QMap<QString, QString> m_toolNames;
+    QMap<QString, QString> m_toolGroupIds;
     QMap<QString, LazyToolPage*> m_toolPages;
     HomePage* m_homePage = nullptr;
     SettingsPage* m_settingsPage = nullptr;
     CommandPalette* m_commandPalette = nullptr;
+    RailDrawerBar* m_railDrawer = nullptr;
+    ShellTopBar* m_shellTopBar = nullptr;
+    QString m_lastAppliedHomeLayout;
     bool m_rebuildingNav = false;
 };

@@ -31,5 +31,6 @@ private slots:
     void voiceDesignerWorkflow();
     void characterArtWorkflow();
     void themeAndNavigationWorkflow();
+    void multiShellAndHomeViewsWorkflow();
     void windowWorkflow();
 };
