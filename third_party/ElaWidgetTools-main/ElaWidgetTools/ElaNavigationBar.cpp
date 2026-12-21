@@ -414,6 +414,7 @@ void ElaNavigationBar::removeNode(const QString& nodeKey)
     {
         return;
     }
+    QStringList removedKeys{nodeKey};
     if (node->getIsFooterNode())
     {
         Q_EMIT navigationNodeRemoved(ElaNavigationType::FooterNode, nodeKey);
@@ -425,6 +426,7 @@ void ElaNavigationBar::removeNode(const QString& nodeKey)
         if (node->getIsCategoryNode())
         {
             QStringList removeKeyList = d->_navigationModel->removeNavigationNode(nodeKey);
+            removedKeys.append(removeKeyList);
             d->_initNodeModelIndex(QModelIndex());
             for (const auto& removeKey: removeKeyList)
             {
@@ -434,6 +436,7 @@ void ElaNavigationBar::removeNode(const QString& nodeKey)
         else
         {
             QStringList removeKeyList = d->_navigationModel->removeNavigationNode(nodeKey);
+            removedKeys.append(removeKeyList);
             d->_initNodeModelIndex(QModelIndex());
             for (const auto& removeKey: removeKeyList)
             {
@@ -443,13 +446,12 @@ void ElaNavigationBar::removeNode(const QString& nodeKey)
             }
         }
     }
-    for (int i = 0; i < d->_suggestDataList.count(); i++)
+    for (int i = d->_suggestDataList.count() - 1; i >= 0; --i)
     {
         auto& suggestData = d->_suggestDataList[i];
-        if (suggestData.getSuggestData().value("ElaPageKey").toString() == nodeKey)
+        if (removedKeys.contains(suggestData.getSuggestData().value("ElaPageKey").toString()))
         {
             d->_suggestDataList.removeAt(i);
-            break;
         }
     }
 }

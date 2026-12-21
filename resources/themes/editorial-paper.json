@@ -36,8 +36,8 @@
       "name": "Terracotta",
       "light": "#B84C21",
       "light_hover": "#983014",
-      "dark": "#BA4E23",
-      "dark_hover": "#D46234"
+      "dark": "#E88B63",
+      "dark_hover": "#F0A17E"
     }
   ],
   "palettes": {
@@ -70,9 +70,9 @@
       "text_primary": "#F3EFEA",
       "text_secondary": "#B8AFA4",
       "text_muted": "#9C9285",
-      "primary": "#BA4E23",
-      "primary_hover": "#D46234",
-      "primary_text": "#FFFDFB",
+      "primary": "#E88B63",
+      "primary_hover": "#F0A17E",
+      "primary_text": "#141418",
       "primary_tint": "#331D13",
       "primary_tint_text": "#F3A982",
       "success": "#6AC28A",

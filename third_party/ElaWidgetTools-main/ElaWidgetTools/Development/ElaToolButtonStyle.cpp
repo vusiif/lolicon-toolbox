@@ -1,10 +1,12 @@
 #include "ElaToolButtonStyle.h"
 
+#include <QApplication>
 #include <QDebug>
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleOption>
 #include <QtMath>
+#include <algorithm>
 
 #include "ElaTheme.h"
 ElaToolButtonStyle::ElaToolButtonStyle(QStyle* style)
@@ -42,40 +44,55 @@ void ElaToolButtonStyle::drawComplexControl(ComplexControl control, const QStyle
                 // 边框距离
                 toolButtonRect.adjust(1, 1, -1, -1);
             }
+            int btnRadius = _pBorderRadius;
+            int borderWidth = 1;
+            bool noShadow = false;
+            if (qApp)
+            {
+                const QVariant globalR = qApp->property("tbButtonRadius");
+                if (globalR.isValid()) btnRadius = std::clamp(globalR.toInt(), 0, 20);
+                const QVariant globalBw = qApp->property("tbBorderWidth");
+                if (globalBw.isValid()) borderWidth = std::clamp(globalBw.toInt(), 1, 4);
+                noShadow = qApp->property("tbNoShadow").toBool();
+            }
             painter->save();
             painter->setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
-            painter->setPen(_pIsTransparent ? Qt::transparent : ElaThemeColor(_themeMode, BasicBorder));
+            painter->setPen(_pIsTransparent ? QPen(Qt::transparent) : QPen(ElaThemeColor(_themeMode, BasicBorder), borderWidth));
             // 背景绘制
             if (bopt->state.testFlag(QStyle::State_Enabled))
             {
                 if (bopt->state.testFlag(QStyle::State_Sunken))
                 {
                     painter->setBrush(_pIsTransparent ? ElaThemeColor(_themeMode, BasicPressAlpha) : ElaThemeColor(_themeMode, BasicPress));
-                    painter->drawRoundedRect(toolButtonRect, _pBorderRadius, _pBorderRadius);
+                    painter->drawRoundedRect(toolButtonRect, btnRadius, btnRadius);
                 }
                 else
                 {
                     if (_pIsSelected)
                     {
                         painter->setBrush(_pIsTransparent ? ElaThemeColor(_themeMode, BasicSelectedAlpha) : ElaThemeColor(_themeMode, BasicHover));
-                        painter->drawRoundedRect(toolButtonRect, _pBorderRadius, _pBorderRadius);
+                        painter->drawRoundedRect(toolButtonRect, btnRadius, btnRadius);
                     }
                     else
                     {
                         if (bopt->state.testFlag(QStyle::State_MouseOver) || bopt->state.testFlag(QStyle::State_On))
                         {
                             painter->setBrush(_pIsTransparent ? ElaThemeColor(_themeMode, BasicHoverAlpha) : ElaThemeColor(_themeMode, BasicHover));
-                            painter->drawRoundedRect(toolButtonRect, _pBorderRadius, _pBorderRadius);
+                            painter->drawRoundedRect(toolButtonRect, btnRadius, btnRadius);
                         }
                         else
                         {
                             if (!_pIsTransparent)
                             {
                                 painter->setBrush(ElaThemeColor(_themeMode, BasicBase));
-                                painter->drawRoundedRect(toolButtonRect, _pBorderRadius, _pBorderRadius);
+                                painter->drawRoundedRect(toolButtonRect, btnRadius, btnRadius);
                                 // 底边线绘制
-                                painter->setPen(ElaThemeColor(_themeMode, BasicBaseLine));
-                                painter->drawLine(toolButtonRect.x() + _pBorderRadius, toolButtonRect.y() + toolButtonRect.height(), toolButtonRect.x() + toolButtonRect.width() - _pBorderRadius, toolButtonRect.y() + toolButtonRect.height());
+                                if (!noShadow && toolButtonRect.x() + btnRadius < toolButtonRect.right() - btnRadius)
+                                {
+                                    painter->setPen(ElaThemeColor(_themeMode, BasicBaseLine));
+                                    painter->drawLine(toolButtonRect.x() + btnRadius, toolButtonRect.y() + toolButtonRect.height(),
+                                                      toolButtonRect.right() - btnRadius, toolButtonRect.y() + toolButtonRect.height());
+                                }
                             }
                         }
                     }
@@ -86,7 +103,7 @@ void ElaToolButtonStyle::drawComplexControl(ComplexControl control, const QStyle
                 if (!_pIsTransparent)
                 {
                     painter->setBrush(ElaThemeColor(_themeMode, BasicDisable));
-                    painter->drawRoundedRect(toolButtonRect, _pBorderRadius, _pBorderRadius);
+                    painter->drawRoundedRect(toolButtonRect, btnRadius, btnRadius);
                 }
             }
             // 指示器绘制

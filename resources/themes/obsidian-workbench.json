@@ -35,9 +35,9 @@
       "id": "teal",
       "name": "Emerald Teal",
       "light": "#0A7B6D",
-      "light_hover": "#098B75",
-      "dark": "#0A7B6D",
-      "dark_hover": "#0D9488"
+      "light_hover": "#08665A",
+      "dark": "#2DD4BF",
+      "dark_hover": "#5EEAD4"
     }
   ],
   "palettes": {
@@ -52,7 +52,7 @@
       "text_secondary": "#494E62",
       "text_muted": "#5C6479",
       "primary": "#0A7B6D",
-      "primary_hover": "#098B75",
+      "primary_hover": "#08665A",
       "primary_text": "#FFFFFF",
       "primary_tint": "#E6F8F6",
       "primary_tint_text": "#006B41",
@@ -70,9 +70,9 @@
       "text_primary": "#F1F5F9",
       "text_secondary": "#94A3B8",
       "text_muted": "#8392A7",
-      "primary": "#0A7B6D",
-      "primary_hover": "#0D9488",
-      "primary_text": "#FFFFFF",
+      "primary": "#2DD4BF",
+      "primary_hover": "#5EEAD4",
+      "primary_text": "#141418",
       "primary_tint": "#0C2E2B",
       "primary_tint_text": "#5BEAE4",
       "success": "#32D385",

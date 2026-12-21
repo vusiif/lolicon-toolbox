@@ -12,6 +12,7 @@
 class AppSettings;
 class QLabel;
 class QFormLayout;
+class QBoxLayout;
 class ElaPushButton;
 class ElaSpinBox;
 class ElaDoubleSpinBox;
@@ -33,6 +34,7 @@ public:
     void setClipboardWriter(std::function<bool(const QString&)> writer) { m_copyWriter = std::move(writer); }
 protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 private:
     struct Work {
         characterart::LoadedImage loaded;
@@ -60,6 +62,9 @@ private:
     characterart::FontAsset m_resultFont;
     std::shared_ptr<const characterart::DensityLexicon> m_lexicon;
     QFormLayout* m_form = nullptr;
+    QBoxLayout* m_optionsLayout = nullptr;
+    QString m_lastDefaultCustom;
+    QString m_lastDefaultSilhouette;
     ElaComboBox* m_mode = nullptr;
     QLabel* m_modeLabel = nullptr;
     ElaLineEdit* m_custom = nullptr;

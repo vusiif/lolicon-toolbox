@@ -1,5 +1,6 @@
 #include "ObfuscationPage.h"
 #include "ImageIoHelpers.h"
+#include "ImagePreviewHelpers.h"
 #include "ImageObfuscator.h"
 #include "UiTheme.h"
 
@@ -45,6 +46,7 @@ public:
     explicit ObfuscationPreviewCanvas(QWidget* parent = nullptr) : QWidget(parent) {
         setMinimumHeight(240);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        ui::onThemeChanged(this, [this] { update(); });
     }
 
     void setImage(const QImage& img) {
@@ -59,16 +61,9 @@ protected:
         p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
         const QRect r = rect();
-        p.fillRect(r, QColor(32, 32, 38));
-
-        // Checkerboard
-        const int sz = 12;
-        for (int y = 0; y < r.height(); y += sz) {
-            for (int x = 0; x < r.width(); x += sz) {
-                const bool odd = ((x / sz) + (y / sz)) % 2 == 1;
-                p.fillRect(x, y, sz, sz, odd ? QColor(42, 42, 50) : QColor(36, 36, 42));
-            }
-        }
+        p.save();
+        p.setClipPath(image_common::previewFramePath(r));
+        image_common::paintCheckerboard(p, r, 12);
 
         if (!m_image.isNull()) {
             const QSize scaledSize = m_image.size().scaled(r.size() - QSize(16, 16), Qt::KeepAspectRatio);
@@ -77,13 +72,13 @@ protected:
             const QRect imgRect(px, py, scaledSize.width(), scaledSize.height());
             p.drawImage(imgRect, m_image);
         } else {
-            p.setPen(QColor(195, 195, 205));
+            p.setPen(ui::activePalette().textSecondary);
             p.drawText(r.adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
                        accessibleDescription());
         }
+        p.restore();
 
-        p.setPen(QColor(128, 128, 128, 60));
-        p.drawRect(r.adjusted(0, 0, -1, -1));
+        image_common::paintPreviewFrame(p, r, /*fillWell=*/false, /*useStrongBorder=*/false);
     }
 
 private:
@@ -138,7 +133,7 @@ ObfuscationPage::ObfuscationPage(QWidget* parent) : ToolPage(parent) {
     m_sourcePreview->setObjectName("obfuscationSourcePreview");
     m_sourcePreview->setFixedSize(160, 112);
     m_sourcePreview->setAlignment(Qt::AlignCenter);
-    m_sourcePreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    image_common::styleThumbnailPreview(m_sourcePreview);
     inputCardLayout->addWidget(m_sourcePreview, 0, Qt::AlignCenter);
     m_sourcePreview->hide();
 
@@ -305,8 +300,14 @@ ObfuscationPage::ObfuscationPage(QWidget* parent) : ToolPage(parent) {
 }
 
 ObfuscationPage::~ObfuscationPage() {
-    if (m_processWatcher && m_processWatcher->isRunning()) {
-        m_processWatcher->waitForFinished();
+    if (m_cancelToken) {
+        m_cancelToken->store(true, std::memory_order_relaxed);
+    }
+    if (m_processWatcher) {
+        m_processWatcher->disconnect(this);
+        if (m_processWatcher->isRunning()) {
+            m_processWatcher->waitForFinished();
+        }
     }
 }
 
@@ -515,12 +516,17 @@ void ObfuscationPage::startProcessing(bool restore) {
         return;
     }
 
+    if (m_cancelToken) {
+        m_cancelToken->store(true, std::memory_order_relaxed);
+    }
+    m_cancelToken = std::make_shared<std::atomic_bool>(false);
+    const auto token = m_cancelToken;
     m_pendingRevision = rev;
     m_pendingIsRestore = restore;
-    m_processWatcher->setFuture(QtConcurrent::run([srcCopy, options, restore]() {
+    m_processWatcher->setFuture(QtConcurrent::run([srcCopy, options, restore, token]() {
         return restore
-            ? ImageObfuscator::deobfuscate(srcCopy, options)
-            : ImageObfuscator::obfuscate(srcCopy, options);
+            ? ImageObfuscator::deobfuscate(srcCopy, options, token.get())
+            : ImageObfuscator::obfuscate(srcCopy, options, token.get());
     }));
 }
 

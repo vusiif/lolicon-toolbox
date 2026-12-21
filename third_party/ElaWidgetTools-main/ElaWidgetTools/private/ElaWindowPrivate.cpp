@@ -231,6 +231,10 @@ void ElaWindowPrivate::onNavigationNodeRemoved(ElaNavigationType::NavigationNode
     const int curIdx = _navigationCenterStackedWidget->getContainerStackedWidget()->currentIndex();
     _navigationTargetIndex = curIdx;
     _navigationCenterStackedWidget->setLastTargetIndex(curIdx);
+    if (q->property("tbSuppressNavRemoveRedirect").toBool())
+    {
+        return;
+    }
     QWidget* currentWidget = _navigationCenterStackedWidget->getContainerStackedWidget()->currentWidget();
     if (currentWidget)
     {
@@ -278,19 +282,27 @@ void ElaWindowPrivate::_resetWindowLayout(bool isAnimation)
 {
     if (isAnimation)
     {
-        while (_centerLayout->count() > 0)
-        {
-            _centerLayout->takeAt(0);
-        }
+        _centerLayout->removeWidget(_navigationBar);
     }
     else
     {
-        if (_centerLayout->count() == 0)
+        if (_centerLayout->indexOf(_navigationBar) == -1)
         {
             _navigationBar->setIsTransparent(true);
             _navigationBar->setDisplayMode(ElaNavigationType::Minimal, false);
-            _centerLayout->addWidget(_navigationBar);
-            _centerLayout->addWidget(_navigationCenterStackedWidget);
+            const int stackIdx = _centerLayout->indexOf(_navigationCenterStackedWidget);
+            if (stackIdx >= 0)
+            {
+                _centerLayout->insertWidget(stackIdx, _navigationBar);
+            }
+            else
+            {
+                _centerLayout->addWidget(_navigationBar);
+                if (_centerLayout->indexOf(_navigationCenterStackedWidget) == -1)
+                {
+                    _centerLayout->addWidget(_navigationCenterStackedWidget);
+                }
+            }
         }
     }
 }

@@ -63,7 +63,7 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
 
     m_inputEdit = new ElaPlainTextEdit(inputCard);
     m_inputEdit->setObjectName("urlInput");
-    m_inputEdit->setFont(QFont("Consolas", 10));
+    m_inputEdit->setFont(ui::monoFont(10));
     m_inputEdit->setMinimumHeight(68);
     m_inputEdit->setMaximumHeight(100);
     m_inputEdit->setPlaceholderText(tr("Paste URL or encoded text here (e.g. %25E4%25BD%25A0 or %C4%E3%BA%C3)..."));
@@ -119,7 +119,7 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     outputCardLayout->addWidget(m_depthLabel);
 
     m_outputEdit = new ElaPlainTextEdit(outputCard);
-    m_outputEdit->setFont(QFont("Consolas", 10));
+    m_outputEdit->setFont(ui::monoFont(10));
     m_outputEdit->setReadOnly(true);
     m_outputEdit->setMinimumHeight(80);
     m_outputEdit->setMaximumHeight(130);
@@ -146,25 +146,25 @@ UrlPage::UrlPage(QWidget* parent) : ToolPage(parent) {
     utf8Title->setObjectName("urlUtf8Title");
     m_utf8Label = new QLabel("-", charsetCard);
     m_utf8Label->setObjectName("urlUtf8Candidate");
-    m_utf8Label->setFont(QFont("Consolas", 10));
+    m_utf8Label->setFont(ui::monoFont(10));
     m_utf8Label->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     auto* gbkTitle = ui::label(tr("GBK / GB18030:"), 10, ui::Tone::Secondary, charsetCard);
     gbkTitle->setObjectName("urlGbkTitle");
     m_gbkLabel = new QLabel("-", charsetCard);
-    m_gbkLabel->setFont(QFont("Consolas", 10));
+    m_gbkLabel->setFont(ui::monoFont(10));
     m_gbkLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     auto* big5Title = ui::label(tr("Big5:"), 10, ui::Tone::Secondary, charsetCard);
     big5Title->setObjectName("urlBig5Title");
     m_big5Label = new QLabel("-", charsetCard);
-    m_big5Label->setFont(QFont("Consolas", 10));
+    m_big5Label->setFont(ui::monoFont(10));
     m_big5Label->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     auto* sjisTitle = ui::label(tr("Shift-JIS:"), 10, ui::Tone::Secondary, charsetCard);
     sjisTitle->setObjectName("urlSjisTitle");
     m_shiftJisLabel = new QLabel("-", charsetCard);
-    m_shiftJisLabel->setFont(QFont("Consolas", 10));
+    m_shiftJisLabel->setFont(ui::monoFont(10));
     m_shiftJisLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     for (auto* label : {m_utf8Label, m_gbkLabel, m_big5Label, m_shiftJisLabel}) {

@@ -179,7 +179,7 @@ DicePage::DicePage(QWidget* parent) : ToolPage(parent) {
     m_formulaDisplay->setObjectName("diceBreakdown");
     m_formulaDisplay->setReadOnly(true);
     m_formulaDisplay->setPlainText(tr("Formula: -"));
-    m_formulaDisplay->setFont(QFont("Consolas", 10));
+    m_formulaDisplay->setFont(ui::monoFont(10));
     m_formulaDisplay->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     m_formulaDisplay->setMinimumHeight(54);
     m_formulaDisplay->setMaximumHeight(104);

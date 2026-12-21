@@ -52,21 +52,25 @@ void MojibakePage::requestReadableContext(QWidget* parent, MojibakeAi* ai) {
     if (!ai || !ai->canReview()) return;
     const auto revision = ai->revision();
     QPointer<MojibakeAi> safeAi(ai);
-    QDialog dialog(nullptr);
+    QDialog dialog(parent);
     if (parent && parent->testAttribute(Qt::WA_DontShowOnScreen)) dialog.setAttribute(Qt::WA_DontShowOnScreen);
     dialog.setWindowTitle(tr("Review with readable context"));
     dialog.resize(560, 430);
     auto* layout = new QVBoxLayout(&dialog);
     auto* hint = new QLabel(tr("Paste readable text from the same document. The context and damaged chunks will be sent to %1 for review.").arg(ai->target()), &dialog);
+    hint->setTextFormat(Qt::PlainText);
     hint->setWordWrap(true); layout->addWidget(hint);
     auto* before = new QPlainTextEdit(&dialog); before->setObjectName("readableContextBefore");
     auto* after = new QPlainTextEdit(&dialog); after->setObjectName("readableContextAfter");
     auto* beforeLabel = new QLabel(tr("Text before the damaged section"), &dialog);
+    beforeLabel->setTextFormat(Qt::PlainText);
     auto* afterLabel = new QLabel(tr("Text after the damaged section"), &dialog);
+    afterLabel->setTextFormat(Qt::PlainText);
     beforeLabel->setBuddy(before); afterLabel->setBuddy(after);
     layout->addWidget(beforeLabel); layout->addWidget(before, 1);
     layout->addWidget(afterLabel); layout->addWidget(after, 1);
     auto* limit = new QLabel(tr("Fill either field. Each accepts up to %1 characters.").arg(MojibakeAi::ReadableContextCharacters), &dialog);
+    limit->setTextFormat(Qt::PlainText);
     limit->setWordWrap(true); layout->addWidget(limit);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     auto* start = buttons->button(QDialogButtonBox::Ok); start->setText(tr("Start review")); start->setEnabled(false);
@@ -172,7 +176,7 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     outer->addWidget(m_pages, 1);
     // ------------------------------------------------------ pasted text
     auto* scroll = new ElaScrollArea(this);
-    scroll->setWidgetResizable(true);
+    ui::styleToolScrollArea(scroll);
     auto* content = new QWidget(scroll);
     scroll->setWidget(content);
     content->setAutoFillBackground(false); scroll->viewport()->setAutoFillBackground(false);
@@ -202,6 +206,26 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     auto* resultCard = ui::makeCard(content);
     auto* resultLayout = new QVBoxLayout(resultCard); resultLayout->setContentsMargins(18, 14, 18, 16); resultLayout->setSpacing(10);
     m_outputLabel = ui::label({}, 12, ui::Tone::Primary, resultCard);
+    m_emptyStateLabel = ui::label({}, 10, ui::Tone::Secondary, resultCard);
+    m_emptyStateLabel->setObjectName("mojibakeEmptyState");
+    m_emptyStateLabel->setAlignment(Qt::AlignCenter);
+    m_emptyStateLabel->setWordWrap(true);
+    m_emptyStateLabel->setTextFormat(Qt::PlainText);
+    m_emptyStateLabel->setMinimumHeight(140);
+    const auto styleEmptyState = [this] {
+        if (!m_emptyStateLabel) return;
+        const auto pal = ui::activePalette();
+        const auto metrics = ui::activeMetrics();
+        m_emptyStateLabel->setStyleSheet(QStringLiteral(
+                                             "#mojibakeEmptyState { background-color: %1; border: %2px solid %3; border-radius: %4px; color: %5; padding: 16px; }")
+                                             .arg(pal.wellBg.name(QColor::HexArgb))
+                                             .arg(std::max(1, metrics.borderWidth))
+                                             .arg(pal.border.name(QColor::HexArgb))
+                                             .arg(std::max(0, metrics.radiusMd))
+                                             .arg(pal.textSecondary.name(QColor::HexArgb)));
+    };
+    styleEmptyState();
+    ui::onThemeChanged(this, styleEmptyState);
     m_workspace = new RecoveryWorkspace("mojibake", "mojibakeOutput", resultCard);
     m_copy = button("mojibakeCopy"); ui::primaryButton(m_copy); m_copy->setEnabled(false);
     m_aiPanel = new MojibakeAiPanel(QStringLiteral("mojibake"), resultCard, this, m_ai, settings, this);
@@ -216,7 +240,10 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_report = new DiagnosticReportWidget(m_detailsBox); m_report->setObjectName("textDiagnosticReport");
     detailsLayout->addWidget(m_process); detailsLayout->addWidget(m_report);
     m_detailsBox->hide();
-    resultLayout->addWidget(m_outputLabel); resultLayout->addWidget(m_workspace, 1); resultLayout->addLayout(resultActions);
+    resultLayout->addWidget(m_outputLabel);
+    resultLayout->addWidget(m_emptyStateLabel, 1);
+    resultLayout->addWidget(m_workspace, 1);
+    resultLayout->addLayout(resultActions);
     resultLayout->addLayout(m_aiPanel->createFollowUpLayout());
     m_aiPanel->addFeedback(resultLayout);
     resultLayout->addWidget(m_detailsBox);
@@ -299,7 +326,13 @@ void MojibakePage::invalidate() {
     m_result = {};
     m_details->setChecked(false);
     if (!m_watcher.isRunning()) showResult();
-    else { m_workspace->setCandidates({}, nullptr); m_process->clear(); m_report->setReport({}); }
+    else {
+        m_workspace->setCandidates({}, nullptr);
+        if (m_emptyStateLabel) m_emptyStateLabel->show();
+        m_workspace->hide();
+        m_process->clear();
+        m_report->setReport({});
+    }
 }
 void MojibakePage::analyze() {
     if (m_watcher.isRunning()) return;
@@ -324,7 +357,10 @@ void MojibakePage::refreshCards() {
     QList<WorkspaceCandidate> cards;
     for (int i = 0; i < m_result.candidates.size(); ++i) cards << describe(m_result.candidates[i], i == 0 && m_result.likelyMojibake);
     const auto ai = m_aiPanel->card();
+    const bool hasResults = !cards.isEmpty() || m_ai->hasResult();
     m_workspace->setCandidates(cards, m_ai->hasResult() ? &ai : nullptr);
+    if (m_emptyStateLabel) m_emptyStateLabel->setVisible(!hasResults);
+    m_workspace->setVisible(hasResults);
     m_aiRevision = m_ai->revision();
 }
 void MojibakePage::showResult() {
@@ -424,6 +460,7 @@ void MojibakePage::retranslate() {
     m_copy->setText(tr("Copy result")); m_details->setText(tr("Recovery process"));
     m_input->setPlaceholderText(tr("Paste garbled text here…"));
     m_workspace->setPlaceholder(tr("Results appear here after analysis."));
+    if (m_emptyStateLabel) m_emptyStateLabel->setText(tr("Results appear here after analysis."));
     m_aiPanel->retranslate();
     showResult();
 }

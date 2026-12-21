@@ -1,4 +1,6 @@
+#include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
@@ -157,6 +159,7 @@ private slots:
     void packageSecurityRejections();
     void qssSanitizerAndTokens();
     void managerLifecycleAndPreview();
+    void officialThemesWcagGate();
 };
 
 void TestTheme::colorMathContrastAndLuminance() {
@@ -180,6 +183,16 @@ void TestTheme::colorMathContrastAndLuminance() {
 
     const QColor adjustedAaa = ThemeColorMath::ensureContrast(QColor(0x70, 0x70, 0x70), QColor(0xFF, 0xFF, 0xFF), 7.0);
     QVERIFY(ThemeColorMath::contrastRatio(adjustedAaa, QColor(0xFF, 0xFF, 0xFF)) >= 7.0);
+
+    // Translucent foreground is measured after compositing over background.
+    const QColor semiDark(0x60, 0x60, 0x60, 180);
+    const QColor adjustedSemi = ThemeColorMath::ensureContrast(semiDark, QColor(0xFF, 0xFF, 0xFF), 4.5);
+    QCOMPARE(adjustedSemi.alpha(), 180);
+    const double a = adjustedSemi.alphaF();
+    const QColor composited(qRound(adjustedSemi.red() * a + 255 * (1.0 - a)),
+                            qRound(adjustedSemi.green() * a + 255 * (1.0 - a)),
+                            qRound(adjustedSemi.blue() * a + 255 * (1.0 - a)));
+    QVERIFY(ThemeColorMath::contrastRatio(composited, QColor(0xFF, 0xFF, 0xFF)) >= 4.5);
 }
 
 void TestTheme::colorMathRampsAndBrandGeneration() {
@@ -275,13 +288,27 @@ void TestTheme::manifestRoundTripAndValidation() {
     QCOMPARE(parsed->dark.tokenMap(), original.dark.tokenMap());
     QCOMPARE(parsed->accents.size(), original.accents.size());
 
-    // Localization fallback: zh_CN -> en -> id.
+    // Localization fallback: zh_Hant_TW -> zh_Hant -> zh -> en -> id.
     QCOMPARE(parsed->localizedName(QStringLiteral("zh_CN")), QStringLiteral("经典"));
     QCOMPARE(parsed->localizedName(QStringLiteral("zh-CN")), QStringLiteral("经典"));
     QCOMPARE(parsed->localizedName(QStringLiteral("fr_FR")), QStringLiteral("Classic"));
+    ThemeManifest bcp = *parsed;
+    bcp.name = {{QStringLiteral("en"), QStringLiteral("English")},
+                {QStringLiteral("zh"), QStringLiteral("通用中文")},
+                {QStringLiteral("zh_Hant"), QStringLiteral("繁體中文")}};
+    QCOMPARE(bcp.localizedName(QStringLiteral("zh_Hant_TW")), QStringLiteral("繁體中文"));
+    QCOMPARE(bcp.localizedName(QStringLiteral("zh-Hans-CN")), QStringLiteral("通用中文"));
     ThemeManifest idOnly = *parsed;
     idOnly.name.clear();
     QCOMPARE(idOnly.localizedName(QStringLiteral("zh_CN")), idOnly.id);
+
+    // Selecting an accent matching base.primary preserves hand-tuned palette tokens.
+    ThemeManifest handTuned = ThemeManifest::builtinClassic();
+    handTuned.light.primaryTint = QColor(0xE1, 0xEE, 0xF9);
+    handTuned.light.primaryTintText = QColor(0x00, 0x3D, 0x73);
+    const ThemePalette preserved = handTuned.effectivePalette(false, QStringLiteral("blue"));
+    QCOMPARE(preserved.primaryTint, handTuned.light.primaryTint);
+    QCOMPARE(preserved.primaryTintText, handTuned.light.primaryTintText);
 
     // Reject bad schema_version and invalid id.
     QJsonObject badSchema = original.toJson();
@@ -397,7 +424,9 @@ void TestTheme::packageRoundTripAndOverwriteProtection() {
     m.builtIn = false;
     m.overrideQss = QStringLiteral("QPushButton { background: {{primary}}; border-radius: {{radius_md}}px; }");
 
-    const QByteArray fakePng = QByteArray::fromHex("89504e470d0a1a0a0000000d49484452");
+    // Minimal valid 24-byte PNG header (16x16 IHDR).
+    const QByteArray fakePng = QByteArray::fromHex(
+        "89504e470d0a1a0a0000000d494844520000001000000010");
     const QString zipPath = tmp.filePath(QStringLiteral("forest.tbtheme"));
     QString err;
     QVERIFY2(ThemePackage::exportPackage(m, zipPath, &err, {{QStringLiteral("assets/badge.png"), fakePng}}),
@@ -408,6 +437,18 @@ void TestTheme::packageRoundTripAndOverwriteProtection() {
     QCOMPARE(inspected.manifest.id, QStringLiteral("forest-pkg"));
     QCOMPARE(inspected.manifest.overrideQss, m.overrideQss);
     QCOMPARE(inspected.files.value(QStringLiteral("assets/badge.png")), fakePng);
+
+    // Export compresses >2 MB compressible payload under MaxArchiveBytes using deflate.
+    QByteArray bigCompressiblePng = fakePng;
+    bigCompressiblePng.append(QByteArray(2500 * 1024, '\0'));
+    const QString bigZipPath = tmp.filePath(QStringLiteral("big-deflate.tbtheme"));
+    QVERIFY2(ThemePackage::exportPackage(m, bigZipPath, &err,
+                                         {{QStringLiteral("assets/big.png"), bigCompressiblePng}}),
+             qPrintable(err));
+    QVERIFY(QFileInfo(bigZipPath).size() < ThemePackage::MaxArchiveBytes);
+    const auto bigInspected = ThemePackage::inspectPackage(bigZipPath);
+    QVERIFY2(bigInspected.ok, qPrintable(bigInspected.error));
+    QCOMPARE(bigInspected.files.value(QStringLiteral("assets/big.png")).size(), bigCompressiblePng.size());
 
     // NewOnly overwrite refusal.
     const QByteArray originalBytes = [&]() {
@@ -491,6 +532,69 @@ void TestTheme::packageSecurityRejections() {
         {QByteArrayLiteral("override.qss"),
          QByteArrayLiteral("QWidget { border-image: url(\"https://evil.example/x.png\"); }")},
     });
+    checkRejected(QStringLiteral("reserved_con.tbtheme"), {
+        {QByteArrayLiteral("theme.json"), manifest},
+        {QByteArrayLiteral("CON.json"), QByteArrayLiteral("{}")},
+    });
+    checkRejected(QStringLiteral("reserved_nul.tbtheme"), {
+        {QByteArrayLiteral("theme.json"), manifest},
+        {QByteArrayLiteral("assets/nul.png"), QByteArray::fromHex("89504e470d0a1a0a0000000d494844520000001000000010")},
+    });
+    checkRejected(QStringLiteral("trailing_dot.tbtheme"), {
+        {QByteArrayLiteral("theme.json"), manifest},
+        {QByteArrayLiteral("assets./a.json"), QByteArrayLiteral("{}")},
+    });
+    checkRejected(QStringLiteral("darwin_symlink.tbtheme"), {
+        {QByteArrayLiteral("theme.json"), manifest, 0, 0x0800u, static_cast<std::uint16_t>((19u << 8) | 20u),
+         0xA1FF0000u},
+    });
+    checkRejected(QStringLiteral("ntfs_reparse.tbtheme"), {
+        {QByteArrayLiteral("theme.json"), manifest, 0, 0x0800u, 20u, 0x0400u},
+    });
+    checkRejected(QStringLiteral("invalid_utf8_name.tbtheme"), {
+        {QByteArrayLiteral("theme.json"), manifest},
+        {QByteArray("\xff\xfe.json", 7), QByteArrayLiteral("{}")},
+    });
+    // Oversized PNG header (5000x100 IHDR) must be rejected before decode.
+    checkRejected(QStringLiteral("png_bomb.tbtheme"), {
+        {QByteArrayLiteral("theme.json"), manifest},
+        {QByteArrayLiteral("assets/bomb.png"),
+         QByteArray::fromHex("89504e470d0a1a0a0000000d494844520000138800000064")},
+    });
+    // Truncated WebP header must be rejected.
+    checkRejected(QStringLiteral("bad_webp.tbtheme"), {
+        {QByteArrayLiteral("theme.json"), manifest},
+        {QByteArrayLiteral("assets/bad.webp"), QByteArrayLiteral("RIFF0000WEBPVP8X")},
+    });
+
+    // LFH/CD mismatch (method differs between local header and central directory).
+    {
+        QByteArray badLfh = buildZip({{QByteArrayLiteral("theme.json"), manifest, 0}});
+        // Overwrite LFH compression method (offset 8..9) from 0 to 8.
+        badLfh[8] = static_cast<char>(8);
+        const QString path = tmp.filePath(QStringLiteral("lfh_cd_mismatch.tbtheme"));
+        QVERIFY(writeFile(path, badLfh));
+        QVERIFY(!ThemePackage::inspectPackage(path).ok);
+    }
+
+    // Overlapping payload byte ranges (two CD entries point to the same LFH offset).
+    {
+        QByteArray overlap = buildZip({
+            {QByteArrayLiteral("theme.json"), manifest},
+            {QByteArrayLiteral("override.qss"), QByteArrayLiteral("QWidget {}")},
+        });
+        // Find second central directory header and point its localHeaderOffset (at +42) to 0.
+        const qsizetype firstCd = overlap.indexOf(QByteArray("\x50\x4b\x01\x02", 4));
+        const qsizetype secondCd = overlap.indexOf(QByteArray("\x50\x4b\x01\x02", 4), firstCd + 4);
+        QVERIFY(firstCd > 0 && secondCd > firstCd);
+        overlap[secondCd + 42] = 0;
+        overlap[secondCd + 43] = 0;
+        overlap[secondCd + 44] = 0;
+        overlap[secondCd + 45] = 0;
+        const QString path = tmp.filePath(QStringLiteral("overlap.tbtheme"));
+        QVERIFY(writeFile(path, overlap));
+        QVERIFY(!ThemePackage::inspectPackage(path).ok);
+    }
 }
 
 void TestTheme::qssSanitizerAndTokens() {
@@ -499,16 +603,20 @@ void TestTheme::qssSanitizerAndTokens() {
         QStringLiteral("QPushButton { background: {{primary}}; border: {{border_width}}px solid {{border}}; }"), &err));
     QVERIFY(ThemePackage::validateSafeQss(
         QStringLiteral("QLabel { image: url(:/icons/check.png); }"), &err));
+    // Comments containing URLs are stripped before scanning and should not false-positive.
     QVERIFY(ThemePackage::validateSafeQss(
-        QStringLiteral("QLabel { image: url(\"assets/bg.png\"); }"), &err));
+        QStringLiteral("/* https://example.com/docs */ QLabel { color: {{text_primary}}; }"), &err));
 
     const QStringList blocked = {
+        QStringLiteral("QLabel { image: url(\"assets/bg.png\"); }"),
         QStringLiteral("QWidget { border-image: url(https://evil.com/a.png); }"),
         QStringLiteral("QWidget { border-image: url( ' HTTP://evil.com/a.png ' ); }"),
         QStringLiteral("QWidget { background: url(ftp://evil.com/a.png); }"),
         QStringLiteral("QWidget { background: url(file:///C:/Windows/win.ini); }"),
         QStringLiteral("QWidget { background: url(data:image/png;base64,AAAA); }"),
         QStringLiteral("QWidget { background: url(\\\\server\\share\\x.png); }"),
+        QStringLiteral("QWidget { border-image: \\75rl(x.png); }"),
+        QStringLiteral("QLineEdit { lineedit-password-character: 42; }"),
         QStringLiteral("@import \"other.qss\";"),
         QStringLiteral("@/*bypass*/import 'other.qss';"),
         QStringLiteral("QWidget { background: url(../secret.png); }"),
@@ -599,6 +707,10 @@ void TestTheme::managerLifecycleAndPreview() {
     QCOMPARE(mgr.activeTheme().id, QStringLiteral("my-theme"));
     QCOMPARE(mgr.effectivePalette(false).primary, QColor(0x6A, 0x4C, 0xD4));
 
+    // setActiveAccent rejects unknown accent ids.
+    QVERIFY(!mgr.setActiveAccent(QStringLiteral("does-not-exist")));
+    QCOMPARE(mgr.activeAccentId(), QStringLiteral("violet"));
+
     // Export and re-import under a fresh ThemeManager.
     const QString pkgPath = tmp.filePath(QStringLiteral("my-theme.tbtheme"));
     QVERIFY2(mgr.exportTheme(QStringLiteral("my-theme"), pkgPath, &err), qPrintable(err));
@@ -620,6 +732,66 @@ void TestTheme::managerLifecycleAndPreview() {
     QVERIFY2(mgr.deleteUserTheme(QStringLiteral("my-theme"), &err), qPrintable(err));
     QCOMPARE(mgr.activeThemeId(), QStringLiteral("classic"));
     QVERIFY(!mgr.findTheme(QStringLiteral("my-theme")).has_value());
+}
+
+void TestTheme::officialThemesWcagGate() {
+    QStringList themeFiles;
+    QDirIterator it(QStringLiteral(":/themes"), QStringList{QStringLiteral("*.json")}, QDir::Files,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        themeFiles.append(it.next());
+    }
+    themeFiles.sort();
+    QCOMPARE(themeFiles.size(), 5);
+
+    auto checkContrast = [](const QString& label, const QColor& fg, const QColor& bg, double minRatio) {
+        const double ratio = ThemeColorMath::contrastRatio(fg, bg);
+        QVERIFY2(ratio >= minRatio,
+                 qPrintable(QStringLiteral("%1: %2 on %3 = %4 (min %5)")
+                                .arg(label, fg.name(QColor::HexRgb).toUpper(),
+                                     bg.name(QColor::HexRgb).toUpper(),
+                                     QString::number(ratio, 'f', 2),
+                                     QString::number(minRatio, 'f', 2))));
+    };
+
+    for (const QString& path : themeFiles) {
+        QFile f(path);
+        QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(path));
+        QJsonParseError parseErr{};
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &parseErr);
+        QVERIFY2(parseErr.error == QJsonParseError::NoError && doc.isObject(), qPrintable(path));
+        QString err;
+        const auto manifest = ThemeManifest::fromJson(doc.object(), &err);
+        QVERIFY2(manifest.has_value(), qPrintable(path + ": " + err));
+
+        for (const bool dark : {false, true}) {
+            const QString mode = dark ? QStringLiteral("dark") : QStringLiteral("light");
+            const QString prefix = manifest->id + QStringLiteral("/") + mode;
+            const ThemePalette p = manifest->palette(dark);
+            checkContrast(prefix + " text_primary/surface", p.textPrimary, p.surfaceBg, 4.5);
+            checkContrast(prefix + " text_primary/canvas", p.textPrimary, p.canvasBg, 4.5);
+            checkContrast(prefix + " text_secondary/surface", p.textSecondary, p.surfaceBg, 4.5);
+            checkContrast(prefix + " text_secondary/canvas", p.textSecondary, p.canvasBg, 4.5);
+            checkContrast(prefix + " text_muted/surface", p.textMuted, p.surfaceBg, 4.5);
+            checkContrast(prefix + " text_muted/canvas", p.textMuted, p.canvasBg, 4.5);
+            checkContrast(prefix + " primary/surface", p.primary, p.surfaceBg, 4.5);
+            checkContrast(prefix + " primary/canvas", p.primary, p.canvasBg, 4.5);
+            checkContrast(prefix + " primary_text/primary", p.primaryText, p.primary, 4.5);
+            checkContrast(prefix + " primary_text/primary_hover", p.primaryText, p.primaryHover, 4.5);
+            checkContrast(prefix + " primary_tint_text/primary_tint", p.primaryTintText, p.primaryTint, 4.5);
+            checkContrast(prefix + " success/surface", p.success, p.surfaceBg, 4.5);
+            checkContrast(prefix + " danger/surface", p.danger, p.surfaceBg, 4.5);
+            checkContrast(prefix + " warning/surface", p.warning, p.surfaceBg, 4.5);
+
+            for (const auto& accent : manifest->accents) {
+                const QString ap = prefix + QStringLiteral("/accent:") + accent.id;
+                const ThemePalette ep = manifest->effectivePalette(dark, accent.id);
+                checkContrast(ap + " primary_text/primary", ep.primaryText, ep.primary, 4.5);
+                checkContrast(ap + " primary_text/primary_hover", ep.primaryText, ep.primaryHover, 4.5);
+                checkContrast(ap + " primary_tint_text/primary_tint", ep.primaryTintText, ep.primaryTint, 4.5);
+            }
+        }
+    }
 }
 
 QTEST_GUILESS_MAIN(TestTheme)

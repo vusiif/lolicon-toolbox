@@ -192,7 +192,7 @@ KMapPage::KMapPage(QWidget* parent) : ToolPage(parent) {
 
         auto* value = new ElaPlainTextEdit(resultCard);
         value->setObjectName(name);
-        value->setFont(QFont("Consolas", 10));
+        value->setFont(ui::monoFont(10));
         value->setReadOnly(true);
         value->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
         value->setMinimumHeight(54);

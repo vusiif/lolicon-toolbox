@@ -3,6 +3,8 @@
 #include "tool/ToolPage.h"
 #include "CutoutEngine.h"
 #include <QFutureWatcher>
+#include <atomic>
+#include <memory>
 
 class ElaComboBox;
 class ElaPushButton;
@@ -43,6 +45,8 @@ private:
     void applyPreset(const QString& presetName);
     void loadImageFromPath(const QString& path);
     void scheduleCutout();
+    void updateSwatches();
+    void updateStatLabel();
     void retranslate();
 
     QLabel* m_title{nullptr};
@@ -91,9 +95,15 @@ private:
     QImage m_sourceImage;
     QImage m_resultImage;
     QPoint m_seedPoint{0, 0};
+    CutoutResult m_lastResult;
+    int m_lastWidth{0};
+    int m_lastHeight{0};
+    bool m_hasResult{false};
+    int m_lastBgIndex{0};
 
     QTimer* m_debounceTimer{nullptr};
     QFutureWatcher<CutoutResult>* m_processWatcher{nullptr};
+    std::shared_ptr<std::atomic_bool> m_cancelToken;
     quint64 m_processRevision{0};
     quint64 m_pendingRevision{0};
 };

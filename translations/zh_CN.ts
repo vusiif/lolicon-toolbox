@@ -626,6 +626,14 @@
         <source>Light essay</source>
         <translation>轻松随笔</translation>
     </message>
+    <message>
+        <source>春夏秋冬山水风月</source>
+        <translation>春夏秋冬山水风月</translation>
+    </message>
+    <message>
+        <source>春风吹过山谷，云影落在清溪之上。远峰如墨，近树含烟，岁月静静流淌在字里行间。</source>
+        <translation>春风吹过山谷，云影落在清溪之上。远峰如墨，近树含烟，岁月静静流淌在字里行间。</translation>
+    </message>
 </context>
 <context>
     <name>characterart::CharacterArtAi</name>
@@ -1342,7 +1350,7 @@ Unavailable</source>
         <translation>已应用同目录兄弟先验：优先排序与同目录高置信度条目一致的还原路径。</translation>
     </message>
     <message>
-        <source>Possible irreversible extractor damage: an external archiver may have replaced unmappable bytes with U+FFFD or '_' or split Shift-JIS 0x5C paths into folders. If the original .zip file is available, prefer ZIP archive mode to decode raw bytes directly.</source>
+        <source>Possible irreversible extractor damage: an external archiver may have replaced unmappable bytes with U+FFFD or &apos;_&apos; or split Shift-JIS 0x5C paths into folders. If the original .zip file is available, prefer ZIP archive mode to decode raw bytes directly.</source>
         <translation>疑似存在不可逆的外部解压损坏：外部解压软件可能已将无法映射的字节替换为 U+FFFD 或“_”，或将 Shift-JIS 0x5C 误拆成子目录。若仍保留原始 .zip 压缩包，请优先使用「ZIP 压缩包」模式直接解析裸字节。</translation>
     </message>
     <message>
@@ -1378,21 +1386,6 @@ Unavailable</source>
         <location filename="../ui/HomePage.cpp" line="460"/>
         <source>All (%1)</source>
         <translation>全部 (%1)</translation>
-    </message>
-    <message>
-        <location filename="../ui/HomePage.cpp" line="625"/>
-        <source>Showing %1 of %2 tools</source>
-        <translation>显示 %1 / %2 个工具</translation>
-    </message>
-    <message>
-        <location filename="../ui/HomePage.cpp" line="626"/>
-        <source>Search, filter, and launch all %1 local tools.</source>
-        <translation>搜索、筛选并快速打开全部 %1 个本地工具。</translation>
-    </message>
-    <message>
-        <location filename="../ui/HomePage.cpp" line="631"/>
-        <source>Toolbox</source>
-        <translation>Toolbox 工具箱</translation>
     </message>
     <message>
         <location filename="../ui/HomePage.cpp" line="632"/>
@@ -1443,18 +1436,6 @@ Unavailable</source>
         <source>Compact list view</source>
         <translation>紧凑列表视图</translation>
     </message>
-    <message>
-        <source>Quick Search (Ctrl+K)</source>
-        <translation>快捷搜索 (Ctrl+K)</translation>
-    </message>
-    <message>
-        <source>Theme Studio</source>
-        <translation>主题工作室</translation>
-    </message>
-    <message>
-        <source>%1 TOOLS · %2 GROUPS</source>
-        <translation>%1 个工具 · %2 个分类</translation>
-    </message>
 </context>
 <context>
     <name>KMapSolver</name>
@@ -1497,6 +1478,14 @@ Unavailable</source>
         <location filename="../app/MainWindow.cpp" line="118"/>
         <source>Settings</source>
         <translation>设置</translation>
+    </message>
+    <message>
+        <source>Collapse navigation sidebar</source>
+        <translation>收起导航侧边栏</translation>
+    </message>
+    <message>
+        <source>Expand navigation sidebar</source>
+        <translation>展开导航侧边栏</translation>
     </message>
 </context>
 <context>
@@ -2273,76 +2262,6 @@ Unavailable</source>
 <context>
     <name>SettingsPage</name>
     <message>
-        <location filename="../ui/SettingsPage.cpp" line="262"/>
-        <source>Model ID</source>
-        <translation>模型 ID</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="268"/>
-        <source>Fetch models or enter the provider&apos;s model ID</source>
-        <translation>获取模型或填写服务商的模型 ID</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="263"/>
-        <source>Use the exact model ID, not the provider&apos;s product name.</source>
-        <translation>请填写准确的模型 ID，而非服务商品牌名称。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="285"/>
-        <source>Fetch models</source>
-        <translation>获取模型</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="285"/>
-        <source>Cancel</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="227"/>
-        <source>Found %1 models. Choose a model ID and save. The list may also include models that do not support text chat.</source>
-        <translation>已获取 %1 个模型，请选择模型 ID 后保存。列表也可能包含不支持文本聊天的模型。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="175"/>
-        <source>Model listing cancelled. You can enter a model ID manually.</source>
-        <translation>模型获取已取消，仍可手动填写模型 ID。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="300"/>
-        <source>Fetching models from the entered address. Only the API key is sent; no text is uploaded.</source>
-        <translation>正在从填写的地址获取模型，仅发送 API 密钥，不上传文本。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="254"/>
-        <source>AI API (OpenAI compatible)</source>
-        <translation>AI 接口（OpenAI 兼容）</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="262"/>
-        <source>API base URL</source>
-        <translation>API 基础地址</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="262"/>
-        <source>API key</source>
-        <translation>API 密钥</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="264"/>
-        <source>Save API settings</source>
-        <translation>保存 API 设置</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="186"/>
-        <source>Could not securely save the API settings.</source>
-        <translation>无法安全保存 API 设置。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="186"/>
-        <source>API settings saved. No network request was sent.</source>
-        <translation>API 设置已保存，未发送网络请求。</translation>
-    </message>
-    <message>
         <location filename="../ui/SettingsPage.cpp" line="247"/>
         <source>Settings</source>
         <translation>设置</translation>
@@ -2357,45 +2276,126 @@ Unavailable</source>
         <source>Display Language</source>
         <translation>显示语言</translation>
     </message>
-    <message><source>Appearance &amp; Themes</source><translation>外观与主题</translation></message>
-    <message><source>AI &amp; Audio APIs</source><translation>AI 与音频接口</translation></message>
-    <message><source>Navigation</source><translation>导航自定义</translation></message>
-    <message><source>UI Theme Packages</source><translation>UI 主题包</translation></message>
-    <message><source>Active theme</source><translation>当前主题</translation></message>
-    <message><source>Accent preset</source><translation>强调色预设</translation></message>
-    <message><source>Import .tbtheme…</source><translation>导入 .tbtheme…</translation></message>
-    <message><source>Clone as custom</source><translation>复制为自定义主题</translation></message>
-    <message><source>Export .tbtheme…</source><translation>导出 .tbtheme…</translation></message>
-    <message><source>Delete</source><translation>删除</translation></message>
-    <message><source>Import UI Theme Package</source><translation>导入 UI 主题包</translation></message>
-    <message><source>Toolbox Theme Packages (*.tbtheme *.zip)</source><translation>Toolbox 主题包 (*.tbtheme *.zip)</translation></message>
-    <message><source>Import failed: %1</source><translation>导入失败：%1</translation></message>
-    <message><source>Imported and activated theme: %1</source><translation>已导入并启用主题：%1</translation></message>
-    <message><source>Clone Theme</source><translation>复制主题</translation></message>
-    <message><source>Name for your custom copy:</source><translation>请输入自定义主题名称：</translation></message>
-    <message><source> Copy</source><translation> 副本</translation></message>
-    <message><source>Clone failed: %1</source><translation>复制失败：%1</translation></message>
-    <message><source>Created custom theme %1 in %2</source><translation>已在 %2 创建自定义主题 %1</translation></message>
-    <message><source>Export Theme Package</source><translation>导出主题包</translation></message>
-    <message><source>Toolbox Theme Package (*.tbtheme)</source><translation>Toolbox 主题包 (*.tbtheme)</translation></message>
-    <message><source>Export failed: %1</source><translation>导出失败：%1</translation></message>
-    <message><source>Exported theme package to %1</source><translation>已导出主题包至 %1</translation></message>
-    <message><source>Delete failed: %1</source><translation>删除失败：%1</translation></message>
-    <message><source>Removed custom theme %1.</source><translation>已删除自定义主题 %1。</translation></message>
-    <message><source>Built-in</source><translation>内置</translation></message>
-    <message><source>Custom</source><translation>自定义</translation></message>
-    <message><source>Theme default</source><translation>主题默认</translation></message>
-    <message><source>Unknown author</source><translation>未知作者</translation></message>
-    <message><source>Author: %1 · Version %2 · Shell: %3</source><translation>作者：%1 · 版本 %2 · 壳层：%3</translation></message>
-    <message><source>Customize Navigation &amp; Tool Order</source><translation>自定义导航与工具排序</translation></message>
-    <message><source>Show, hide, or reorder categories and tools. Changes apply immediately to the sidebar and Home page and persist to navigation.json.</source><translation>自定义各分类与工具的显示、隐藏与顺序。改动立即生效到侧边栏与主页，并持久保存至 navigation.json。</translation></message>
-    <message><source>Categories</source><translation>分类分组</translation></message>
-    <message><source>Tools in selected category</source><translation>当前分类内的工具</translation></message>
-    <message><source>Show / Hide</source><translation>显示 / 隐藏</translation></message>
-    <message><source>Move up</source><translation>上移</translation></message>
-    <message><source>Move down</source><translation>下移</translation></message>
-    <message><source>Reset defaults</source><translation>恢复默认</translation></message>
-    <message><source>Preview JSON</source><translation>预览 JSON</translation></message>
+    <message>
+        <source>Appearance &amp; Themes</source>
+        <translation>外观与主题</translation>
+    </message>
+    <message>
+        <source>AI &amp; Audio APIs</source>
+        <translation>AI 与音频接口</translation>
+    </message>
+    <message>
+        <source>Navigation</source>
+        <translation>导航自定义</translation>
+    </message>
+    <message>
+        <source>UI Theme Packages</source>
+        <translation>UI 主题包</translation>
+    </message>
+    <message>
+        <source>Active theme</source>
+        <translation>当前主题</translation>
+    </message>
+    <message>
+        <source>Accent preset</source>
+        <translation>强调色预设</translation>
+    </message>
+    <message>
+        <source>Import .tbtheme…</source>
+        <translation>导入 .tbtheme…</translation>
+    </message>
+    <message>
+        <source>Clone as custom</source>
+        <translation>复制为自定义主题</translation>
+    </message>
+    <message>
+        <source>Export .tbtheme…</source>
+        <translation>导出 .tbtheme…</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>Import UI Theme Package</source>
+        <translation>导入 UI 主题包</translation>
+    </message>
+    <message>
+        <source>Toolbox Theme Packages (*.tbtheme *.zip)</source>
+        <translation>Toolbox 主题包 (*.tbtheme *.zip)</translation>
+    </message>
+    <message>
+        <source>Import failed: %1</source>
+        <translation>导入失败：%1</translation>
+    </message>
+    <message>
+        <source>Imported and activated theme: %1</source>
+        <translation>已导入并启用主题：%1</translation>
+    </message>
+    <message>
+        <source>Clone Theme</source>
+        <translation>复制主题</translation>
+    </message>
+    <message>
+        <source>Name for your custom copy:</source>
+        <translation>请输入自定义主题名称：</translation>
+    </message>
+    <message>
+        <source> Copy</source>
+        <translation> 副本</translation>
+    </message>
+    <message>
+        <source>Clone failed: %1</source>
+        <translation>复制失败：%1</translation>
+    </message>
+    <message>
+        <source>Created custom theme %1 in %2</source>
+        <translation>已在 %2 创建自定义主题 %1</translation>
+    </message>
+    <message>
+        <source>Export Theme Package</source>
+        <translation>导出主题包</translation>
+    </message>
+    <message>
+        <source>Toolbox Theme Package (*.tbtheme)</source>
+        <translation>Toolbox 主题包 (*.tbtheme)</translation>
+    </message>
+    <message>
+        <source>Export failed: %1</source>
+        <translation>导出失败：%1</translation>
+    </message>
+    <message>
+        <source>Exported theme package to %1</source>
+        <translation>已导出主题包至 %1</translation>
+    </message>
+    <message>
+        <source>Delete failed: %1</source>
+        <translation>删除失败：%1</translation>
+    </message>
+    <message>
+        <source>Removed custom theme %1.</source>
+        <translation>已删除自定义主题 %1。</translation>
+    </message>
+    <message>
+        <source>Built-in</source>
+        <translation>内置</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>自定义</translation>
+    </message>
+    <message>
+        <source>Theme default</source>
+        <translation>主题默认</translation>
+    </message>
+    <message>
+        <source>Unknown author</source>
+        <translation>未知作者</translation>
+    </message>
+    <message>
+        <source>Author: %1 · Version %2 · Shell: %3</source>
+        <translation>作者：%1 · 版本 %2 · 壳层：%3</translation>
+    </message>
     <message>
         <location filename="../ui/SettingsPage.cpp" line="252"/>
         <source>Light</source>
@@ -2412,74 +2412,30 @@ Unavailable</source>
         <translation>无法加载翻译。</translation>
     </message>
     <message>
-        <location filename="../ui/SettingsPage.cpp" line="202"/>
-        <source>Inherited text API key was cleared because the Voice API host changed. Enter a Voice API key if required.</source>
-        <translation>音频接口主机已变更，已清除继承的文本 API 密钥。如需认证请输入音频 API 密钥。</translation>
-    </message>
-    <message>
         <location filename="../ui/SettingsPage.cpp" line="249"/>
         <location filename="../ui/SettingsPage.cpp" line="251"/>
         <source>Follow system</source>
         <translation>跟随系统</translation>
     </message>
     <message>
-        <location filename="../ui/SettingsPage.cpp" line="260"/>
-        <source>Reasoning effort</source>
-        <translation>思考强度</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="286"/>
-        <source>Not applicable</source>
-        <translation>不适用</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="280"/>
-        <source>More reasoning may improve accuracy and increase token use and waiting time. It does not guarantee a better answer.</source>
-        <translation>增加思考强度可能提高准确率，也会增加 token 消耗和等待时间，不保证答案更准确。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="281"/>
-        <source>Reasoning effort is not verified for this interface and model; no effort parameter will be sent.</source>
-        <translation>尚未核实此接口和模型的思考强度支持，不会发送强度参数。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="255"/>
-        <source>Used by the text AI tools. Requests are sent only when you click an AI button. The API key is encrypted for your Windows account.</source>
-        <translation>供文本 AI 工具使用。仅在点击 AI 按钮时发起请求。密钥使用当前 Windows 账户加密保存。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="256"/>
-        <source>Voice API (MiMo VoiceDesign)</source>
-        <translation>音频接口（MiMo 音色设计）</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="258"/>
-        <source>Used by Voice Designer. Requests are sent only when you click Generate preview. The API key is encrypted for your Windows account.</source>
-        <translation>供音色设计使用。仅在点击生成试听时发起请求。密钥使用当前 Windows 账户加密保存。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="259"/>
-        <source>Used by Voice Designer. Not saved yet: it currently uses the text API address and key. Fetch models to find the voice design model, then save.</source>
-        <translation>供音色设计使用。尚未保存：目前沿用文本接口的地址和密钥。请获取模型以找到音色设计模型，然后保存。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="229"/>
-        <source>Found %1 models and selected the voice design model %2. Save to use it.</source>
-        <translation>已获取 %1 个模型，已选中音色设计模型 %2。保存后生效。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="231"/>
-        <source>Found %1 models. The entered model is offered by this API; save to use it.</source>
-        <translation>已获取 %1 个模型。当前填写的模型在此接口中可用，保存后生效。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="233"/>
-        <source>Found %1 models, but none looks like a voice design model. Check the address or enter the model ID manually.</source>
-        <translation>已获取 %1 个模型，但没有找到音色设计模型。请检查地址，或手动填写模型 ID。</translation>
-    </message>
-    <message>
         <source>Open Theme Studio</source>
         <translation>打开主题工作室</translation>
+    </message>
+    <message>
+        <source>Overwrite Custom Theme</source>
+        <translation>覆盖自定义主题</translation>
+    </message>
+    <message>
+        <source>A custom theme named &apos;%1&apos; already exists. Overwrite it?</source>
+        <translation>已存在名为“%1”的自定义主题，确定覆盖吗？</translation>
+    </message>
+    <message>
+        <source>Delete Custom Theme</source>
+        <translation>删除自定义主题</translation>
+    </message>
+    <message>
+        <source>Delete custom theme &apos;%1&apos;? This cannot be undone.</source>
+        <translation>确定删除自定义主题“%1”吗？此操作无法撤销。</translation>
     </message>
 </context>
 <context>
@@ -2701,26 +2657,6 @@ Unavailable</source>
         <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="211"/>
         <source>Recommended</source>
         <translation>推荐</translation>
-    </message>
-    <message>
-        <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="220"/>
-        <source>AI refined text</source>
-        <translation>AI 精修版</translation>
-    </message>
-    <message>
-        <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="220"/>
-        <source>AI suggestion</source>
-        <translation>AI 建议</translation>
-    </message>
-    <message>
-        <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="222"/>
-        <source>Checked against the surviving bytes</source>
-        <translation>已对照残留字节校验</translation>
-    </message>
-    <message>
-        <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="222"/>
-        <source>Semantic guess, not byte-verified</source>
-        <translation>语义推测，未经字节校验</translation>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="249"/>
@@ -3471,13 +3407,6 @@ Unavailable</source>
         <translation>清空</translation>
     </message>
     <message>
-        <location filename="../tools/speech/voice/VoiceDesignerPage.cpp" line="222"/>
-        <source>API host: %1 · Model: %2
-The voice API is not saved in Settings yet, so the text API address and key are used.</source>
-        <translation>API 主机：%1 · 模型：%2
-设置中尚未保存音频接口，暂时使用文本接口的地址和密钥。</translation>
-    </message>
-    <message>
         <location filename="../tools/speech/voice/VoiceDesignerPage.cpp" line="223"/>
         <source>API host: %1 · Model: %2
 Uses the voice API address, key and model saved in Settings.</source>
@@ -3570,6 +3499,12 @@ Uses the voice API address, key and model saved in Settings.</source>
         <location filename="../tools/speech/voice/VoiceDesignerPage.cpp" line="234"/>
         <source>Ready. Only Generate preview sends these two texts to the configured API.</source>
         <translation>准备就绪。仅点击生成试听时，才将这两段文本发送到配置的 API。</translation>
+    </message>
+    <message>
+        <source>API host: %1 · Model: %2
+The voice API is not saved in Settings yet. Configure the voice API address, key and model in Settings before generating.</source>
+        <translation>API 主机：%1 · 模型：%2
+设置中尚未保存音频接口。请在生成前于设置中配置音频 API 地址、密钥和模型。</translation>
     </message>
 </context>
 <context>
@@ -4080,6 +4015,30 @@ Uses the voice API address, key and model saved in Settings.</source>
         <source>➔ New Name</source>
         <translation>➔ 新文件名预览</translation>
     </message>
+    <message>
+        <source>Folder scan cancelled.</source>
+        <translation>文件夹扫描已取消。</translation>
+    </message>
+    <message>
+        <source>Batch rename cancelled. Completed items were rolled back where possible.</source>
+        <translation>批量重命名已取消，已完成的条目已尽可能回滚。</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Scanning folder...</source>
+        <translation>正在扫描文件夹…</translation>
+    </message>
+    <message>
+        <source>Cancelling...</source>
+        <translation>正在取消…</translation>
+    </message>
+    <message>
+        <source>Renaming %1 file(s)...</source>
+        <translation>正在重命名 %1 个文件…</translation>
+    </message>
 </context>
 <context>
     <name>carrier::ImageCarrierPage</name>
@@ -4394,11 +4353,6 @@ Uses the voice API address, key and model saved in Settings.</source>
         <translation>计算并联电阻、交流电抗或 LC 谐振。</translation>
     </message>
     <message>
-        <location filename="../tools/physics/circuit/CircuitPage.cpp" line="128"/>
-        <source>⚡ Two Resistors Quick Parallel (R1 ∥ R2):</source>
-        <translation>⚡ 快速双电阻并联 (R1 ∥ R2)：</translation>
-    </message>
-    <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="129"/>
         <source>R1:</source>
         <translation>R1:</translation>
@@ -4711,6 +4665,10 @@ Uses the voice API address, key and model saved in Settings.</source>
         <source>Required capacitance calculated from f_0 and L.</source>
         <translation>根据目标频率 f_0 与电感 L 求解所需的电容量。</translation>
     </message>
+    <message>
+        <source>Two Resistors Quick Parallel (R1 ∥ R2):</source>
+        <translation>快速双电阻并联 (R1 ∥ R2)：</translation>
+    </message>
 </context>
 <context>
     <name>cutout::CutoutCanvas</name>
@@ -4924,6 +4882,14 @@ Click on the background to sample color / set magic wand seed</source>
         <source>Invert Mask</source>
         <translation>反向遮罩 (反选)</translation>
     </message>
+    <message>
+        <source>%1 px</source>
+        <translation>%1 px</translation>
+    </message>
+    <message>
+        <source>Removed %1 pixels (%2%) from %3x%4 image</source>
+        <translation>已从 %3x%4 图片中移除 %1 个像素（%2%）</translation>
+    </message>
 </context>
 <context>
     <name>delimiter_tool::DelimiterEngine</name>
@@ -4950,12 +4916,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/text/delimiter/DelimiterEngine.cpp" line="30"/>
         <source>Double quotes &quot;&quot;</source>
-        <translation>双引号 ""</translation>
+        <translation>双引号 &quot;&quot;</translation>
     </message>
     <message>
         <location filename="../tools/text/delimiter/DelimiterEngine.cpp" line="31"/>
         <source>Single quotes &apos;&apos;</source>
-        <translation>单引号 ''</translation>
+        <translation>单引号 &apos;&apos;</translation>
     </message>
     <message>
         <location filename="../tools/text/delimiter/DelimiterEngine.cpp" line="32"/>
@@ -5200,6 +5166,44 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/text/delimiter/DelimiterPage.cpp" line="372"/>
         <source>Status</source>
         <translation>状态</translation>
+    </message>
+    <message>
+        <source>{
+    &quot;service&quot;: &quot;toolbox&quot;,
+    &quot;active&quot;: true,
+    &quot;items&quot;: [
+        {&quot;id&quot;: 1, &quot;name&quot;: &quot;regex&quot;},
+        {&quot;id&quot;: 2, &quot;name&quot;: &quot;case&quot;
+    ]
+    // Note: missing closing brace &apos;}&apos; at the end</source>
+        <translation>{
+    &quot;service&quot;: &quot;toolbox&quot;,
+    &quot;active&quot;: true,
+    &quot;items&quot;: [
+        {&quot;id&quot;: 1, &quot;name&quot;: &quot;regex&quot;},
+        {&quot;id&quot;: 2, &quot;name&quot;: &quot;case&quot;
+    ]
+    // 注意：结尾缺少闭合花括号 &apos;}&apos;</translation>
+    </message>
+    <message>
+        <source>void calculate(int x, int y) {
+    int result = (x + y * [10 - 2);
+    // Note: the line above has mismatched and unclosed brackets!
+    return result;
+}</source>
+        <translation>void calculate(int x, int y) {
+    int result = (x + y * [10 - 2);
+    // 注意：上一行存在括号不匹配且未闭合！
+    return result;
+}</translation>
+    </message>
+    <message>
+        <source>【System Notice】
+Welcome to Toolbox! This release adds 《File Tree Generator》 and “Regex Assistant.
+Notice the opening double quote in this sentence is not closed.</source>
+        <translation>【系统通知】
+欢迎使用 Toolbox！本版本新增了《文件树生成器》和“正则助手。
+注意这句话中的左双引号没有闭合。</translation>
     </message>
 </context>
 <context>
@@ -8803,11 +8807,6 @@ Click on the background to sample color / set magic wand seed</source>
 <context>
     <name>speech::MiMoTtsService</name>
     <message>
-        <location filename="../tools/speech/voice/MiMoTtsService.cpp" line="25"/>
-        <source>Use an HTTPS API address. HTTP is allowed only for localhost. Credentials, query strings and fragments are not allowed in the address.</source>
-        <translation>请使用 HTTPS API 地址；HTTP 仅允许本机回环地址。地址不得含账号信息、查询参数或片段。</translation>
-    </message>
-    <message>
         <location filename="../tools/speech/voice/MiMoTtsService.cpp" line="28"/>
         <source>Enter a valid API key in Settings.</source>
         <translation>请在设置中填写有效的 API 密钥。</translation>
@@ -10819,15 +10818,42 @@ Unavailable</source>
 </context>
 <context>
     <name>CommandPalette</name>
-    <message><source>Jump to any tool, Home, Settings, or command…</source><translation>搜索并跳转到任意工具、主页、设置或命令…</translation></message>
-    <message><source>↑/↓ select · Enter open · Esc close</source><translation>↑/↓ 选择 · Enter 打开 · Esc 关闭</translation></message>
-    <message><source>Home</source><translation>主页</translation></message>
-    <message><source>Tool directory, search, pinned and recent tools</source><translation>工具总览、搜索、置顶与最近使用</translation></message>
-    <message><source>Settings</source><translation>设置</translation></message>
-    <message><source>Appearance, themes, API endpoints, and navigation layout</source><translation>外观主题、API 接口与导航自定义</translation></message>
-    <message><source>Toggle Light / Dark Theme</source><translation>切换浅色 / 深色主题</translation></message>
-    <message><source>Switch between light and dark appearance</source><translation>在浅色与深色界面之间切换</translation></message>
-    <message><source>No matching tools or commands.</source><translation>未找到匹配的工具或命令。</translation></message>
+    <message>
+        <source>Jump to any tool, Home, Settings, or command…</source>
+        <translation>搜索并跳转到任意工具、主页、设置或命令…</translation>
+    </message>
+    <message>
+        <source>↑/↓ select · Enter open · Esc close</source>
+        <translation>↑/↓ 选择 · Enter 打开 · Esc 关闭</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>主页</translation>
+    </message>
+    <message>
+        <source>Tool directory, search, pinned and recent tools</source>
+        <translation>工具总览、搜索、置顶与最近使用</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <source>Appearance, themes, API endpoints, and navigation layout</source>
+        <translation>外观主题、API 接口与导航自定义</translation>
+    </message>
+    <message>
+        <source>Toggle Light / Dark Theme</source>
+        <translation>切换浅色 / 深色主题</translation>
+    </message>
+    <message>
+        <source>Switch between light and dark appearance</source>
+        <translation>在浅色与深色界面之间切换</translation>
+    </message>
+    <message>
+        <source>No matching tools or commands.</source>
+        <translation>未找到匹配的工具或命令。</translation>
+    </message>
 </context>
 <context>
     <name>RailDrawerBar</name>
@@ -10862,6 +10888,14 @@ Unavailable</source>
         <source>Open Command Palette (Ctrl+K)</source>
         <translation>打开命令面板 (Ctrl+K)</translation>
     </message>
+    <message>
+        <source>TOOLBOX // LOCAL · %1 MODULES</source>
+        <translation>TOOLBOX // 本地 · %1 个模块</translation>
+    </message>
+    <message>
+        <source>Ctrl+K</source>
+        <translation>Ctrl+K</translation>
+    </message>
 </context>
 <context>
     <name>WorkbenchSidebar</name>
@@ -10876,6 +10910,14 @@ Unavailable</source>
     <message>
         <source>Settings</source>
         <translation>设置</translation>
+    </message>
+    <message>
+        <source>No matching tools</source>
+        <translation>无匹配工具</translation>
+    </message>
+    <message>
+        <source>Filter tools</source>
+        <translation>筛选工具</translation>
     </message>
 </context>
 <context>
@@ -10906,13 +10948,6 @@ Unavailable</source>
     </message>
 </context>
 <context>
-    <name>ShellStatusBar</name>
-    <message>
-        <source>Open Command Palette (Ctrl+K)</source>
-        <translation>打开命令面板 (Ctrl+K)</translation>
-    </message>
-</context>
-<context>
     <name>theme_studio::ThemeStudioPage</name>
     <message>
         <source>Live try-on active. Leaving Theme Studio will automatically restore your saved theme.</source>
@@ -10931,7 +10966,7 @@ Unavailable</source>
         <translation>保存失败：%1</translation>
     </message>
     <message>
-        <source>Saved and activated theme '%1'.</source>
+        <source>Saved and activated theme &apos;%1&apos;.</source>
         <translation>已保存并启用主题「%1」。</translation>
     </message>
     <message>
@@ -10987,12 +11022,8 @@ Unavailable</source>
         <translation>已载入空白起点模板。</translation>
     </message>
     <message>
-        <source>Loaded template '%1'.</source>
+        <source>Loaded template &apos;%1&apos;.</source>
         <translation>已载入模板「%1」。</translation>
-    </message>
-    <message>
-        <source>Light: text %1:1 · secondary %2:1 · button %3:1  |  Dark: text %4:1 · secondary %5:1 · button %6:1</source>
-        <translation>浅色：正文 %1:1 · 副文 %2:1 · 按钮 %3:1  |  深色：正文 %4:1 · 副文 %5:1 · 按钮 %6:1</translation>
     </message>
     <message>
         <source>No custom QSS override (optional).</source>
@@ -11001,10 +11032,6 @@ Unavailable</source>
     <message>
         <source>Safe QSS check passed.</source>
         <translation>安全 QSS 校验通过。</translation>
-    </message>
-    <message>
-        <source>Unsafe QSS blocked: %1</source>
-        <translation>已拦截不安全 QSS：%1</translation>
     </message>
     <message>
         <source>Theme manager is unavailable.</source>
@@ -11173,6 +11200,409 @@ Unavailable</source>
     <message>
         <source>Generated theme.json Manifest Preview</source>
         <translation>生成的 theme.json 清单预览</translation>
+    </message>
+    <message>
+        <source>%1 %2/%3 pairs passed · min contrast %4:1</source>
+        <translation>%1 %2/%3 组通过 · 最低对比度 %4:1</translation>
+    </message>
+    <message>
+        <source>%1 %2/%3 pairs passed · lowest: %4 (%5:1)</source>
+        <translation>%1 %2/%3 组通过 · 最低项：%4 (%5:1)</translation>
+    </message>
+    <message>
+        <source>Unsafe QSS blocked (ignored in live preview): %1</source>
+        <translation>已拦截不安全 QSS（实时预览中已忽略）：%1</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>经典</translation>
+    </message>
+    <message>
+        <source>Workbench (IDE + Status Bar)</source>
+        <translation>工作台（IDE + 状态栏）</translation>
+    </message>
+    <message>
+        <source>Top Nav (No Sidebar)</source>
+        <translation>顶栏导航（无侧边栏）</translation>
+    </message>
+    <message>
+        <source>Rail + Drawer</source>
+        <translation>导轨 + 抽屉</translation>
+    </message>
+    <message>
+        <source>Inset Canvas</source>
+        <translation>内嵌画布</translation>
+    </message>
+    <message>
+        <source>Sidebar (Legacy)</source>
+        <translation>侧边栏（旧版）</translation>
+    </message>
+    <message>
+        <source>Cards</source>
+        <translation>卡片</translation>
+    </message>
+    <message>
+        <source>Workbench</source>
+        <translation>工作台</translation>
+    </message>
+    <message>
+        <source>Chapters</source>
+        <translation>章节</translation>
+    </message>
+    <message>
+        <source>Numbered Matrix</source>
+        <translation>编号矩阵</translation>
+    </message>
+    <message>
+        <source>Bento Hero</source>
+        <translation>Bento 主视觉</translation>
+    </message>
+    <message>
+        <source>Compact List</source>
+        <translation>紧凑列表</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>紧凑</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>舒适</translation>
+    </message>
+    <message>
+        <source>Spacious</source>
+        <translation>宽松</translation>
+    </message>
+    <message>
+        <source>Sans (Default)</source>
+        <translation>无衬线（默认）</translation>
+    </message>
+    <message>
+        <source>Serif (Editorial)</source>
+        <translation>衬线（编辑风格）</translation>
+    </message>
+    <message>
+        <source>Monospace (Technical)</source>
+        <translation>等宽（技术风格）</translation>
+    </message>
+    <message>
+        <source>Fluent (Soft Shadow)</source>
+        <translation>Fluent（柔和阴影）</translation>
+    </message>
+    <message>
+        <source>Flat (1px Crisp Border)</source>
+        <translation>扁平（1px 锐利边框）</translation>
+    </message>
+    <message>
+        <source>Industrial (Sharp Hard Edge)</source>
+        <translation>工业（硬朗直角）</translation>
+    </message>
+    <message>
+        <source>Pill (Rounded Capsule)</source>
+        <translation>胶囊（全圆角）</translation>
+    </message>
+    <message>
+        <source>Shell Background</source>
+        <translation>外壳背景</translation>
+    </message>
+    <message>
+        <source>Canvas Background</source>
+        <translation>画布背景</translation>
+    </message>
+    <message>
+        <source>Surface / Card</source>
+        <translation>表面 / 卡片</translation>
+    </message>
+    <message>
+        <source>Well / Recessed</source>
+        <translation>凹槽 / 内嵌底色</translation>
+    </message>
+    <message>
+        <source>Border Strong</source>
+        <translation>强调边框</translation>
+    </message>
+    <message>
+        <source>Primary Text</source>
+        <translation>主要文字</translation>
+    </message>
+    <message>
+        <source>Secondary Text</source>
+        <translation>次要文字</translation>
+    </message>
+    <message>
+        <source>Muted Text</source>
+        <translation>弱化文字</translation>
+    </message>
+    <message>
+        <source>Primary Accent</source>
+        <translation>主强调色</translation>
+    </message>
+    <message>
+        <source>Primary Hover</source>
+        <translation>主色悬停</translation>
+    </message>
+    <message>
+        <source>Primary Text On Fill</source>
+        <translation>主色填充上文字</translation>
+    </message>
+    <message>
+        <source>Primary Tint</source>
+        <translation>主色浅底</translation>
+    </message>
+    <message>
+        <source>Primary Tint Text</source>
+        <translation>主色浅底文字</translation>
+    </message>
+    <message>
+        <source>Success</source>
+        <translation>成功</translation>
+    </message>
+    <message>
+        <source>Danger</source>
+        <translation>危险</translation>
+    </message>
+    <message>
+        <source>Warning</source>
+        <translation>警告</translation>
+    </message>
+    <message>
+        <source>Cool</source>
+        <translation>冷灰</translation>
+    </message>
+    <message>
+        <source>Neutral</source>
+        <translation>中性灰</translation>
+    </message>
+    <message>
+        <source>Warm</source>
+        <translation>暖灰</translation>
+    </message>
+</context>
+<context>
+    <name>HomeHeaderChrome</name>
+    <message>
+        <source>Showing %1 of %2 tools</source>
+        <translation>显示 %1 / %2 个工具</translation>
+    </message>
+    <message>
+        <source>Search, filter, and launch all %1 local tools.</source>
+        <translation>搜索、筛选并快速打开全部 %1 个本地工具。</translation>
+    </message>
+    <message>
+        <source>%1 TOOLS · %2 GROUPS</source>
+        <translation>%1 个工具 · %2 个分类</translation>
+    </message>
+    <message>
+        <source>%1 tools · %2 groups</source>
+        <translation>%1 个工具 · %2 个分类</translation>
+    </message>
+    <message>
+        <source>%1 modules · %2 categories · Local offline</source>
+        <translation>%1 个模块 · %2 个分类 · 本地离线</translation>
+    </message>
+    <message>
+        <source>Toolbox</source>
+        <translation>Toolbox 工具箱</translation>
+    </message>
+    <message>
+        <source>Theme Studio</source>
+        <translation>主题工作室</translation>
+    </message>
+    <message>
+        <source>WORKBENCH</source>
+        <translation>工作台</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsApiTab</name>
+    <message>
+        <source>Model listing cancelled. You can enter a model ID manually.</source>
+        <translation>模型获取已取消，仍可手动填写模型 ID。</translation>
+    </message>
+    <message>
+        <source>API settings saved. No network request was sent.</source>
+        <translation>API 设置已保存，未发送网络请求。</translation>
+    </message>
+    <message>
+        <source>Could not securely save the API settings.</source>
+        <translation>无法安全保存 API 设置。</translation>
+    </message>
+    <message>
+        <source>Used by Voice Designer. Requests are sent only when you click Generate preview. The API key is encrypted for your Windows account.</source>
+        <translation>供音色设计使用。仅在点击生成试听时发起请求。密钥使用当前 Windows 账户加密保存。</translation>
+    </message>
+    <message>
+        <source>Voice API key was cleared because the Voice API URL changed. Enter a Voice API key if required.</source>
+        <translation>音频接口地址已变更，已清除音频 API 密钥。如需认证请输入音频 API 密钥。</translation>
+    </message>
+    <message>
+        <source>Found %1 models. Choose a model ID and save. The list may also include models that do not support text chat.</source>
+        <translation>已获取 %1 个模型，请选择模型 ID 后保存。列表也可能包含不支持文本聊天的模型。</translation>
+    </message>
+    <message>
+        <source>Found %1 models and selected the voice design model %2. Save to use it.</source>
+        <translation>已获取 %1 个模型，已选中音色设计模型 %2。保存后生效。</translation>
+    </message>
+    <message>
+        <source>Found %1 models. The entered model is offered by this API; save to use it.</source>
+        <translation>已获取 %1 个模型。当前填写的模型在此接口中可用，保存后生效。</translation>
+    </message>
+    <message>
+        <source>Found %1 models, but none looks like a voice design model. Check the address or enter the model ID manually.</source>
+        <translation>已获取 %1 个模型，但没有找到音色设计模型。请检查地址，或手动填写模型 ID。</translation>
+    </message>
+    <message>
+        <source>AI API (OpenAI compatible)</source>
+        <translation>AI 接口（OpenAI 兼容）</translation>
+    </message>
+    <message>
+        <source>Used by the text AI tools. Requests are sent only when you click an AI button. The API key is encrypted for your Windows account.</source>
+        <translation>供文本 AI 工具使用。仅在点击 AI 按钮时发起请求。密钥使用当前 Windows 账户加密保存。</translation>
+    </message>
+    <message>
+        <source>Voice API (MiMo VoiceDesign)</source>
+        <translation>音频接口（MiMo 音色设计）</translation>
+    </message>
+    <message>
+        <source>Used by Voice Designer. Configure an independent Voice API URL and API key. Text AI keys are never inherited automatically.</source>
+        <translation>供音色设计使用。请配置独立的音频 API 地址与密钥，不会自动继承文本 AI 密钥。</translation>
+    </message>
+    <message>
+        <source>API base URL</source>
+        <translation>API 基础地址</translation>
+    </message>
+    <message>
+        <source>Model ID</source>
+        <translation>模型 ID</translation>
+    </message>
+    <message>
+        <source>API key</source>
+        <translation>API 密钥</translation>
+    </message>
+    <message>
+        <source>Use the exact model ID, not the provider&apos;s product name.</source>
+        <translation>请填写准确的模型 ID，而非服务商品牌名称。</translation>
+    </message>
+    <message>
+        <source>Save API settings</source>
+        <translation>保存 API 设置</translation>
+    </message>
+    <message>
+        <source>Fetch models or enter the provider&apos;s model ID</source>
+        <translation>获取模型或填写服务商的模型 ID</translation>
+    </message>
+    <message>
+        <source>Reasoning effort</source>
+        <translation>思考强度</translation>
+    </message>
+    <message>
+        <source>Not applicable</source>
+        <translation>不适用</translation>
+    </message>
+    <message>
+        <source>More reasoning may improve accuracy and increase token use and waiting time. It does not guarantee a better answer.</source>
+        <translation>增加思考强度可能提高准确率，也会增加 token 消耗和等待时间，不保证答案更准确。</translation>
+    </message>
+    <message>
+        <source>Reasoning effort is not verified for this interface and model; no effort parameter will be sent.</source>
+        <translation>尚未核实此接口和模型的思考强度支持，不会发送强度参数。</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Fetch models</source>
+        <translation>获取模型</translation>
+    </message>
+    <message>
+        <source>Fetching models from the entered address. Only the API key is sent; no text is uploaded.</source>
+        <translation>正在从填写的地址获取模型，仅发送 API 密钥，不上传文本。</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsNavigationTab</name>
+    <message>
+        <source>Reset Navigation</source>
+        <translation>重置导航</translation>
+    </message>
+    <message>
+        <source>Reset all category and tool visibility and order back to defaults?</source>
+        <translation>确定将所有分类与工具的显示状态和顺序恢复为默认吗？</translation>
+    </message>
+    <message>
+        <source>Customize Navigation &amp; Tool Order</source>
+        <translation>自定义导航与工具排序</translation>
+    </message>
+    <message>
+        <source>Show, hide, or reorder categories and tools. Changes apply immediately to the sidebar and Home page and persist to navigation.json.</source>
+        <translation>自定义各分类与工具的显示、隐藏与顺序。改动立即生效到侧边栏与主页，并持久保存至 navigation.json。</translation>
+    </message>
+    <message>
+        <source>Categories</source>
+        <translation>分类分组</translation>
+    </message>
+    <message>
+        <source>Tools in selected category</source>
+        <translation>当前分类内的工具</translation>
+    </message>
+    <message>
+        <source>Show / Hide</source>
+        <translation>显示 / 隐藏</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>上移</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>下移</translation>
+    </message>
+    <message>
+        <source>Reset defaults</source>
+        <translation>恢复默认</translation>
+    </message>
+    <message>
+        <source>Preview JSON</source>
+        <translation>预览 JSON</translation>
+    </message>
+</context>
+<context>
+    <name>ShellStatusBar</name>
+    <message>
+        <source>Home</source>
+        <translation>主页</translation>
+    </message>
+    <message>
+        <source>%1 MOD</source>
+        <translation>%1 模块</translation>
+    </message>
+    <message>
+        <source>LOCAL · OFFLINE</source>
+        <translation>本地 · 离线</translation>
+    </message>
+</context>
+<context>
+    <name>ThemeChoiceCard</name>
+    <message>
+        <source>Classic</source>
+        <translation>经典</translation>
+    </message>
+    <message>
+        <source>Workbench</source>
+        <translation>工作台</translation>
+    </message>
+    <message>
+        <source>Top Nav</source>
+        <translation>顶栏导航</translation>
+    </message>
+    <message>
+        <source>Rail + Drawer</source>
+        <translation>导轨 + 抽屉</translation>
+    </message>
+    <message>
+        <source>Inset Canvas</source>
+        <translation>内嵌画布</translation>
     </message>
 </context>
 </TS>

@@ -78,8 +78,6 @@ VoiceDesignerPage::VoiceDesignerPage(QWidget* parent, AppSettings* settings)
     });
     if (settings) {
         connect(settings, &AppSettings::voiceConfigurationChanged, this, &VoiceDesignerPage::invalidate);
-        // An unsaved voice API still borrows the text API address and key.
-        connect(settings, &AppSettings::aiConfigurationChanged, this, [this] { if (!m_settings->hasVoiceConfiguration()) invalidate(); });
     }
     connect(m_service, &speech::MiMoTtsService::completed, this, [this](const speech::VoiceDesignResult& result) {
         if (result.snapshot.revision != m_revision) return;
@@ -207,7 +205,7 @@ void VoiceDesignerPage::refresh() {
     // Show the host only: the URL is configuration, never a source of rich text.
     const QUrl url(configuration.baseUrl, QUrl::StrictMode);
     m_connection->setText((m_settings && !m_settings->hasVoiceConfiguration()
-        ? tr("API host: %1 · Model: %2\nThe voice API is not saved in Settings yet, so the text API address and key are used.")
+        ? tr("API host: %1 · Model: %2\nThe voice API is not saved in Settings yet. Configure the voice API address, key and model in Settings before generating.")
         : tr("API host: %1 · Model: %2\nUses the voice API address, key and model saved in Settings."))
         .arg(url.host().isEmpty() ? tr("Not configured") : url.host(), configuration.model.trimmed().isEmpty() ? tr("Not configured") : configuration.model.trimmed()));
     ui::setTone(m_status, m_state == State::Error ? ui::Tone::Danger : m_state == State::Success ? ui::Tone::Success : ui::Tone::Secondary);

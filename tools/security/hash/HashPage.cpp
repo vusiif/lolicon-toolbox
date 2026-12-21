@@ -77,7 +77,7 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     auto* textTabLayout = new QVBoxLayout(textTab);
     textTabLayout->setContentsMargins(8, 8, 8, 8);
     m_textEdit = new ElaPlainTextEdit(textTab);
-    m_textEdit->setFont(QFont("Consolas", 10));
+    m_textEdit->setFont(ui::monoFont(10));
     m_textEdit->setPlaceholderText(tr("Type or paste text here to compute hash immediately..."));
     m_textEdit->setMinimumHeight(80);
     m_textEdit->setMaximumHeight(120);

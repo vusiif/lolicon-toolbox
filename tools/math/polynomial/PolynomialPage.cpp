@@ -222,7 +222,11 @@ void PolynomialPage::setupUI(QWidget* content) {
     resLayout->addLayout(resHeader);
 
     m_equationLabel = ui::label("-", 14, ui::Tone::Primary, resCard);
-    m_equationLabel->setStyleSheet("font-weight: bold;");
+    {
+        QFont f = m_equationLabel->font();
+        f.setBold(true);
+        m_equationLabel->setFont(f);
+    }
     m_equationLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_equationLabel->setWordWrap(true);
     resLayout->addWidget(m_equationLabel);

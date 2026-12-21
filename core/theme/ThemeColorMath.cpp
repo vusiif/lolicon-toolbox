@@ -63,6 +63,16 @@ double nearestAnchorDelta(double hueDeg, const std::array<double, 3>& anchors) {
     return bestDelta;
 }
 
+QColor compositeOver(const QColor& fg, const QColor& bg) {
+    const QColor s = fg.toRgb();
+    const QColor d = bg.toRgb();
+    const double a = std::clamp(static_cast<double>(s.alphaF()), 0.0, 1.0);
+    auto mix = [a](int sc, int dc) {
+        return std::clamp(static_cast<int>(std::lround(sc * a + dc * (1.0 - a))), 0, 255);
+    };
+    return QColor(mix(s.red(), d.red()), mix(s.green(), d.green()), mix(s.blue(), d.blue()));
+}
+
 } // namespace
 
 double ThemeColorMath::relativeLuminance(const QColor& c) {
@@ -84,13 +94,21 @@ double ThemeColorMath::contrastRatio(const QColor& a, const QColor& b) {
 QColor ThemeColorMath::ensureContrast(const QColor& fg, const QColor& bg, double minRatio) {
     const QColor safeBg = opaqueRgb(bg);
     const QColor safeFg = opaqueRgb(fg);
+    const int fgAlpha = fg.isValid() ? fg.alpha() : 255;
     const double target = std::max(1.0, minRatio);
 
-    if (contrastRatio(safeFg, safeBg) >= target) {
-        QColor result = safeFg;
-        if (fg.isValid()) {
-            result.setAlpha(fg.alpha());
+    auto measureContrast = [&](const QColor& candidate) {
+        if (fgAlpha < 255) {
+            QColor translucent = candidate.toRgb();
+            translucent.setAlpha(fgAlpha);
+            return contrastRatio(compositeOver(translucent, safeBg), safeBg);
         }
+        return contrastRatio(candidate, safeBg);
+    };
+
+    if (measureContrast(safeFg) >= target) {
+        QColor result = safeFg;
+        result.setAlpha(fgAlpha);
         return result;
     }
 
@@ -101,8 +119,8 @@ QColor ThemeColorMath::ensureContrast(const QColor& fg, const QColor& bg, double
 
     const QColor white(255, 255, 255);
     const QColor black(0, 0, 0);
-    const double whiteRatio = contrastRatio(white, safeBg);
-    const double blackRatio = contrastRatio(black, safeBg);
+    const double whiteRatio = measureContrast(white);
+    const double blackRatio = measureContrast(black);
 
     auto searchUp = [&]() -> std::pair<bool, QColor> {
         if (whiteRatio < target) {
@@ -112,7 +130,7 @@ QColor ThemeColorMath::ensureContrast(const QColor& fg, const QColor& bg, double
         double hi = 1.0;
         for (int i = 0; i < 32; ++i) {
             const double mid = (lo + hi) * 0.5;
-            if (contrastRatio(QColor::fromHslF(hueF, satF, mid), safeBg) >= target) {
+            if (measureContrast(QColor::fromHslF(hueF, satF, mid)) >= target) {
                 hi = mid;
             } else {
                 lo = mid;
@@ -120,11 +138,11 @@ QColor ThemeColorMath::ensureContrast(const QColor& fg, const QColor& bg, double
         }
         QColor candidate = QColor::fromHslF(hueF, satF, hi).toRgb();
         // Guard against 8-bit quantization rounding down slightly below target.
-        while (contrastRatio(candidate, safeBg) < target && hi < 1.0) {
+        while (measureContrast(candidate) < target && hi < 1.0) {
             hi = std::min(1.0, hi + 0.004);
             candidate = QColor::fromHslF(hueF, satF, hi).toRgb();
         }
-        return {contrastRatio(candidate, safeBg) >= target, candidate};
+        return {measureContrast(candidate) >= target, candidate};
     };
 
     auto searchDown = [&]() -> std::pair<bool, QColor> {
@@ -135,18 +153,18 @@ QColor ThemeColorMath::ensureContrast(const QColor& fg, const QColor& bg, double
         double hi = baseLight;
         for (int i = 0; i < 32; ++i) {
             const double mid = (lo + hi) * 0.5;
-            if (contrastRatio(QColor::fromHslF(hueF, satF, mid), safeBg) >= target) {
+            if (measureContrast(QColor::fromHslF(hueF, satF, mid)) >= target) {
                 lo = mid;
             } else {
                 hi = mid;
             }
         }
         QColor candidate = QColor::fromHslF(hueF, satF, lo).toRgb();
-        while (contrastRatio(candidate, safeBg) < target && lo > 0.0) {
+        while (measureContrast(candidate) < target && lo > 0.0) {
             lo = std::max(0.0, lo - 0.004);
             candidate = QColor::fromHslF(hueF, satF, lo).toRgb();
         }
-        return {contrastRatio(candidate, safeBg) >= target, candidate};
+        return {measureContrast(candidate) >= target, candidate};
     };
 
     const auto up = searchUp();
@@ -165,9 +183,7 @@ QColor ThemeColorMath::ensureContrast(const QColor& fg, const QColor& bg, double
         chosen = (whiteRatio >= blackRatio) ? white : black;
     }
 
-    if (fg.isValid()) {
-        chosen.setAlpha(fg.alpha());
-    }
+    chosen.setAlpha(fgAlpha);
     return chosen;
 }
 

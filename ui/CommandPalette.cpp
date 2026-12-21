@@ -3,13 +3,15 @@
 #include "navigation/NavigationManager.h"
 #include "tool/ToolRegistry.h"
 #include <ElaLineEdit.h>
-#include <ElaTheme.h>
+#include <QApplication>
 #include <QCoreApplication>
 #include <QEvent>
+#include <QHideEvent>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
 #include <QMouseEvent>
+#include <QShowEvent>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -43,6 +45,7 @@ CommandPalette::CommandPalette(const ToolRegistry& tools, const NavigationManage
 
     m_hint = new QLabel(this);
     m_hint->setObjectName(QStringLiteral("commandPaletteHint"));
+    m_hint->setTextFormat(Qt::PlainText);
     layout->addWidget(m_hint);
 
     if (parent) parent->installEventFilter(this);
@@ -51,30 +54,45 @@ CommandPalette::CommandPalette(const ToolRegistry& tools, const NavigationManage
     connect(m_input, &QLineEdit::returnPressed, this, &CommandPalette::activateCurrent);
     connect(m_list, &QListWidget::itemActivated, this, [this] { activateCurrent(); });
     connect(m_list, &QListWidget::itemClicked, this, [this] { activateCurrent(); });
-    connect(eTheme, &ElaTheme::themeModeChanged, this, &CommandPalette::applyPaletteStyle);
     ui::onThemeChanged(this, [this] { applyPaletteStyle(); });
+    retranslate();
     applyPaletteStyle();
 }
 
 void CommandPalette::applyPaletteStyle()
 {
-    const auto mode = eTheme->getThemeMode();
-    const QString bg = eTheme->getThemeColor(mode, ElaThemeType::PopupBase).name();
-    const QString border = eTheme->getThemeColor(mode, ElaThemeType::BasicBorderDeep).name();
-    const QString text = eTheme->getThemeColor(mode, ElaThemeType::BasicText).name();
-    const QString muted = eTheme->getThemeColor(mode, ElaThemeType::BasicDetailsText).name();
-    const QString hover = eTheme->getThemeColor(mode, ElaThemeType::BasicHover).name();
-    const QString accent = eTheme->getThemeColor(mode, ElaThemeType::PrimaryNormal).name();
-    const QString accentText = eTheme->getThemeColor(mode, ElaThemeType::BasicTextInvert).name();
+    const auto p = ui::activePalette();
+    const auto m = ui::activeMetrics();
+    const int bw = std::max(1, m.borderWidth);
+    const QString bg = p.surfaceBg.name();
+    const QString border = p.borderStrong.name();
+    const QString text = p.textPrimary.name();
+    const QString muted = p.textSecondary.name();
+    const QString hover = p.wellBg.name();
+    const QString accent = p.primary.name();
+    const QString accentText = p.primaryText.name();
 
     setStyleSheet(QStringLiteral(
-        "QFrame#commandPaletteDialog { background: %1; border: 1px solid %2; border-radius: 10px; }"
-        "QListWidget#commandPaletteList { background: transparent; color: %3; outline: 0; }"
-        "QListWidget#commandPaletteList::item { padding: 8px 10px; border-radius: 6px; margin: 1px 0; color: %3; }"
-        "QListWidget#commandPaletteList::item:hover { background: %5; }"
-        "QListWidget#commandPaletteList::item:selected { background: %6; color: %7; }"
-        "QLabel#commandPaletteHint { color: %4; font-size: 11px; }"
-    ).arg(bg, border, text, muted, hover, accent, accentText));
+        "QFrame#commandPaletteDialog { background: %1; border: %2px solid %3; border-radius: %4px; }"
+        "QListWidget#commandPaletteList { background: transparent; color: %5; border: 1px solid transparent; border-radius: %6px; }"
+        "QListWidget#commandPaletteList:focus { border: 1px solid %8; }"
+        "QListWidget#commandPaletteList::item { padding: 8px 10px; border-radius: %6px; margin: 1px 0; color: %5; }"
+        "QListWidget#commandPaletteList::item:hover { background: %7; }"
+        "QListWidget#commandPaletteList::item:selected { background: %8; color: %9; }"
+        "QLabel#commandPaletteHint { color: %10; font-size: 11px; }")
+        .arg(bg)
+        .arg(bw)
+        .arg(border)
+        .arg(m.radiusLg)
+        .arg(text)
+        .arg(m.radiusSm)
+        .arg(hover, accent, accentText, muted));
+}
+
+void CommandPalette::retranslate()
+{
+    if (m_input) m_input->setPlaceholderText(tr("Jump to any tool, Home, Settings, or command…"));
+    if (m_hint) m_hint->setText(tr("↑/↓ select · Enter open · Esc close"));
 }
 
 void CommandPalette::repositionInParent()
@@ -175,6 +193,8 @@ void CommandPalette::filterEntries(const QString& query)
 
 void CommandPalette::openWithRecent(const QStringList& recentToolIds)
 {
+    m_prevFocus = QApplication::focusWidget();
+    m_lastRecentToolIds = recentToolIds;
     applyPaletteStyle();
     rebuildEntries(recentToolIds);
     m_input->clear();
@@ -185,32 +205,90 @@ void CommandPalette::openWithRecent(const QStringList& recentToolIds)
     m_input->setFocus(Qt::ShortcutFocusReason);
 }
 
+void CommandPalette::closePalette(const bool restoreFocus)
+{
+    if (!isVisible()) return;
+    const QPointer<QWidget> target = restoreFocus ? m_prevFocus : QPointer<QWidget>{};
+    m_prevFocus.clear();
+    hide();
+    if (target && target->isVisible() && target->window() == window()) {
+        target->setFocus(Qt::OtherFocusReason);
+    }
+}
+
 void CommandPalette::activateCurrent()
 {
     auto* item = m_list->currentItem();
     if (!item) return;
     const QString id = item->data(Qt::UserRole).toString();
     if (id.isEmpty()) return;
-    hide();
-    if (id == QLatin1String("action.toggle_theme")) emit toggleThemeRequested();
+    const bool isToggleTheme = (id == QLatin1String("action.toggle_theme"));
+    closePalette(isToggleTheme);
+    if (isToggleTheme) emit toggleThemeRequested();
     else emit pageActivated(id);
+}
+
+void CommandPalette::changeEvent(QEvent* event)
+{
+    QFrame::changeEvent(event);
+    if (event->type() == QEvent::LanguageChange) {
+        retranslate();
+        if (isVisible()) {
+            const QString query = m_input ? m_input->text() : QString();
+            rebuildEntries(m_lastRecentToolIds);
+            filterEntries(query);
+        }
+    }
+}
+
+void CommandPalette::showEvent(QShowEvent* event)
+{
+    QFrame::showEvent(event);
+    if (!m_appFilterInstalled && qApp) {
+        qApp->installEventFilter(this);
+        m_appFilterInstalled = true;
+    }
+}
+
+void CommandPalette::hideEvent(QHideEvent* event)
+{
+    if (m_appFilterInstalled && qApp) {
+        qApp->removeEventFilter(this);
+        m_appFilterInstalled = false;
+    }
+    QFrame::hideEvent(event);
 }
 
 bool CommandPalette::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == parentWidget()) {
-        if (event->type() == QEvent::Resize && isVisible()) {
-            repositionInParent();
-        } else if (event->type() == QEvent::MouseButtonPress && isVisible()) {
-            const auto* me = static_cast<QMouseEvent*>(event);
-            if (!geometry().contains(me->position().toPoint())) hide();
-        }
+    if (watched == parentWidget() && event->type() == QEvent::Resize && isVisible()) {
+        repositionInParent();
         return QFrame::eventFilter(watched, event);
+    }
+    if (isVisible() && event->type() == QEvent::MouseButtonPress) {
+        if (auto* w = qobject_cast<QWidget*>(watched); w && w->window() == window()) {
+            if (w != this && !isAncestorOf(w)) {
+                const auto* me = static_cast<QMouseEvent*>(event);
+                if (!rect().contains(mapFromGlobal(me->globalPosition().toPoint()))) {
+                    closePalette(true);
+                }
+            }
+        }
     }
     if (event->type() == QEvent::KeyPress && (watched == m_input || watched == m_list)) {
         const auto* ke = static_cast<QKeyEvent*>(event);
         if (ke->key() == Qt::Key_Escape) {
-            hide();
+            closePalette(true);
+            return true;
+        }
+        if (ke->key() == Qt::Key_Tab) {
+            if (watched == m_input) m_list->setFocus(Qt::TabFocusReason);
+            else m_input->setFocus(Qt::TabFocusReason);
+            return true;
+        }
+        if (ke->key() == Qt::Key_Backtab) {
+            if (watched == m_list) m_input->setFocus(Qt::BacktabFocusReason);
+            else m_list->setFocus(Qt::BacktabFocusReason);
             return true;
         }
         if ((ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter) && watched == m_list) {

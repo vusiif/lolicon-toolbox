@@ -2,8 +2,11 @@
 #include "tool/ToolPage.h"
 #include "RenameTypes.h"
 
+#include <QFutureWatcher>
 #include <QList>
 #include <QStringList>
+#include <atomic>
+#include <memory>
 
 class ElaPushButton;
 class ElaLineEdit;
@@ -21,7 +24,7 @@ class RenamePage : public ToolPage {
     Q_OBJECT
 public:
     explicit RenamePage(QWidget* parent = nullptr);
-    ~RenamePage() override = default;
+    ~RenamePage() override;
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -37,14 +40,24 @@ private slots:
     void onMoveDownClicked();
     void onRuleChanged();
     void onExecuteClicked();
+    void onCancelClicked();
     void onUndoClicked();
 
 private:
+    struct ExecutionOutcome {
+        QList<FileRenameItem> items;
+        RenameBatchResult result;
+        bool cancelled = false;
+    };
+
     void setupUi();
     void retranslateUi();
     void addFilesToList(const QStringList& paths);
+    void startDirectoryScan(const QStringList& dirs, const QStringList& directFiles = {});
+    void setBusy(bool busy, const QString& statusText = {});
     void refreshPreview();
     void updateTableDisplay();
+    void refreshTableColors();
     void updateFileActions();
     RenameRule currentRule() const;
 
@@ -86,6 +99,7 @@ private:
     ElaPushButton* m_moveDownBtn = nullptr;
 
     ElaPushButton* m_executeBtn = nullptr;
+    ElaPushButton* m_cancelBtn = nullptr;
     ElaPushButton* m_undoBtn = nullptr;
     QLabel* m_statusSummaryLabel = nullptr;
 
@@ -96,6 +110,10 @@ private:
     QStringList m_filePaths;
     QList<FileRenameItem> m_previewItems;
     QList<RenameHistoryEntry> m_lastHistory;
+    QFutureWatcher<QStringList>* m_scanWatcher = nullptr;
+    QFutureWatcher<ExecutionOutcome>* m_execWatcher = nullptr;
+    std::shared_ptr<std::atomic_bool> m_cancelToken;
+    bool m_busy = false;
     bool m_hasExecuted = false;
 };
 

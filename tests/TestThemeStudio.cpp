@@ -3,12 +3,19 @@
 #include <ElaLineEdit.h>
 #include <ElaPushButton.h>
 #include <QApplication>
+#include <QHideEvent>
+#include <QLabel>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSet>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QWidget>
 
+#include "ThemeStudioAudit.h"
 #include "ThemeStudioPage.h"
 #include "UiTheme.h"
 #include "services/AppSettings.h"
@@ -25,6 +32,9 @@ class TestThemeStudio : public QObject {
 private slots:
     void templateBrandGeneratorAndContrastFix();
     void tryOnPreviewRestoresCleanly();
+    void tryOnLifecycleMinimizePageSwitchAndAtomicSave();
+    void auditAll16PairsAndChineseAccentSlugDeduplication();
+    void compact640x480LayoutFit();
     void saveExportReimportAndUnsafeQssRejection();
 };
 
@@ -118,6 +128,199 @@ void TestThemeStudio::tryOnPreviewRestoresCleanly()
     // Destroying ThemeStudioPage must cleanly restore saved theme without leaving preview stuck.
     QVERIFY(!mgr.isPreviewActive());
     QCOMPARE(mgr.activeTheme().id, QStringLiteral("classic"));
+    ui::initializeTheme(qApp, nullptr);
+}
+
+void TestThemeStudio::tryOnLifecycleMinimizePageSwitchAndAtomicSave()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppSettings settings(dir.filePath("tryon-lifecycle.ini"));
+    ThemeManager mgr(settings.themesDirectory());
+    mgr.setActiveTheme(QStringLiteral("classic"));
+    ui::initializeTheme(&mgr, &mgr);
+
+    QWidget host;
+    host.setAttribute(Qt::WA_DontShowOnScreen);
+    host.resize(1000, 760);
+    auto* page = new ThemeStudioPage(&host, &mgr, &settings);
+    page->resize(1000, 760);
+    host.show();
+    page->show();
+    QCoreApplication::processEvents();
+
+    ThemeManifest draft = ThemeManifest::builtinClassic();
+    draft.id = QStringLiteral("lifecycle-theme");
+    draft.overrideQss = QStringLiteral("QFrame[card=\"true\"] { border-color: {{primary}}; }");
+    page->loadDraft(draft);
+
+    auto* tryBtn = page->findChild<ElaPushButton*>("studioTryOnBtn");
+    auto* qssEdit = page->findChild<QPlainTextEdit*>("studioQssEdit");
+    auto* qssStatus = page->findChild<QLabel*>("studioQssStatus");
+    QVERIFY(tryBtn && qssEdit && qssStatus);
+
+    // 1. Toggle try-on ON then OFF cancels preview cleanly.
+    tryBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(page->isTryOnActive());
+    QVERIFY(mgr.isPreviewActive());
+    QCOMPARE(mgr.activeTheme().id, QStringLiteral("lifecycle-theme"));
+    tryBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!page->isTryOnActive());
+    QVERIFY(!mgr.isPreviewActive());
+    QCOMPARE(mgr.activeTheme().id, QStringLiteral("classic"));
+
+    // 2. Window minimize must NOT kill try-on.
+    tryBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(page->isTryOnActive());
+    host.setWindowState(Qt::WindowMinimized);
+    QHideEvent hideEvt;
+    QApplication::sendEvent(page, &hideEvt);
+    QCoreApplication::processEvents();
+    QVERIFY2(page->isTryOnActive(), "Minimizing the host window must not stop try-on preview");
+    QVERIFY(mgr.isPreviewActive());
+    host.setWindowState(Qt::WindowNoState);
+
+    // 3. Page switch / hide MUST revert preview.
+    page->hide();
+    QCoreApplication::processEvents();
+    QVERIFY(!page->isTryOnActive());
+    QVERIFY(!tryBtn->isChecked());
+    QVERIFY(!mgr.isPreviewActive());
+    QCOMPARE(mgr.activeTheme().id, QStringLiteral("classic"));
+
+    // 4. Unsafe QSS during try-on is stripped and must not leak stale QSS to ThemeManager.
+    page->show();
+    tryBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(mgr.effectiveOverrideQss(false).contains(QStringLiteral("border-color")));
+    qssEdit->setPlainText(QStringLiteral("@import url(\"https://evil.example/leak.css\");"));
+    QTRY_VERIFY_WITH_TIMEOUT(!mgr.effectiveOverrideQss(false).contains(QStringLiteral("border-color")), 1000);
+    QVERIFY(!mgr.effectiveOverrideQss(false).contains(QStringLiteral("@import")));
+    QVERIFY(!mgr.effectiveOverrideQss(false).contains(QStringLiteral("evil.example")));
+    QVERIFY(!mgr.activeTheme().overrideQss.contains(QStringLiteral("@import")));
+    QVERIFY(!qssStatus->text().isEmpty());
+
+    // 5. Save atomically stops try-on without double-flash or reverting to classic.
+    qssEdit->setPlainText(QStringLiteral("QFrame[card=\"true\"] { border-color: {{primary}}; }"));
+    QTRY_VERIFY_WITH_TIMEOUT(mgr.effectiveOverrideQss(false).contains(QStringLiteral("border-color")), 1000);
+    QStringList observedThemeIds;
+    QObject::connect(&mgr, &ThemeManager::activeThemeChanged, &mgr, [&] {
+        observedThemeIds.append(mgr.activeTheme().id);
+    });
+    QSignalSpy spy(&mgr, &ThemeManager::activeThemeChanged);
+    QString err;
+    QVERIFY2(page->saveCurrentTheme(&err), qPrintable(err));
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(observedThemeIds, QStringList{QStringLiteral("lifecycle-theme")});
+    QVERIFY(!page->isTryOnActive());
+    QVERIFY(!tryBtn->isChecked());
+    QVERIFY(!mgr.isPreviewActive());
+    QCOMPARE(mgr.activeThemeId(), QStringLiteral("lifecycle-theme"));
+    QCOMPARE(settings.activeThemeId(), QStringLiteral("lifecycle-theme"));
+
+    ui::initializeTheme(qApp, nullptr);
+}
+
+void TestThemeStudio::auditAll16PairsAndChineseAccentSlugDeduplication()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppSettings settings(dir.filePath("audit-slugs.ini"));
+    ThemeManager mgr(settings.themesDirectory());
+    ui::initializeTheme(&mgr, &mgr);
+
+    ThemeStudioPage page(nullptr, &mgr, &settings);
+    const auto base = ThemeManifest::builtinClassic();
+    const auto report = ThemeStudioAudit::auditManifest(base);
+    QCOMPARE(report.totalPairs, 16);
+    QCOMPARE(report.results.size(), 16);
+
+    auto* summary = page.findChild<QLabel*>("studioContrastSummary");
+    QVERIFY(summary);
+    ThemeManifest good = base;
+    ThemeStudioAudit::fixPaletteContrast(good.light);
+    ThemeStudioAudit::fixPaletteContrast(good.dark);
+    page.loadDraft(good);
+    QVERIFY(summary->text().contains(QStringLiteral("[AA PASS]")));
+    QVERIFY(summary->text().contains(QStringLiteral("16/16")));
+
+    ThemeManifest bad = good;
+    bad.light.textPrimary = QColor(QStringLiteral("#F0F0F0"));
+    bad.light.surfaceBg = QColor(QStringLiteral("#FFFFFF"));
+    page.loadDraft(bad);
+    QVERIFY(summary->text().contains(QStringLiteral("[AA FAIL]")));
+
+    // Chinese accent names fall back to valid, deduplicated ASCII slugs.
+    auto* nameEdit = page.findChild<ElaLineEdit*>("studioAccentNameEdit");
+    auto* lightEdit = page.findChild<ElaLineEdit*>("studioAccentLightEdit");
+    auto* darkEdit = page.findChild<ElaLineEdit*>("studioAccentDarkEdit");
+    auto* addBtn = page.findChild<ElaPushButton*>("studioAddAccentBtn");
+    auto* accList = page.findChild<QListWidget*>("studioAccentList");
+    QVERIFY(nameEdit && lightEdit && darkEdit && addBtn && accList);
+
+    const int initialCount = page.currentDraft().accents.size();
+    for (const QString& label : {QStringLiteral("翡翠绿"), QStringLiteral("翡翠绿"), QStringLiteral("琥珀色")}) {
+        nameEdit->setText(label);
+        lightEdit->setText(QStringLiteral("#0A7B6D"));
+        darkEdit->setText(QStringLiteral("#14B8A6"));
+        addBtn->click();
+        QCoreApplication::processEvents();
+    }
+    const auto accents = page.currentDraft().accents;
+    QCOMPARE(accents.size(), initialCount + 3);
+    QCOMPARE(accList->count(), initialCount + 3);
+    QSet<QString> ids;
+    for (const auto& acc : accents) {
+        QVERIFY2(ThemeManifest::isValidId(acc.id), qPrintable(acc.id));
+        QVERIFY2(!ids.contains(acc.id), qPrintable(QStringLiteral("Duplicate accent slug: %1").arg(acc.id)));
+        ids.insert(acc.id);
+    }
+
+    ui::initializeTheme(qApp, nullptr);
+}
+
+void TestThemeStudio::compact640x480LayoutFit()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppSettings settings(dir.filePath("compact-studio.ini"));
+    ThemeManager mgr(settings.themesDirectory());
+    ui::initializeTheme(&mgr, &mgr);
+
+    ThemeStudioPage page(nullptr, &mgr, &settings);
+    page.setAttribute(Qt::WA_DontShowOnScreen);
+    page.resize(640, 480);
+    page.show();
+    QCoreApplication::processEvents();
+
+    auto* scroll = page.findChild<QScrollArea*>();
+    QVERIFY(scroll);
+    for (const char* tabBtnName : {"studioTabIdentity", "studioTabColors", "studioTabQss"}) {
+        auto* tabBtn = page.findChild<ElaPushButton*>(tabBtnName);
+        QVERIFY(tabBtn);
+        tabBtn->click();
+        QCoreApplication::processEvents();
+        QVERIFY2(!scroll->horizontalScrollBar()->isVisible(), tabBtnName);
+        QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+        const QRect vp = scroll->viewport()->rect();
+        for (auto* child : scroll->viewport()->findChildren<QWidget*>()) {
+            if (!child->isVisibleTo(scroll->viewport()) || child->width() <= 0) continue;
+            const QString obj = child->objectName();
+            const bool check = child->property("tbCard").toBool()
+                || obj == QLatin1String("studioPreviewLight")
+                || obj == QLatin1String("studioPreviewDark");
+            if (!check) continue;
+            const QRect r(child->mapTo(scroll->viewport(), QPoint(0, 0)), child->size());
+            QVERIFY2(r.right() <= vp.right() + 1,
+                     qPrintable(QStringLiteral("%1/%2 right=%3 > vp=%4")
+                                    .arg(QString::fromLatin1(tabBtnName), obj.isEmpty() ? child->metaObject()->className() : obj)
+                                    .arg(r.right()).arg(vp.right())));
+        }
+    }
+
     ui::initializeTheme(qApp, nullptr);
 }
 

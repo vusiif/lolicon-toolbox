@@ -1,10 +1,12 @@
 #include "ElaMenuStyle.h"
 
 #include "ElaApplication.h"
+#include <QApplication>
 #include <QDebug>
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleOption>
+#include <algorithm>
 
 #include "ElaMenu.h"
 #include "ElaTheme.h"
@@ -27,15 +29,25 @@ void ElaMenuStyle::drawPrimitive(PrimitiveElement element, const QStyleOption* o
     {
     case QStyle::PE_PanelMenu:
     {
+        int menuRadius = 6;
+        int borderWidth = 1;
+        if (qApp)
+        {
+            const QVariant globalR = qApp->property("tbInputRadius");
+            if (globalR.isValid()) menuRadius = std::clamp(globalR.toInt(), 0, 12);
+            const QVariant globalBw = qApp->property("tbBorderWidth");
+            if (globalBw.isValid()) borderWidth = std::clamp(globalBw.toInt(), 1, 4);
+        }
         // 高性能阴影
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
-        eTheme->drawEffectShadow(painter, option->rect, _shadowBorderWidth, 6);
+        eTheme->drawEffectShadow(painter, option->rect, _shadowBorderWidth, menuRadius);
         // 背景绘制
-        QRect foregroundRect(_shadowBorderWidth, _shadowBorderWidth, option->rect.width() - 2 * _shadowBorderWidth, option->rect.height() - 2 * _shadowBorderWidth);
-        painter->setPen(ElaThemeColor(_themeMode, PopupBorder));
+        QRect foregroundRect(option->rect.x() + _shadowBorderWidth, option->rect.y() + _shadowBorderWidth,
+                             option->rect.width() - 2 * _shadowBorderWidth, option->rect.height() - 2 * _shadowBorderWidth);
+        painter->setPen(QPen(ElaThemeColor(_themeMode, PopupBorder), borderWidth));
         painter->setBrush(ElaThemeColor(_themeMode, PopupBase));
-        painter->drawRoundedRect(foregroundRect, 6, 6);
+        painter->drawRoundedRect(foregroundRect, menuRadius, menuRadius);
         painter->restore();
         return;
     }
@@ -89,12 +101,14 @@ void ElaMenuStyle::drawControl(ControlElement element, const QStyleOption* optio
                 }
                 //Icon绘制
                 QIcon menuIcon = mopt->icon;
+                const QColor itemFg = mopt->state.testFlag(QStyle::State_Enabled)
+                    ? ElaThemeColor(_themeMode, BasicText)
+                    : ElaThemeColor(_themeMode, BasicTextDisable);
                 //check绘制
                 if (mopt->menuHasCheckableItems)
                 {
                     painter->save();
-                    painter->setPen(!mopt->state.testFlag(QStyle::State_Enabled) ? Qt::gray : _themeMode == ElaThemeType::Light ? Qt::black
-                                                                                                                                : Qt::white);
+                    painter->setPen(itemFg);
                     QFont iconFont = QFont("ElaAwesome");
                     iconFont.setPixelSize(_pMenuItemHeight * 0.57);
                     painter->setFont(iconFont);
@@ -116,8 +130,7 @@ void ElaMenuStyle::drawControl(ControlElement element, const QStyleOption* optio
                     if (!iconText.isEmpty())
                     {
                         painter->save();
-                        painter->setPen(!mopt->state.testFlag(QStyle::State_Enabled) ? Qt::gray : _themeMode == ElaThemeType::Light ? Qt::black
-                                                                                                                                    : Qt::white);
+                        painter->setPen(itemFg);
                         QFont iconFont = QFont("ElaAwesome");
                         iconFont.setPixelSize(_pMenuItemHeight * 0.57);
                         painter->setFont(iconFont);
@@ -136,8 +149,7 @@ void ElaMenuStyle::drawControl(ControlElement element, const QStyleOption* optio
                 if (!mopt->text.isEmpty())
                 {
                     QStringList textList = mopt->text.split("\t");
-                    painter->setPen(!mopt->state.testFlag(QStyle::State_Enabled) ? Qt::gray : _themeMode == ElaThemeType::Light ? Qt::black
-                                                                                                                                : Qt::white);
+                    painter->setPen(itemFg);
 
                     painter->drawText(QRectF(menuRect.x() + (_isAnyoneItemHasIcon ? contentPadding + textLeftSpacing : 0) + _iconWidth, menuRect.y(), menuRect.width(), menuRect.height()), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, textList[0]);
                     if (textList.count() > 1)
@@ -149,8 +161,7 @@ void ElaMenuStyle::drawControl(ControlElement element, const QStyleOption* optio
                 if (mopt->menuItemType == QStyleOptionMenuItem::SubMenu)
                 {
                     painter->save();
-                    painter->setPen(!mopt->state.testFlag(QStyle::State_Enabled) ? Qt::gray : _themeMode == ElaThemeType::Light ? Qt::black
-                                                                                                                                : Qt::white);
+                    painter->setPen(itemFg);
                     QFont iconFont = QFont("ElaAwesome");
                     iconFont.setPixelSize(eApp->getFontPixelSize() + 5);
                     painter->setFont(iconFont);

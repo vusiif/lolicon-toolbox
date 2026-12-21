@@ -25,7 +25,7 @@ Base64Page::Base64Page(QWidget* parent) : ToolPage(parent)
     m_input = new ElaPlainTextEdit(this);
     m_input->setObjectName("inputText");
     m_input->setMinimumHeight(100);
-    m_input->setFont(QFont("Consolas", 11));
+    m_input->setFont(ui::monoFont(11));
     m_output = new ElaPlainTextEdit(this);
     m_output->setObjectName("outputText");
     m_output->setReadOnly(true);

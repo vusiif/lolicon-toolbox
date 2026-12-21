@@ -12,17 +12,23 @@
 #include "theme/ThemeManager.h"
 #include <ElaTheme.h>
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QAbstractScrollArea>
+#include <QComboBox>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFrame>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QScrollBar>
 #include <QSettings>
 #include <QScopeGuard>
+#include <QTabWidget>
 #include <QThread>
 
 namespace {
@@ -38,40 +44,84 @@ QString describe(const QWidget* widget)
     return name;
 }
 // Problems visible without judging taste: horizontal scrolling, text wider than
-// its widget, and widgets that end outside the window.
+// its widget, viewport right-edge clipping, and chrome/page overflow outside window.
 QJsonArray inspect(QWidget* window, QWidget* page)
 {
     QJsonArray issues;
     const auto add = [&issues](const QString& kind, const QWidget* widget, const QString& detail) {
         issues.append(QJsonObject{{"kind", kind}, {"widget", describe(widget)}, {"detail", detail}});
     };
-    for (auto* area : page->findChildren<QAbstractScrollArea*>()) {
-        if (!area->isVisibleTo(window)) continue;
-        if (area->horizontalScrollBar()->isVisible())
-            add("horizontal-scroll", area, QString("content %1 > view %2").arg(area->horizontalScrollBar()->maximum() + area->viewport()->width()).arg(area->viewport()->width()));
-    }
-    for (auto* label : page->findChildren<QLabel*>()) {
-        if (!label->isVisibleTo(window) || label->wordWrap() || label->text().isEmpty() || label->textFormat() == Qt::RichText) continue;
-        const int need = label->fontMetrics().horizontalAdvance(label->text().split('\n').first());
-        if (need > label->contentsRect().width() + 1)
-            add("clipped-label", label, QString("\"%1\" needs %2 px, has %3").arg(label->text().left(40)).arg(need).arg(label->contentsRect().width()));
-    }
-    for (auto* button : page->findChildren<QAbstractButton*>()) {
-        if (!button->isVisibleTo(window) || button->text().isEmpty()) continue;
-        if (button->sizeHint().width() > button->width() + 1)
-            add("clipped-button", button, QString("\"%1\" wants %2 px, has %3").arg(button->text().left(40)).arg(button->sizeHint().width()).arg(button->width()));
-    }
-    const QRect bounds = window->rect();
-    for (auto* child : page->findChildren<QWidget*>()) {
-        if (!child->isVisibleTo(window) || child->width() <= 0) continue;
-        // Inside a scroll area being cut off is expected; only direct overflow counts.
-        bool scrolled = false;
-        for (auto* p = child->parentWidget(); p && p != page; p = p->parentWidget())
-            if (qobject_cast<QAbstractScrollArea*>(p) || p->objectName() == "qt_scrollarea_viewport") { scrolled = true; break; }
-        if (scrolled) continue;
-        const QRect r(child->mapTo(window, QPoint(0, 0)), child->size());
-        if (r.right() > bounds.right() + 1 || r.bottom() > bounds.bottom() + 1)
-            add("outside-window", child, QString("%1,%2 %3x%4 in %5x%6").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(bounds.width()).arg(bounds.height()));
+    const auto inspectSubtree = [&](QWidget* root, const bool checkViewportChildren) {
+        for (auto* area : root->findChildren<QAbstractScrollArea*>()) {
+            if (!area->isVisibleTo(window)) continue;
+            if (area->horizontalScrollBar()->isVisible())
+                add("horizontal-scroll", area, QString("content %1 > view %2")
+                    .arg(area->horizontalScrollBar()->maximum() + area->viewport()->width())
+                    .arg(area->viewport()->width()));
+            if (!checkViewportChildren || qobject_cast<QAbstractItemView*>(area)) continue;
+            const QRect vp = area->viewport()->rect();
+            for (auto* child : area->viewport()->findChildren<QWidget*>()) {
+                if (!child->isVisibleTo(area->viewport()) || child->width() <= 0 || child->height() <= 0) continue;
+                const QString obj = child->objectName();
+                const bool isCardOrHero = obj.startsWith(QLatin1String("themeCard_"))
+                    || obj == QLatin1String("homeBentoHero")
+                    || obj == QLatin1String("homeWorkbenchStrip")
+                    || child->property("tbCard").toBool()
+                    || child->property("tbThemeCard").toBool();
+                const bool isControl = qobject_cast<QAbstractButton*>(child)
+                    || qobject_cast<QComboBox*>(child)
+                    || qobject_cast<QLineEdit*>(child)
+                    || qobject_cast<QPlainTextEdit*>(child)
+                    || qobject_cast<QTabWidget*>(child);
+                if (!isCardOrHero && !isControl) continue;
+                const QRect r(child->mapTo(area->viewport(), QPoint(0, 0)), child->size());
+                if (r.right() > vp.right() + 1)
+                    add("clipped-in-viewport", child, QString("right %1 > view %2").arg(r.right()).arg(vp.right()));
+            }
+        }
+        for (auto* label : root->findChildren<QLabel*>()) {
+            if (!label->isVisibleTo(window) || label->wordWrap() || label->text().isEmpty() || label->textFormat() == Qt::RichText) continue;
+            const int need = label->fontMetrics().horizontalAdvance(label->text().split('\n').first());
+            if (need > label->contentsRect().width() + 1)
+                add("clipped-label", label, QString("\"%1\" needs %2 px, has %3").arg(label->text().left(40)).arg(need).arg(label->contentsRect().width()));
+        }
+        for (auto* button : root->findChildren<QAbstractButton*>()) {
+            if (!button->isVisibleTo(window) || button->text().isEmpty()) continue;
+            // Avoid false positives on compact icon/digit Ela buttons whose sizeHint() is inflated.
+            const bool isElaBtn = button->inherits("ElaPushButton") || button->inherits("ElaIconButton");
+            if (isElaBtn) {
+                const int textNeed = button->fontMetrics().horizontalAdvance(button->text());
+                const int iconPad = button->icon().isNull() ? 0 : (button->iconSize().width() + 6);
+                if (textNeed + iconPad + 12 <= button->width() + 1) continue;
+            }
+            if (button->sizeHint().width() > button->width() + 1)
+                add("clipped-button", button, QString("\"%1\" wants %2 px, has %3").arg(button->text().left(40)).arg(button->sizeHint().width()).arg(button->width()));
+        }
+        const QRect bounds = window->rect();
+        for (auto* child : root->findChildren<QWidget*>()) {
+            if (!child->isVisibleTo(window) || child->width() <= 0) continue;
+            // Inside a scroll area being cut off vertically is expected; viewport clipping is checked above.
+            bool scrolled = false;
+            for (auto* p = child->parentWidget(); p && p != root; p = p->parentWidget())
+                if (qobject_cast<QAbstractScrollArea*>(p) || p->objectName() == "qt_scrollarea_viewport") { scrolled = true; break; }
+            if (scrolled) continue;
+            const QRect r(child->mapTo(window, QPoint(0, 0)), child->size());
+            if (r.right() > bounds.right() + 1 || r.bottom() > bounds.bottom() + 1)
+                add("outside-window", child, QString("%1,%2 %3x%4 in %5x%6").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(bounds.width()).arg(bounds.height()));
+        }
+    };
+
+    inspectSubtree(page, true);
+
+    // Also inspect visible outer shell chrome widgets.
+    for (const char* chromeName : {"shellTopNavBar", "shellRailDrawer", "shellWorkbenchSidebar", "shellTopBar", "shellStatusBar"}) {
+        auto* chrome = window->findChild<QWidget*>(QString::fromLatin1(chromeName));
+        if (!chrome || !chrome->isVisibleTo(window) || page->isAncestorOf(chrome)) continue;
+        const QRect bounds = window->rect();
+        const QRect cr(chrome->mapTo(window, QPoint(0, 0)), chrome->size());
+        if (cr.right() > bounds.right() + 1 || cr.bottom() > bounds.bottom() + 1)
+            add("outside-window", chrome, QString("%1,%2 %3x%4 in %5x%6").arg(cr.x()).arg(cr.y()).arg(cr.width()).arg(cr.height()).arg(bounds.width()).arg(bounds.height()));
+        inspectSubtree(chrome, false);
     }
     return issues;
 }

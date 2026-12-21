@@ -1,7 +1,10 @@
 #include <QTest>
+#include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <climits>
 #include "navigation/NavigationManager.h"
 #include "services/AppSettings.h"
 #include "tool/ToolRegistry.h"
@@ -13,6 +16,7 @@ private slots:
     void reorderAndVisibility();
     void jsonPersistenceAndForwardCompat();
     void appSettingsPersistence();
+    void edgeCasesAndValidation();
 };
 
 ToolRegistry makeSampleTools()
@@ -139,7 +143,7 @@ void TestNavigation::appSettingsPersistence()
     {
         AppSettings s(iniPath);
         QVERIFY(!s.hasNavigationConfig());
-        s.setNavigationConfigJson(modified.toJson());
+        QVERIFY(s.setNavigationConfigJson(modified.toJson()));
         QVERIFY(s.hasNavigationConfig());
         s.sync();
     }
@@ -155,6 +159,91 @@ void TestNavigation::appSettingsPersistence()
         QCOMPARE(secs[0].group.id, QString("dev"));
         restored.clearNavigationConfig();
         QVERIFY(!restored.hasNavigationConfig());
+    }
+}
+
+void TestNavigation::edgeCasesAndValidation()
+{
+    auto tools = makeSampleTools();
+    ToolDescriptor extra;
+    extra.id = "encoding.extra";
+    extra.name = "Extra";
+    extra.factory = [](QWidget*) -> ToolPage* { return nullptr; };
+    QVERIFY(tools.registerTool(extra));
+
+    // Order clamping (INT_MAX / INT_MIN) and negative-order new item placement.
+    auto nav = makeSampleNav();
+    nav.addItem({.toolId = "encoding.extra", .groupId = "encoding", .order = 40, .visible = true});
+    const QJsonObject extremeJson{
+        {QStringLiteral("schema_version"), 1},
+        {QStringLiteral("groups"), QJsonArray{
+            QJsonObject{{QStringLiteral("id"), "encoding"}, {QStringLiteral("order"), INT_MAX}, {QStringLiteral("visible"), true}},
+            QJsonObject{{QStringLiteral("id"), "dev"}, {QStringLiteral("order"), INT_MIN}, {QStringLiteral("visible"), true}},
+        }},
+        {QStringLiteral("items"), QJsonArray{
+            QJsonObject{{QStringLiteral("id"), "encoding.base64"}, {QStringLiteral("order"), -20}, {QStringLiteral("visible"), true}},
+            QJsonObject{{QStringLiteral("id"), "encoding.mojibake"}, {QStringLiteral("order"), -10}, {QStringLiteral("visible"), true}},
+        }},
+    };
+    QVERIFY(nav.applyJson(extremeJson));
+    const auto secs = nav.sections(tools);
+    QCOMPARE(secs[0].group.id, QString("dev"));
+    QCOMPARE(secs[1].group.id, QString("encoding"));
+    QCOMPARE(secs[2].group.id, QString("math"));
+    // Saved negative items come first (-20, -10), then new items (url, extra) appended in order.
+    QCOMPARE(secs[1].items.size(), 4);
+    QCOMPARE(secs[1].items[0].toolId, QString("encoding.base64"));
+    QCOMPARE(secs[1].items[1].toolId, QString("encoding.mojibake"));
+    QVERIFY(secs[1].items[2].order < secs[1].items[3].order);
+
+    // moveGroup and moveItem with |delta| > 1 use move-insert rather than swap.
+    auto moveNav = makeSampleNav();
+    QVERIFY(moveNav.moveItem("encoding.url", -2));
+    auto movedItems = moveNav.sections(tools)[0].items;
+    QCOMPARE(movedItems[0].toolId, QString("encoding.url"));
+    QCOMPARE(movedItems[1].toolId, QString("encoding.base64"));
+    QCOMPARE(movedItems[2].toolId, QString("encoding.mojibake"));
+
+    QVERIFY(moveNav.moveGroup("math", -2));
+    auto movedGroups = moveNav.sections(tools);
+    QCOMPARE(movedGroups[0].group.id, QString("math"));
+    QCOMPARE(movedGroups[1].group.id, QString("encoding"));
+    QCOMPARE(movedGroups[2].group.id, QString("dev"));
+
+    // Corrupt and oversized navigation.json must return empty without crashing.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto iniPath = dir.filePath("edge.ini");
+    {
+        AppSettings s(iniPath);
+        QVERIFY(s.workbenchSidebarVisible());
+        QVERIFY(s.railDrawerExpanded());
+        s.setWorkbenchSidebarVisible(false);
+        s.setRailDrawerExpanded(false);
+        s.sync();
+        QVERIFY(s.setNavigationConfigJson(moveNav.toJson()));
+        s.sync();
+    }
+    {
+        AppSettings reopened(iniPath);
+        QVERIFY(!reopened.workbenchSidebarVisible());
+        QVERIFY(!reopened.railDrawerExpanded());
+    }
+    {
+        QFile corrupt(dir.filePath("navigation.json"));
+        QVERIFY(corrupt.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        corrupt.write("{not valid json");
+        corrupt.close();
+        AppSettings s(iniPath);
+        QVERIFY(s.navigationConfigJson().isEmpty());
+    }
+    {
+        QFile big(dir.filePath("navigation.json"));
+        QVERIFY(big.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        big.write(QByteArray(AppSettings::MaxNavigationBytes + 16, ' '));
+        big.close();
+        AppSettings s(iniPath);
+        QVERIFY(s.navigationConfigJson().isEmpty());
     }
 }
 }  // namespace

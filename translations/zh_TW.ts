@@ -626,6 +626,14 @@
         <source>Light essay</source>
         <translation>輕鬆隨筆</translation>
     </message>
+    <message>
+        <source>春夏秋冬山水风月</source>
+        <translation>春夏秋冬山水風月</translation>
+    </message>
+    <message>
+        <source>春风吹过山谷，云影落在清溪之上。远峰如墨，近树含烟，岁月静静流淌在字里行间。</source>
+        <translation>春風吹過山谷，雲影落在清溪之上。遠峰如墨，近樹含煙，歲月靜靜流淌在字裡行間。</translation>
+    </message>
 </context>
 <context>
     <name>characterart::CharacterArtAi</name>
@@ -888,12 +896,12 @@
     <message>
         <location filename="../tools/casual/dice/DiceRoller.cpp" line="116"/>
         <source>Dice count must be between 1 and 100.</source>
-        <translation>骰子數量必须在 1 到 100 之间。</translation>
+        <translation>骰子數量必須在 1 到 100 之間。</translation>
     </message>
     <message>
         <location filename="../tools/casual/dice/DiceRoller.cpp" line="124"/>
         <source>Dice sides must be between 2 and 1000.</source>
-        <translation>骰子面數必须在 2 到 1000 之间。</translation>
+        <translation>骰子面數必須在 2 到 1000 之間。</translation>
     </message>
     <message>
         <location filename="../tools/casual/dice/DiceRoller.cpp" line="133"/>
@@ -1342,7 +1350,7 @@ Unavailable</source>
         <translation>已套用同目錄兄弟先驗：優先排序與同目錄高信心度項目一致的還原路徑。</translation>
     </message>
     <message>
-        <source>Possible irreversible extractor damage: an external archiver may have replaced unmappable bytes with U+FFFD or '_' or split Shift-JIS 0x5C paths into folders. If the original .zip file is available, prefer ZIP archive mode to decode raw bytes directly.</source>
+        <source>Possible irreversible extractor damage: an external archiver may have replaced unmappable bytes with U+FFFD or &apos;_&apos; or split Shift-JIS 0x5C paths into folders. If the original .zip file is available, prefer ZIP archive mode to decode raw bytes directly.</source>
         <translation>疑似存在不可逆的外部解壓損壞：外部解壓軟體可能已將無法對應的位元組替換為 U+FFFD 或「_」，或將 Shift-JIS 0x5C 誤拆成子目錄。若仍保留原始 .zip 壓縮檔，請優先使用「ZIP 壓縮檔」模式直接解析裸位元組。</translation>
     </message>
     <message>
@@ -1380,21 +1388,6 @@ Unavailable</source>
         <translation>全部 (%1)</translation>
     </message>
     <message>
-        <location filename="../ui/HomePage.cpp" line="625"/>
-        <source>Showing %1 of %2 tools</source>
-        <translation>顯示 %1 / %2 個工具</translation>
-    </message>
-    <message>
-        <location filename="../ui/HomePage.cpp" line="626"/>
-        <source>Search, filter, and launch all %1 local tools.</source>
-        <translation>搜尋、篩選並快速開啟全部 %1 個本機工具。</translation>
-    </message>
-    <message>
-        <location filename="../ui/HomePage.cpp" line="631"/>
-        <source>Toolbox</source>
-        <translation>Toolbox 工具箱</translation>
-    </message>
-    <message>
         <location filename="../ui/HomePage.cpp" line="632"/>
         <source>Search tools by name, category, or function…</source>
         <translation>依名稱、分類或功能搜尋工具…</translation>
@@ -1425,7 +1418,7 @@ Unavailable</source>
     </message>
     <message>
         <source>Workbench view</source>
-        <translation>工作台檢視</translation>
+        <translation>工作臺檢視</translation>
     </message>
     <message>
         <source>Chapters view</source>
@@ -1442,18 +1435,6 @@ Unavailable</source>
     <message>
         <source>Compact list view</source>
         <translation>緊湊列表檢視</translation>
-    </message>
-    <message>
-        <source>Quick Search (Ctrl+K)</source>
-        <translation>快速搜尋 (Ctrl+K)</translation>
-    </message>
-    <message>
-        <source>Theme Studio</source>
-        <translation>主題工作室</translation>
-    </message>
-    <message>
-        <source>%1 TOOLS · %2 GROUPS</source>
-        <translation>%1 個工具 · %2 個分類</translation>
     </message>
 </context>
 <context>
@@ -1476,7 +1457,7 @@ Unavailable</source>
     <message>
         <location filename="../tools/dev/kmap/KMapSolver.cpp" line="735"/>
         <source>Unrecognized variable token at: %1</source>
-        <translation>无法识别的變數符号：%1</translation>
+        <translation>無法辨識的變數符號：%1</translation>
     </message>
     <message>
         <location filename="../tools/dev/kmap/KMapSolver.cpp" line="747"/>
@@ -1497,6 +1478,14 @@ Unavailable</source>
         <location filename="../app/MainWindow.cpp" line="118"/>
         <source>Settings</source>
         <translation>設定</translation>
+    </message>
+    <message>
+        <source>Collapse navigation sidebar</source>
+        <translation>收合導覽側邊欄</translation>
+    </message>
+    <message>
+        <source>Expand navigation sidebar</source>
+        <translation>展開導覽側邊欄</translation>
     </message>
 </context>
 <context>
@@ -2273,76 +2262,6 @@ Unavailable</source>
 <context>
     <name>SettingsPage</name>
     <message>
-        <location filename="../ui/SettingsPage.cpp" line="262"/>
-        <source>Model ID</source>
-        <translation>模型 ID</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="268"/>
-        <source>Fetch models or enter the provider&apos;s model ID</source>
-        <translation>取得模型或填寫服務商的模型 ID</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="263"/>
-        <source>Use the exact model ID, not the provider&apos;s product name.</source>
-        <translation>請填寫準確的模型 ID，而非服務商品牌名稱。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="285"/>
-        <source>Fetch models</source>
-        <translation>取得模型</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="285"/>
-        <source>Cancel</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="227"/>
-        <source>Found %1 models. Choose a model ID and save. The list may also include models that do not support text chat.</source>
-        <translation>已取得 %1 個模型，請選擇模型 ID 後儲存。清單也可能包含不支援文字聊天的模型。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="175"/>
-        <source>Model listing cancelled. You can enter a model ID manually.</source>
-        <translation>模型取得已取消，仍可手動填寫模型 ID。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="300"/>
-        <source>Fetching models from the entered address. Only the API key is sent; no text is uploaded.</source>
-        <translation>正在從填寫的位址取得模型，僅傳送 API 金鑰，不上傳文字。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="254"/>
-        <source>AI API (OpenAI compatible)</source>
-        <translation>AI 介面（OpenAI 相容）</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="262"/>
-        <source>API base URL</source>
-        <translation>API 基礎位址</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="262"/>
-        <source>API key</source>
-        <translation>API 金鑰</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="264"/>
-        <source>Save API settings</source>
-        <translation>儲存 API 設定</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="186"/>
-        <source>Could not securely save the API settings.</source>
-        <translation>無法安全儲存 API 設定。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="186"/>
-        <source>API settings saved. No network request was sent.</source>
-        <translation>API 設定已儲存，未傳送網路請求。</translation>
-    </message>
-    <message>
         <location filename="../ui/SettingsPage.cpp" line="247"/>
         <source>Settings</source>
         <translation>設定</translation>
@@ -2357,45 +2276,126 @@ Unavailable</source>
         <source>Display Language</source>
         <translation>顯示語言</translation>
     </message>
-    <message><source>Appearance &amp; Themes</source><translation>外觀與主題</translation></message>
-    <message><source>AI &amp; Audio APIs</source><translation>AI 與音訊介面</translation></message>
-    <message><source>Navigation</source><translation>導覽自訂</translation></message>
-    <message><source>UI Theme Packages</source><translation>UI 主題套件</translation></message>
-    <message><source>Active theme</source><translation>目前主題</translation></message>
-    <message><source>Accent preset</source><translation>強調色預設</translation></message>
-    <message><source>Import .tbtheme…</source><translation>匯入 .tbtheme…</translation></message>
-    <message><source>Clone as custom</source><translation>複製為自訂主題</translation></message>
-    <message><source>Export .tbtheme…</source><translation>匯出 .tbtheme…</translation></message>
-    <message><source>Delete</source><translation>刪除</translation></message>
-    <message><source>Import UI Theme Package</source><translation>匯入 UI 主題套件</translation></message>
-    <message><source>Toolbox Theme Packages (*.tbtheme *.zip)</source><translation>Toolbox 主題套件 (*.tbtheme *.zip)</translation></message>
-    <message><source>Import failed: %1</source><translation>匯入失敗：%1</translation></message>
-    <message><source>Imported and activated theme: %1</source><translation>已匯入並啟用主題：%1</translation></message>
-    <message><source>Clone Theme</source><translation>複製主題</translation></message>
-    <message><source>Name for your custom copy:</source><translation>請輸入自訂主題名稱：</translation></message>
-    <message><source> Copy</source><translation> 副本</translation></message>
-    <message><source>Clone failed: %1</source><translation>複製失敗：%1</translation></message>
-    <message><source>Created custom theme %1 in %2</source><translation>已在 %2 建立自訂主題 %1</translation></message>
-    <message><source>Export Theme Package</source><translation>匯出主題套件</translation></message>
-    <message><source>Toolbox Theme Package (*.tbtheme)</source><translation>Toolbox 主題套件 (*.tbtheme)</translation></message>
-    <message><source>Export failed: %1</source><translation>匯出失敗：%1</translation></message>
-    <message><source>Exported theme package to %1</source><translation>已匯出主題套件至 %1</translation></message>
-    <message><source>Delete failed: %1</source><translation>刪除失敗：%1</translation></message>
-    <message><source>Removed custom theme %1.</source><translation>已刪除自訂主題 %1。</translation></message>
-    <message><source>Built-in</source><translation>內建</translation></message>
-    <message><source>Custom</source><translation>自訂</translation></message>
-    <message><source>Theme default</source><translation>主題預設</translation></message>
-    <message><source>Unknown author</source><translation>未知作者</translation></message>
-    <message><source>Author: %1 · Version %2 · Shell: %3</source><translation>作者：%1 · 版本 %2 · 殼層：%3</translation></message>
-    <message><source>Customize Navigation &amp; Tool Order</source><translation>自訂導覽與工具排序</translation></message>
-    <message><source>Show, hide, or reorder categories and tools. Changes apply immediately to the sidebar and Home page and persist to navigation.json.</source><translation>自訂各分類與工具的顯示、隱藏與順序。變更立即生效至側邊欄與主頁，並持久保存至 navigation.json。</translation></message>
-    <message><source>Categories</source><translation>分類分組</translation></message>
-    <message><source>Tools in selected category</source><translation>所選分類內的工具</translation></message>
-    <message><source>Show / Hide</source><translation>顯示 / 隱藏</translation></message>
-    <message><source>Move up</source><translation>上移</translation></message>
-    <message><source>Move down</source><translation>下移</translation></message>
-    <message><source>Reset defaults</source><translation>恢復預設</translation></message>
-    <message><source>Preview JSON</source><translation>預覽 JSON</translation></message>
+    <message>
+        <source>Appearance &amp; Themes</source>
+        <translation>外觀與主題</translation>
+    </message>
+    <message>
+        <source>AI &amp; Audio APIs</source>
+        <translation>AI 與音訊介面</translation>
+    </message>
+    <message>
+        <source>Navigation</source>
+        <translation>導覽自訂</translation>
+    </message>
+    <message>
+        <source>UI Theme Packages</source>
+        <translation>UI 主題套件</translation>
+    </message>
+    <message>
+        <source>Active theme</source>
+        <translation>目前主題</translation>
+    </message>
+    <message>
+        <source>Accent preset</source>
+        <translation>強調色預設</translation>
+    </message>
+    <message>
+        <source>Import .tbtheme…</source>
+        <translation>匯入 .tbtheme…</translation>
+    </message>
+    <message>
+        <source>Clone as custom</source>
+        <translation>複製為自訂主題</translation>
+    </message>
+    <message>
+        <source>Export .tbtheme…</source>
+        <translation>匯出 .tbtheme…</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>刪除</translation>
+    </message>
+    <message>
+        <source>Import UI Theme Package</source>
+        <translation>匯入 UI 主題套件</translation>
+    </message>
+    <message>
+        <source>Toolbox Theme Packages (*.tbtheme *.zip)</source>
+        <translation>Toolbox 主題套件 (*.tbtheme *.zip)</translation>
+    </message>
+    <message>
+        <source>Import failed: %1</source>
+        <translation>匯入失敗：%1</translation>
+    </message>
+    <message>
+        <source>Imported and activated theme: %1</source>
+        <translation>已匯入並啟用主題：%1</translation>
+    </message>
+    <message>
+        <source>Clone Theme</source>
+        <translation>複製主題</translation>
+    </message>
+    <message>
+        <source>Name for your custom copy:</source>
+        <translation>請輸入自訂主題名稱：</translation>
+    </message>
+    <message>
+        <source> Copy</source>
+        <translation> 副本</translation>
+    </message>
+    <message>
+        <source>Clone failed: %1</source>
+        <translation>複製失敗：%1</translation>
+    </message>
+    <message>
+        <source>Created custom theme %1 in %2</source>
+        <translation>已在 %2 建立自訂主題 %1</translation>
+    </message>
+    <message>
+        <source>Export Theme Package</source>
+        <translation>匯出主題套件</translation>
+    </message>
+    <message>
+        <source>Toolbox Theme Package (*.tbtheme)</source>
+        <translation>Toolbox 主題套件 (*.tbtheme)</translation>
+    </message>
+    <message>
+        <source>Export failed: %1</source>
+        <translation>匯出失敗：%1</translation>
+    </message>
+    <message>
+        <source>Exported theme package to %1</source>
+        <translation>已匯出主題套件至 %1</translation>
+    </message>
+    <message>
+        <source>Delete failed: %1</source>
+        <translation>刪除失敗：%1</translation>
+    </message>
+    <message>
+        <source>Removed custom theme %1.</source>
+        <translation>已刪除自訂主題 %1。</translation>
+    </message>
+    <message>
+        <source>Built-in</source>
+        <translation>內建</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>自訂</translation>
+    </message>
+    <message>
+        <source>Theme default</source>
+        <translation>主題預設</translation>
+    </message>
+    <message>
+        <source>Unknown author</source>
+        <translation>未知作者</translation>
+    </message>
+    <message>
+        <source>Author: %1 · Version %2 · Shell: %3</source>
+        <translation>作者：%1 · 版本 %2 · 殼層：%3</translation>
+    </message>
     <message>
         <location filename="../ui/SettingsPage.cpp" line="252"/>
         <source>Light</source>
@@ -2412,74 +2412,30 @@ Unavailable</source>
         <translation>無法載入翻譯。</translation>
     </message>
     <message>
-        <location filename="../ui/SettingsPage.cpp" line="202"/>
-        <source>Inherited text API key was cleared because the Voice API host changed. Enter a Voice API key if required.</source>
-        <translation>音訊介面主機已變更，已清除繼承的文字 API 金鑰。如需驗證請輸入音訊 API 金鑰。</translation>
-    </message>
-    <message>
         <location filename="../ui/SettingsPage.cpp" line="249"/>
         <location filename="../ui/SettingsPage.cpp" line="251"/>
         <source>Follow system</source>
         <translation>跟隨系統</translation>
     </message>
     <message>
-        <location filename="../ui/SettingsPage.cpp" line="260"/>
-        <source>Reasoning effort</source>
-        <translation>思考強度</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="286"/>
-        <source>Not applicable</source>
-        <translation>不適用</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="280"/>
-        <source>More reasoning may improve accuracy and increase token use and waiting time. It does not guarantee a better answer.</source>
-        <translation>增加思考強度可能提高準確率，也會增加 token 消耗和等待時間，不保證答案更準確。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="281"/>
-        <source>Reasoning effort is not verified for this interface and model; no effort parameter will be sent.</source>
-        <translation>尚未核實此介面和模型的思考強度支援，不會傳送強度參數。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="255"/>
-        <source>Used by the text AI tools. Requests are sent only when you click an AI button. The API key is encrypted for your Windows account.</source>
-        <translation>供文字 AI 工具使用。僅在點選 AI 按鈕時發出請求。金鑰使用目前 Windows 帳戶加密儲存。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="256"/>
-        <source>Voice API (MiMo VoiceDesign)</source>
-        <translation>音訊介面（MiMo 音色設計）</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="258"/>
-        <source>Used by Voice Designer. Requests are sent only when you click Generate preview. The API key is encrypted for your Windows account.</source>
-        <translation>供音色設計使用。僅在點選產生試聽時發出請求。金鑰使用目前 Windows 帳戶加密儲存。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="259"/>
-        <source>Used by Voice Designer. Not saved yet: it currently uses the text API address and key. Fetch models to find the voice design model, then save.</source>
-        <translation>供音色設計使用。尚未儲存：目前沿用文字介面的位址和金鑰。請取得模型以找到音色設計模型，然後儲存。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="229"/>
-        <source>Found %1 models and selected the voice design model %2. Save to use it.</source>
-        <translation>已取得 %1 個模型，已選取音色設計模型 %2。儲存後生效。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="231"/>
-        <source>Found %1 models. The entered model is offered by this API; save to use it.</source>
-        <translation>已取得 %1 個模型。目前填寫的模型在此介面中可用，儲存後生效。</translation>
-    </message>
-    <message>
-        <location filename="../ui/SettingsPage.cpp" line="233"/>
-        <source>Found %1 models, but none looks like a voice design model. Check the address or enter the model ID manually.</source>
-        <translation>已取得 %1 個模型，但沒有找到音色設計模型。請檢查位址，或手動填寫模型 ID。</translation>
-    </message>
-    <message>
         <source>Open Theme Studio</source>
         <translation>開啟主題工作室</translation>
+    </message>
+    <message>
+        <source>Overwrite Custom Theme</source>
+        <translation>覆寫自訂主題</translation>
+    </message>
+    <message>
+        <source>A custom theme named &apos;%1&apos; already exists. Overwrite it?</source>
+        <translation>已存在名為「%1」的自訂主題，確定要覆寫嗎？</translation>
+    </message>
+    <message>
+        <source>Delete Custom Theme</source>
+        <translation>刪除自訂主題</translation>
+    </message>
+    <message>
+        <source>Delete custom theme &apos;%1&apos;? This cannot be undone.</source>
+        <translation>確定要刪除自訂主題「%1」嗎？此操作無法復原。</translation>
     </message>
 </context>
 <context>
@@ -2701,26 +2657,6 @@ Unavailable</source>
         <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="211"/>
         <source>Recommended</source>
         <translation>推薦</translation>
-    </message>
-    <message>
-        <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="220"/>
-        <source>AI refined text</source>
-        <translation>AI 精修版</translation>
-    </message>
-    <message>
-        <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="220"/>
-        <source>AI suggestion</source>
-        <translation>AI 建議</translation>
-    </message>
-    <message>
-        <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="222"/>
-        <source>Checked against the surviving bytes</source>
-        <translation>已對照殘留位元組校驗</translation>
-    </message>
-    <message>
-        <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="222"/>
-        <source>Semantic guess, not byte-verified</source>
-        <translation>語意推測，未經位元組校驗</translation>
     </message>
     <message>
         <location filename="../tools/encoding/mojibake/TextFileRecoveryPage.cpp" line="249"/>
@@ -3471,13 +3407,6 @@ Unavailable</source>
         <translation>清空</translation>
     </message>
     <message>
-        <location filename="../tools/speech/voice/VoiceDesignerPage.cpp" line="222"/>
-        <source>API host: %1 · Model: %2
-The voice API is not saved in Settings yet, so the text API address and key are used.</source>
-        <translation>API 主機：%1 · 模型：%2
-設定中尚未儲存音訊介面，暫時使用文字介面的位址和金鑰。</translation>
-    </message>
-    <message>
         <location filename="../tools/speech/voice/VoiceDesignerPage.cpp" line="223"/>
         <source>API host: %1 · Model: %2
 Uses the voice API address, key and model saved in Settings.</source>
@@ -3570,6 +3499,12 @@ Uses the voice API address, key and model saved in Settings.</source>
         <location filename="../tools/speech/voice/VoiceDesignerPage.cpp" line="234"/>
         <source>Ready. Only Generate preview sends these two texts to the configured API.</source>
         <translation>準備就緒。僅點擊產生試聽時，才將這兩段文字傳送到設定的 API。</translation>
+    </message>
+    <message>
+        <source>API host: %1 · Model: %2
+The voice API is not saved in Settings yet. Configure the voice API address, key and model in Settings before generating.</source>
+        <translation>API 主機：%1 · 模型：%2
+設定中尚未儲存音訊 API。請在產生前於設定中完成音訊 API 位址、金鑰與模型設定。</translation>
     </message>
 </context>
 <context>
@@ -4080,6 +4015,30 @@ Uses the voice API address, key and model saved in Settings.</source>
         <source>➔ New Name</source>
         <translation>➔ 新檔名預覽</translation>
     </message>
+    <message>
+        <source>Folder scan cancelled.</source>
+        <translation>資料夾掃描已取消。</translation>
+    </message>
+    <message>
+        <source>Batch rename cancelled. Completed items were rolled back where possible.</source>
+        <translation>批次重新命名已取消，已完成的項目已盡可能還原。</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Scanning folder...</source>
+        <translation>正在掃描資料夾…</translation>
+    </message>
+    <message>
+        <source>Cancelling...</source>
+        <translation>正在取消…</translation>
+    </message>
+    <message>
+        <source>Renaming %1 file(s)...</source>
+        <translation>正在重新命名 %1 個檔案…</translation>
+    </message>
 </context>
 <context>
     <name>carrier::ImageCarrierPage</name>
@@ -4108,7 +4067,7 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="253"/>
         <source>Pack Carrier Image</source>
-        <translation>制作圖種</translation>
+        <translation>製作圖種</translation>
     </message>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="262"/>
@@ -4118,12 +4077,12 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="258"/>
         <source>Select or Drop Image to Inspect:</source>
-        <translation>選取或拖拽待檢測圖片：</translation>
+        <translation>選取或拖放待檢測圖片：</translation>
     </message>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="254"/>
         <source>Inspect &amp; Unpack</source>
-        <translation>檢測与解離</translation>
+        <translation>檢測與解離</translation>
     </message>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="250"/>
@@ -4198,12 +4157,12 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="355"/>
         <source>Successfully created carrier image! Saved to: %1 (%2)</source>
-        <translation>成功制作圖種！已儲存至：%1 (%2)</translation>
+        <translation>成功製作圖種！已儲存至：%1 (%2)</translation>
     </message>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="358"/>
         <source>Failed to create carrier image: %1</source>
-        <translation>制作圖種失敗：%1</translation>
+        <translation>製作圖種失敗：%1</translation>
     </message>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="364"/>
@@ -4218,7 +4177,7 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="387"/>
         <source>Carrier Format: %1 | Image Stream Size: %2 | Total File Size: %3</source>
-        <translation>圖片格式: %1 | 原始图流大小: %2 | 檔案总大小: %3</translation>
+        <translation>圖片格式：%1 | 原始圖流大小：%2 | 檔案總大小：%3</translation>
     </message>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="394"/>
@@ -4228,7 +4187,7 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="396"/>
         <source>Payload Type: %1 | Offset: %2 | Hidden Size: %3</source>
-        <translation>負載类型: %1 | 隱藏偏移量: %2 | 隱藏體積: %3</translation>
+        <translation>負載類型：%1 | 隱藏偏移量：%2 | 隱藏大小：%3</translation>
     </message>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="405"/>
@@ -4238,17 +4197,17 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="406"/>
         <source>File contains only valid image stream data.</source>
-        <translation>檔案仅包含正常影像流資料。</translation>
+        <translation>檔案僅包含正常影像流資料。</translation>
     </message>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="418"/>
         <source>Save Extracted Payload</source>
-        <translation>儲存解離出来的隱藏資料</translation>
+        <translation>儲存解離出的隱藏資料</translation>
     </message>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="428"/>
         <source>Hidden payload successfully extracted to: %1</source>
-        <translation>隱藏資料已成功解離并儲存至：%1</translation>
+        <translation>隱藏資料已成功解離並儲存至：%1</translation>
     </message>
     <message>
         <location filename="../tools/image/carrier/ImageCarrierPage.cpp" line="430"/>
@@ -4394,11 +4353,6 @@ Uses the voice API address, key and model saved in Settings.</source>
         <translation>計算並聯電阻、交流電抗或 LC 諧振。</translation>
     </message>
     <message>
-        <location filename="../tools/physics/circuit/CircuitPage.cpp" line="128"/>
-        <source>⚡ Two Resistors Quick Parallel (R1 ∥ R2):</source>
-        <translation>⚡ 快速双電阻並聯 (R1 ∥ R2)：</translation>
-    </message>
-    <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="129"/>
         <source>R1:</source>
         <translation>R1:</translation>
@@ -4422,7 +4376,7 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="135"/>
         <source>Arbitrary Resistor Network (Separated by commas, spaces, or lines):</source>
-        <translation>任意多電阻並聯网络（逗号、空格或換行分隔）：</translation>
+        <translation>任意多電阻並聯網路（逗號、空格或換行分隔）：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="136"/>
@@ -4432,7 +4386,7 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="137"/>
         <source>Applied DC Voltage (Optional for current/power):</source>
-        <translation>施加直流电压（可选，用于計算分流与功率）：</translation>
+        <translation>施加直流電壓（選填，用於計算分流與功率）：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="138"/>
@@ -4452,7 +4406,7 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="141"/>
         <source>Equivalent Results:</source>
-        <translation>等效並聯结果：</translation>
+        <translation>等效並聯結果：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="142"/>
@@ -4467,17 +4421,17 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="145"/>
         <source>Total Conductance (G):</source>
-        <translation>总電導 (G)：</translation>
+        <translation>總電導 (G)：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="146"/>
         <source>Total Current (I_total):</source>
-        <translation>总电流 (I_total)：</translation>
+        <translation>總電流 (I_total)：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="147"/>
         <source>Total Power (P_total):</source>
-        <translation>总功率 (P_total)：</translation>
+        <translation>總功率 (P_total)：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="151"/>
@@ -4507,12 +4461,12 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="156"/>
         <source>AC Reactance Parameters (Supports engineering prefixes: k, M, G, m, u/μ, n, p):</source>
-        <translation>交流电參數（支持工程单位詞頭: k, M, G, m, u/μ, n, p）：</translation>
+        <translation>交流電參數（支援工程單位詞頭：k, M, G, m, u/μ, n, p）：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="157"/>
         <source>Frequency (f):</source>
-        <translation>工作频率 (f)：</translation>
+        <translation>工作頻率 (f)：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="160"/>
@@ -4564,7 +4518,7 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="167"/>
         <source>Reactance &amp; Impedance Analysis:</source>
-        <translation>電抗与阻抗分析结果：</translation>
+        <translation>電抗與阻抗分析結果：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="168"/>
@@ -4579,7 +4533,7 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="170"/>
         <source>Net Reactance |X_L - X_C|:</source>
-        <translation>净電抗 |X_L - X_C|：</translation>
+        <translation>淨電抗 |X_L - X_C|：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="173"/>
@@ -4589,7 +4543,7 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="184"/>
         <source>Frequency (f_0):</source>
-        <translation>諧振频率 (f_0)：</translation>
+        <translation>諧振頻率 (f_0)：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="187"/>
@@ -4609,12 +4563,12 @@ Uses the voice API address, key and model saved in Settings.</source>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="190"/>
         <source>LC Resonance Results:</source>
-        <translation>LC 諧振計算结果：</translation>
+        <translation>LC 諧振計算結果：</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="191"/>
         <source>📋 Copy Result</source>
-        <translation>📋 複製结果</translation>
+        <translation>📋 複製結果</translation>
     </message>
     <message>
         <location filename="../tools/physics/circuit/CircuitPage.cpp" line="192"/>
@@ -4711,6 +4665,10 @@ Uses the voice API address, key and model saved in Settings.</source>
         <source>Required capacitance calculated from f_0 and L.</source>
         <translation>根據目標頻率 f_0 與電感 L 求解所需的電容量。</translation>
     </message>
+    <message>
+        <source>Two Resistors Quick Parallel (R1 ∥ R2):</source>
+        <translation>快速雙電阻並聯 (R1 ∥ R2)：</translation>
+    </message>
 </context>
 <context>
     <name>cutout::CutoutCanvas</name>
@@ -4718,8 +4676,8 @@ Uses the voice API address, key and model saved in Settings.</source>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="79"/>
         <source>Drag &amp; drop an image here, or click Open Image
 Click on the background to sample color / set magic wand seed</source>
-        <translation>拖拽圖片至此处，或点击打开圖片
-点击背景区域吸取颜色 / 設定魔術棒种子点</translation>
+        <translation>拖放圖片至此處，或點擊開啟圖片
+點擊背景區域吸取顏色 / 設定魔術棒種子點</translation>
     </message>
 </context>
 <context>
@@ -4727,17 +4685,17 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="210"/>
         <source>Smart Cutout &amp; Chroma Key</source>
-        <translation>简易去背与纯色背景替换</translation>
+        <translation>簡易去背與純色背景替換</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="211"/>
         <source>Local offline background cutout, green/blue screen chroma keying, connected magic wand, edge feathering, and ID photo background replacement.</source>
-        <translation>离线纯本地背景去除、绿幕/蓝幕色度鍵去背、连通魔術棒選區、边缘羽化及證件照蓝白红底快速替换。</translation>
+        <translation>離線純本機背景去除、綠幕/藍幕色度鍵去背、連通魔術棒選區、邊緣羽化及證件照藍白紅底快速替換。</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="213"/>
         <source>📂 Open Image...</source>
-        <translation>📂 打开圖片...</translation>
+        <translation>📂 開啟圖片...</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="214"/>
@@ -4757,22 +4715,22 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="218"/>
         <source>White to Transparent</source>
-        <translation>白底转透明</translation>
+        <translation>白底轉透明</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="219"/>
         <source>ID to Blue</source>
-        <translation>證件照转蓝底</translation>
+        <translation>證件照轉藍底</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="220"/>
         <source>ID to Red</source>
-        <translation>證件照转红底</translation>
+        <translation>證件照轉紅底</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="221"/>
         <source>Green Screen</source>
-        <translation>绿幕抠像</translation>
+        <translation>綠幕去背</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="223"/>
@@ -4792,7 +4750,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="235"/>
         <source>Pick Color...</source>
-        <translation>选取颜色...</translation>
+        <translation>選取顏色...</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="237"/>
@@ -4807,12 +4765,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="243"/>
         <source>Weighted RGB</source>
-        <translation>加权 RGB (Weighted RGB)</translation>
+        <translation>加權 RGB (Weighted RGB)</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="244"/>
         <source>Euclidean RGB</source>
-        <translation>欧几里得 RGB (Euclidean RGB)</translation>
+        <translation>歐幾里得 RGB (Euclidean RGB)</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="249"/>
@@ -4822,22 +4780,22 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="250"/>
         <source>Feathering (Edge Smooth):</source>
-        <translation>边缘羽化平滑：</translation>
+        <translation>邊緣羽化平滑：</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="252"/>
         <source>Replace BG with:</source>
-        <translation>背景替换为：</translation>
+        <translation>背景替換為：</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="258"/>
         <source>ID Photo Blue (#438EDB)</source>
-        <translation>證件蓝 (#438EDB)</translation>
+        <translation>證件藍 (#438EDB)</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="259"/>
         <source>ID Photo Red (#D91E18)</source>
-        <translation>證件红 (#D91E18)</translation>
+        <translation>證件紅 (#D91E18)</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="260"/>
@@ -4847,12 +4805,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="261"/>
         <source>Custom Color...</source>
-        <translation>自定义颜色...</translation>
+        <translation>自訂顏色...</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="267"/>
         <source>Interactive Cutout Preview (Click on canvas to sample key color &amp; set seed):</source>
-        <translation>去背效果交互預覽（点击畫布可拾取關鍵色并设定魔術棒起點）：</translation>
+        <translation>去背效果互動預覽（點擊畫布可吸取關鍵色並設定魔術棒起點）：</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="461"/>
@@ -4872,7 +4830,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="483"/>
         <source>Save Cutout Image</source>
-        <translation>儲存去背结果</translation>
+        <translation>儲存去背結果</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="484"/>
@@ -4902,7 +4860,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="530"/>
         <source>Select Background Replacement Color</source>
-        <translation>選取背景替换颜色</translation>
+        <translation>選取背景替換顏色</translation>
     </message>
     <message>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="228"/>
@@ -4923,6 +4881,14 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/cutout/CutoutPage.cpp" line="266"/>
         <source>Invert Mask</source>
         <translation>反向遮罩 (反選)</translation>
+    </message>
+    <message>
+        <source>%1 px</source>
+        <translation>%1 px</translation>
+    </message>
+    <message>
+        <source>Removed %1 pixels (%2%) from %3x%4 image</source>
+        <translation>已從 %3x%4 圖片中移除 %1 個像素（%2%）</translation>
     </message>
 </context>
 <context>
@@ -4950,12 +4916,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/text/delimiter/DelimiterEngine.cpp" line="30"/>
         <source>Double quotes &quot;&quot;</source>
-        <translation>雙引號 ""</translation>
+        <translation>雙引號 &quot;&quot;</translation>
     </message>
     <message>
         <location filename="../tools/text/delimiter/DelimiterEngine.cpp" line="31"/>
         <source>Single quotes &apos;&apos;</source>
-        <translation>單引號 ''</translation>
+        <translation>單引號 &apos;&apos;</translation>
     </message>
     <message>
         <location filename="../tools/text/delimiter/DelimiterEngine.cpp" line="32"/>
@@ -5201,13 +5167,51 @@ Click on the background to sample color / set magic wand seed</source>
         <source>Status</source>
         <translation>狀態</translation>
     </message>
+    <message>
+        <source>{
+    &quot;service&quot;: &quot;toolbox&quot;,
+    &quot;active&quot;: true,
+    &quot;items&quot;: [
+        {&quot;id&quot;: 1, &quot;name&quot;: &quot;regex&quot;},
+        {&quot;id&quot;: 2, &quot;name&quot;: &quot;case&quot;
+    ]
+    // Note: missing closing brace &apos;}&apos; at the end</source>
+        <translation>{
+    &quot;service&quot;: &quot;toolbox&quot;,
+    &quot;active&quot;: true,
+    &quot;items&quot;: [
+        {&quot;id&quot;: 1, &quot;name&quot;: &quot;regex&quot;},
+        {&quot;id&quot;: 2, &quot;name&quot;: &quot;case&quot;
+    ]
+    // 注意：結尾缺少閉合大括號 &apos;}&apos;</translation>
+    </message>
+    <message>
+        <source>void calculate(int x, int y) {
+    int result = (x + y * [10 - 2);
+    // Note: the line above has mismatched and unclosed brackets!
+    return result;
+}</source>
+        <translation>void calculate(int x, int y) {
+    int result = (x + y * [10 - 2);
+    // 注意：上一行存在括號不相符且未閉合！
+    return result;
+}</translation>
+    </message>
+    <message>
+        <source>【System Notice】
+Welcome to Toolbox! This release adds 《File Tree Generator》 and “Regex Assistant.
+Notice the opening double quote in this sentence is not closed.</source>
+        <translation>【系統通知】
+歡迎使用 Toolbox！本版本新增了《檔案樹產生器》與“正規表示式助手。
+注意這句話中的左雙引號沒有閉合。</translation>
+    </message>
 </context>
 <context>
     <name>dice::DiceDisplayWidget</name>
     <message>
         <location filename="../tools/casual/dice/DiceDisplayWidget.cpp" line="124"/>
         <source>Select dice and click Roll, or press Space to roll</source>
-        <translation>選取骰子并点击擲骰，或按空白鍵擲骰</translation>
+        <translation>選取骰子並點擊擲骰，或按空白鍵擲骰</translation>
     </message>
 </context>
 <context>
@@ -5228,7 +5232,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/casual/dice/DicePage.cpp" line="65"/>
         <location filename="../tools/casual/dice/DicePage.cpp" line="416"/>
         <source>Quick Die Presets (Click to set faces):</source>
-        <translation>常用骰子預設（点击設定面數）：</translation>
+        <translation>常用骰子預設（點擊設定面數）：</translation>
     </message>
     <message>
         <location filename="../tools/casual/dice/DicePage.cpp" line="71"/>
@@ -5270,7 +5274,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/casual/dice/DicePage.cpp" line="77"/>
         <location filename="../tools/casual/dice/DicePage.cpp" line="423"/>
         <source>D20 (TRPG)</source>
-        <translation>D20（TRPG跑团）</translation>
+        <translation>D20（TRPG 跑團）</translation>
     </message>
     <message>
         <location filename="../tools/casual/dice/DicePage.cpp" line="78"/>
@@ -5324,7 +5328,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/casual/dice/DicePage.cpp" line="172"/>
         <location filename="../tools/casual/dice/DicePage.cpp" line="431"/>
         <source>Roll Result:</source>
-        <translation>擲骰结果：</translation>
+        <translation>擲骰結果：</translation>
     </message>
     <message>
         <location filename="../tools/casual/dice/DicePage.cpp" line="173"/>
@@ -5342,7 +5346,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/casual/dice/DicePage.cpp" line="189"/>
         <location filename="../tools/casual/dice/DicePage.cpp" line="440"/>
         <source>Min: - | Max: - | Avg: -</source>
-        <translation>最小值: - | 最大值: - | 理论均值: -</translation>
+        <translation>最小值: - | 最大值: - | 理論均值: -</translation>
     </message>
     <message>
         <location filename="../tools/casual/dice/DicePage.cpp" line="217"/>
@@ -5393,7 +5397,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/casual/dice/DicePage.cpp" line="358"/>
         <source>Min: %1 | Max: %2 | Avg: %3</source>
-        <translation>最小值: %1 | 最大值: %2 | 理论均值: %3</translation>
+        <translation>最小值: %1 | 最大值: %2 | 理論均值: %3</translation>
     </message>
 </context>
 <context>
@@ -5807,7 +5811,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="64"/>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="438"/>
         <source>Variable Count:</source>
-        <translation>變數个数：</translation>
+        <translation>變數個數：</translation>
     </message>
     <message>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="70"/>
@@ -5849,7 +5853,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="84"/>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="462"/>
         <source>Fill All 1s</source>
-        <translation>填满 (全 1)</translation>
+        <translation>填滿 (全 1)</translation>
     </message>
     <message>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="85"/>
@@ -5927,19 +5931,19 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="163"/>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="455"/>
         <source>Interactive Karnaugh Map Grid (Click cells to toggle: 0 → 1 → X → 0):</source>
-        <translation>交互式卡諾圖網格（点击儲存格切换：0 → 1 → X → 0）：</translation>
+        <translation>互動式卡諾圖網格（點擊儲存格切換：0 → 1 → X → 0）：</translation>
     </message>
     <message>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="180"/>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="456"/>
         <source>Simplified Boolean Equations &amp; Code Export:</source>
-        <translation>化簡后布林方程与代码匯出：</translation>
+        <translation>化簡後布林方程式與程式碼匯出：</translation>
     </message>
     <message>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="203"/>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="457"/>
         <source>Minimal SOP (Sum of Products / 与或式):</source>
-        <translation>最简積之和 (Minimal SOP / 积之和):</translation>
+        <translation>最簡積之和 (Minimal SOP / 積之和)：</translation>
     </message>
     <message>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="203"/>
@@ -5951,7 +5955,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="204"/>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="458"/>
         <source>Minimal POS (Product of Sums / 或与式):</source>
-        <translation>最简和之積 (Minimal POS / 和之积):</translation>
+        <translation>最簡和之積 (Minimal POS / 和之積)：</translation>
     </message>
     <message>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="204"/>
@@ -5992,7 +5996,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="267"/>
         <source>Minterms (1s): %1 | Don&apos;t Cares (X): %2 | Prime Implicants: %3 | Essential: %4 | Cost (Literals): %5 | Solve Time: %6 ms</source>
-        <translation>最小項 (1s): %1 | 無關項 (X): %2 | 主蘊含項: %3 | 本質項: %4 | 文字代价: %5 | 求解耗時: %6 ms</translation>
+        <translation>最小項 (1s): %1 | 無關項 (X): %2 | 主蘊含項: %3 | 本質項: %4 | 文字代價: %5 | 求解耗時: %6 ms</translation>
     </message>
     <message>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="323"/>
@@ -6002,12 +6006,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="403"/>
         <source>Minimal SOP expression copied to clipboard!</source>
-        <translation>最简積之和已複製到剪貼簿！</translation>
+        <translation>最簡積之和已複製到剪貼簿！</translation>
     </message>
     <message>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="410"/>
         <source>Minimal POS expression copied to clipboard!</source>
-        <translation>最简和之積已複製到剪貼簿！</translation>
+        <translation>最簡和之積已複製到剪貼簿！</translation>
     </message>
     <message>
         <location filename="../tools/dev/kmap/KMapPage.cpp" line="417"/>
@@ -6035,7 +6039,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="140"/>
         <source>Matrix A (Rows separated by newlines, values by spaces/tabs/commas):</source>
-        <translation>矩陣 A（行之间換行，数值以空格/定位字元/逗号分隔）：</translation>
+        <translation>矩陣 A（列之間換行，數值以空格/定位字元/逗號分隔）：</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="141"/>
@@ -6055,7 +6059,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="145"/>
         <source>Trace tr(A):</source>
-        <translation>迹 tr(A)：</translation>
+        <translation>跡 tr(A)：</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="146"/>
@@ -6087,7 +6091,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="152"/>
         <source>Reduced Row Echelon (RREF):</source>
-        <translation>最简行列階梯形 (RREF)：</translation>
+        <translation>最簡列階梯形 (RREF)：</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="154"/>
@@ -6107,12 +6111,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="160"/>
         <source>Arithmetic Result Matrix:</source>
-        <translation>运算结果矩陣：</translation>
+        <translation>運算結果矩陣：</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="161"/>
         <source>📋 Copy Result</source>
-        <translation>📋 複製结果</translation>
+        <translation>📋 複製結果</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="164"/>
@@ -6157,17 +6161,17 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="588"/>
         <source>Singular matrix: No inverse exists (det = 0)</source>
-        <translation>奇異矩陣：行列式为 0，不存在逆矩陣</translation>
+        <translation>奇異矩陣：行列式為 0，不存在反矩陣</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="588"/>
         <source>Non-square matrix: No inverse</source>
-        <translation>非方陣：无逆矩陣</translation>
+        <translation>非方陣：無反矩陣</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="605"/>
         <source>Error: Dimensions must match for addition</source>
-        <translation>錯誤：两矩陣維度不一致，无法执行加法</translation>
+        <translation>錯誤：兩矩陣維度不一致，無法執行加法</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="610"/>
@@ -6177,7 +6181,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="613"/>
         <source>Error: Dimensions must match for subtraction</source>
-        <translation>錯誤：两矩陣維度不一致，无法执行減法</translation>
+        <translation>錯誤：兩矩陣維度不一致，無法執行減法</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="618"/>
@@ -6187,7 +6191,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="621"/>
         <source>Error: A.cols must equal B.rows for multiplication</source>
-        <translation>錯誤：矩陣乘法要求 A 的列数等于 B 的行数</translation>
+        <translation>錯誤：矩陣乘法要求 A 的行數等於 B 的列數</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="626"/>
@@ -6197,7 +6201,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="629"/>
         <source>Error: A must be square to square</source>
-        <translation>錯誤：仅方陣可計算平方 A²</translation>
+        <translation>錯誤：僅方陣可計算平方 A²</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="634"/>
@@ -6207,7 +6211,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="637"/>
         <source>Error: B must be square to square</source>
-        <translation>錯誤：仅方陣可計算平方 B²</translation>
+        <translation>錯誤：僅方陣可計算平方 B²</translation>
     </message>
     <message>
         <location filename="../tools/math/matrix/MatrixPage.cpp" line="642"/>
@@ -6556,7 +6560,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="363"/>
         <source>Drop or select an image to scramble or restore</source>
-        <translation>拖拽或選擇待混淆/還原的圖片</translation>
+        <translation>拖放或選擇待混淆/還原的圖片</translation>
     </message>
     <message>
         <location filename="../tools/image/obfuscation/ObfuscationPage.cpp" line="365"/>
@@ -6823,12 +6827,12 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="68"/>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="74"/>
         <source>P.%1</source>
-        <translation>第 %1 页</translation>
+        <translation>第 %1 頁</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="91"/>
         <source>No Preview</source>
-        <translation>无預覽</translation>
+        <translation>無預覽</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="116"/>
@@ -6841,7 +6845,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="177"/>
         <source>Select or drop a PDF file here...</source>
-        <translation>選取或拖拽 PDF 檔案至此处...</translation>
+        <translation>選取或拖放 PDF 檔案至此處...</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="293"/>
@@ -6851,7 +6855,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="294"/>
         <source>Extract original embedded images from PDF documents without loss of resolution, or batch export selected images.</source>
-        <translation>無損擷取 PDF 内部嵌入的原始解析度圖片素材，支持多選或批次匯出。</translation>
+        <translation>無損擷取 PDF 內部嵌入的原始解析度圖片素材，支援多選或批次匯出。</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="295"/>
@@ -6881,12 +6885,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="301"/>
         <source>Select All</source>
-        <translation>全选</translation>
+        <translation>全選</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="302"/>
         <source>Deselect All</source>
-        <translation>取消全选</translation>
+        <translation>取消全選</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="303"/>
@@ -6896,7 +6900,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="452"/>
         <source>Export Selected Images...</source>
-        <translation>匯出选中圖片...</translation>
+        <translation>匯出選取圖片...</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="345"/>
@@ -6911,17 +6915,17 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="355"/>
         <source>Please select a valid PDF file.</source>
-        <translation>请選取有效的 PDF 檔案。</translation>
+        <translation>請選取有效的 PDF 檔案。</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="372"/>
         <source>Analyzing PDF pages and extracting image streams...</source>
-        <translation>正在解析 PDF 页面并擷取嵌入影像流...</translation>
+        <translation>正在解析 PDF 頁面並擷取嵌入影像流...</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="455"/>
         <source>Export Selected (%1)...</source>
-        <translation>匯出选中圖片 (%1)...</translation>
+        <translation>匯出選取圖片 (%1)...</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="467"/>
@@ -6951,7 +6955,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="565"/>
         <source>Image from page %1 copied to clipboard.</source>
-        <translation>已将第 %1 页的圖片複製到剪貼簿。</translation>
+        <translation>已將第 %1 頁的圖片複製到剪貼簿。</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="567"/>
@@ -6971,17 +6975,17 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="618"/>
         <source>Export cancelled. Partial images may have been saved.</source>
-        <translation>匯出已取消，部分已处理圖片可能已儲存。</translation>
+        <translation>匯出已取消，部分已處理圖片可能已儲存。</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="620"/>
         <source>Export completed with errors: %1 saved, %2 failed.</source>
-        <translation>匯出完成（部分失敗）：已儲存 %1 张，失敗 %2 张。</translation>
+        <translation>匯出完成（部分失敗）：已儲存 %1 張，失敗 %2 張。</translation>
     </message>
     <message>
         <location filename="../tools/image/pdfextract/PdfImageExtractorPage.cpp" line="625"/>
         <source>Export succeeded! %1 images successfully saved to %2</source>
-        <translation>匯出成功！已将 %1 张圖片儲存至：%2</translation>
+        <translation>匯出成功！已將 %1 張圖片儲存至：%2</translation>
     </message>
 </context>
 <context>
@@ -6997,7 +7001,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="489"/>
         <source>Surface Image (White BG)</source>
-        <translation>表層圖片 (白底显示)</translation>
+        <translation>表層圖片 (白底顯示)</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="495"/>
@@ -7005,7 +7009,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="593"/>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="602"/>
         <source>No image loaded</source>
-        <translation>未载入圖片</translation>
+        <translation>未載入圖片</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="491"/>
@@ -7020,7 +7024,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="490"/>
         <source>Hidden Image (Black BG)</source>
-        <translation>裏層圖片 (黑底显示)</translation>
+        <translation>裡層圖片 (黑底顯示)</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="492"/>
@@ -7030,17 +7034,17 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="515"/>
         <source>Grayscale (Classic &amp; Purest)</source>
-        <translation>经典黑白灰階（最純淨防穿透）</translation>
+        <translation>經典黑白灰階（最純淨防穿透）</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="516"/>
         <source>Color Surface (Color On White)</source>
-        <translation>表層彩色（白底彩图，黑底黑白）</translation>
+        <translation>表層彩色（白底彩圖，黑底黑白）</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="517"/>
         <source>Color Hidden (Color On Black)</source>
-        <translation>裏層彩色（黑底彩图，白底黑白）</translation>
+        <translation>裡層彩色（黑底彩圖，白底黑白）</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="518"/>
@@ -7060,32 +7064,32 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="521"/>
         <source>Crop Center (Fill)</source>
-        <translation>居中裁剪裁切 (填满畫布)</translation>
+        <translation>置中裁剪（填滿畫布）</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="522"/>
         <source>Stretch to Fill</source>
-        <translation>拉伸鋪滿 (可能形变)</translation>
+        <translation>拉伸鋪滿（可能變形）</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="505"/>
         <source>Alignment:</source>
-        <translation>尺寸对齐策略：</translation>
+        <translation>尺寸對齊策略：</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="524"/>
         <source>Match Surface Image Size</source>
-        <translation>以表層圖片尺寸为准</translation>
+        <translation>以表層圖片尺寸為準</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="525"/>
         <source>Match Hidden Image Size</source>
-        <translation>以裏層圖片尺寸为准</translation>
+        <translation>以裡層圖片尺寸為準</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="526"/>
         <source>Fit Bounding Box</source>
-        <translation>取两者最大包圍盒</translation>
+        <translation>取兩者最大包圍盒</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="506"/>
@@ -7095,12 +7099,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="507"/>
         <source>Surface Min Brightness:</source>
-        <translation>表層最低亮度 (保护白底)：</translation>
+        <translation>表層最低亮度 (保護白底)：</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="508"/>
         <source>Hidden Max Brightness:</source>
-        <translation>裏層最高亮度 (保护黑底)：</translation>
+        <translation>裡層最高亮度 (保護黑底)：</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="321"/>
@@ -7124,7 +7128,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="353"/>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="533"/>
         <source>Grid BG</source>
-        <translation>棋盘格透明底</translation>
+        <translation>棋盤格透明底</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="354"/>
@@ -7132,7 +7136,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="534"/>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="697"/>
         <source>Auto Transition</source>
-        <translation>自动漸變巡檢</translation>
+        <translation>自動漸變巡檢</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="513"/>
@@ -7143,7 +7147,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="378"/>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="535"/>
         <source>Save As PNG...</source>
-        <translation>儲存为 PNG...</translation>
+        <translation>儲存為 PNG...</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="381"/>
@@ -7154,12 +7158,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="486"/>
         <source>Phantom Tank Maker &amp; Previewer</source>
-        <translation>幻影坦克制作与預覽</translation>
+        <translation>幻影坦克製作與預覽</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="487"/>
         <source>Synthesize dual-state images that reveal completely different visuals on white and black backgrounds using Alpha inverse blending.</source>
-        <translation>基于 Alpha 色版逆向混合演算法合成双态圖片，实现黑白不同背景下显示截然不同内容的“幻影坦克”视觉錯覺。</translation>
+        <translation>基於 Alpha 色版逆向混合演算法合成雙態圖片，實現黑白不同背景下顯示截然不同內容的「幻影坦克」視覺錯覺。</translation>
     </message>
     <message>
         <location filename="../tools/image/phantom/PhantomTankPage.cpp" line="534"/>
@@ -7295,27 +7299,27 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="56"/>
         <source>Equation Degree:</source>
-        <translation>方程阶数：</translation>
+        <translation>方程階數：</translation>
     </message>
     <message>
         <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="61"/>
         <source>Degree 1: Linear (ax + b = 0)</source>
-        <translation>一阶：一元一次方程 (ax + b = 0)</translation>
+        <translation>一階：一元一次方程 (ax + b = 0)</translation>
     </message>
     <message>
         <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="62"/>
         <source>Degree 2: Quadratic (ax² + bx + c = 0)</source>
-        <translation>二阶：一元二次方程 (ax² + bx + c = 0)</translation>
+        <translation>二階：一元二次方程 (ax² + bx + c = 0)</translation>
     </message>
     <message>
         <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="63"/>
         <source>Degree 3: Cubic (ax³ + bx² + cx + d = 0)</source>
-        <translation>三阶：一元三次方程 (ax³ + bx² + cx + d = 0)</translation>
+        <translation>三階：一元三次方程 (ax³ + bx² + cx + d = 0)</translation>
     </message>
     <message>
         <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="64"/>
         <source>Degree 4: Quartic (ax⁴ + bx³ + cx² + dx + e = 0)</source>
-        <translation>四阶：一元四次方程 (ax⁴ + bx³ + cx² + dx + e = 0)</translation>
+        <translation>四階：一元四次方程 (ax⁴ + bx³ + cx² + dx + e = 0)</translation>
     </message>
     <message>
         <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="73"/>
@@ -7325,7 +7329,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="74"/>
         <source>Solutions &amp; Analysis:</source>
-        <translation>根的解析与数值解：</translation>
+        <translation>根的解析與數值解：</translation>
     </message>
     <message>
         <location filename="../tools/math/polynomial/PolynomialPage.cpp" line="75"/>
@@ -7401,7 +7405,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/math/prime/PrimePage.cpp" line="60"/>
         <location filename="../tools/math/prime/PrimePage.cpp" line="333"/>
         <source>Enter positive integer (up to 2^64 - 1):</source>
-        <translation>輸入正整數（最大支持 2^64 - 1）：</translation>
+        <translation>輸入正整數（最大支援 2^64 - 1）：</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="71"/>
@@ -7413,7 +7417,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/math/prime/PrimePage.cpp" line="75"/>
         <location filename="../tools/math/prime/PrimePage.cpp" line="336"/>
         <source>🔍 Factorize &amp; Test</source>
-        <translation>🔍 分解因數与檢測</translation>
+        <translation>🔍 分解因數與檢測</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="84"/>
@@ -7425,19 +7429,19 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/math/prime/PrimePage.cpp" line="123"/>
         <location filename="../tools/math/prime/PrimePage.cpp" line="337"/>
         <source>← Prev Prime</source>
-        <translation>← 前一个質數</translation>
+        <translation>← 前一個質數</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="124"/>
         <location filename="../tools/math/prime/PrimePage.cpp" line="338"/>
         <source>Next Prime →</source>
-        <translation>后一个質數 →</translation>
+        <translation>後一個質數 →</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="139"/>
         <location filename="../tools/math/prime/PrimePage.cpp" line="339"/>
         <source>Prime Factorization Expression (标准分解式):</source>
-        <translation>標準质因數分解式：</translation>
+        <translation>標準質因數分解式：</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="141"/>
@@ -7449,7 +7453,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/math/prime/PrimePage.cpp" line="166"/>
         <location filename="../tools/math/prime/PrimePage.cpp" line="340"/>
         <source>Divisor Properties &amp; Enumeration (因数列表):</source>
-        <translation>因數屬性与全量列表：</translation>
+        <translation>因數屬性與完整清單：</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="168"/>
@@ -7460,7 +7464,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="174"/>
         <source>Number of Divisors: - | Sum of Divisors: -</source>
-        <translation>因數个数: - | 因數总和: -</translation>
+        <translation>因數個數: - | 因數總和: -</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="187"/>
@@ -7470,17 +7474,17 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="226"/>
         <source>INVALID NUMBER</source>
-        <translation>無效数值</translation>
+        <translation>無效數值</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="228"/>
         <source>Please enter a valid 64-bit unsigned integer (0 ~ 18,446,744,073,709,551,615).</source>
-        <translation>请輸入有效的 64 位無符號正整數 (0 ~ 18,446,744,073,709,551,615)。</translation>
+        <translation>請輸入有效的 64 位元無符號正整數 (0 ~ 18,446,744,073,709,551,615)。</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="263"/>
         <source>SPECIAL</source>
-        <translation>特殊数（非素非合）</translation>
+        <translation>特殊數（非質非合）</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="266"/>
@@ -7495,7 +7499,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="281"/>
         <source>Number of Divisors τ(n): %1 | Sum of Divisors σ(n): %2 | Prev Prime: %3 | Next Prime: %4</source>
-        <translation>因數个数 τ(n): %1 | 因數之和 σ(n): %2 | 前一質數: %3 | 后一質數: %4</translation>
+        <translation>因數個數 τ(n): %1 | 因數之和 σ(n): %2 | 前一質數: %3 | 後一質數: %4</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="284"/>
@@ -7505,14 +7509,14 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="285"/>
         <source>Overflow</source>
-        <translation>数值溢位</translation>
+        <translation>數值溢位</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="296"/>
         <source>
 ... (Truncated, showing first 2,000 divisors)</source>
         <translation>
-... (因數过多，仅截取展示前 2,000 个)</translation>
+...（因數過多，僅截取顯示前 2,000 個）</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="300"/>
@@ -7522,7 +7526,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="312"/>
         <source>Factorization expression copied to clipboard!</source>
-        <translation>质因數分解式已複製到剪貼簿！</translation>
+        <translation>質因數分解式已複製到剪貼簿！</translation>
     </message>
     <message>
         <location filename="../tools/math/prime/PrimePage.cpp" line="319"/>
@@ -7543,7 +7547,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="514"/>
         <source>Image A (Primary / Low-Freq)</source>
-        <translation>影像 A (主体 / 低頻主图)</translation>
+        <translation>影像 A (主體 / 低頻主圖)</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="520"/>
@@ -7551,7 +7555,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="640"/>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="649"/>
         <source>No image loaded</source>
-        <translation>未载入圖片</translation>
+        <translation>未載入圖片</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="516"/>
@@ -7566,7 +7570,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="515"/>
         <source>Image B (Secondary / High-Freq)</source>
-        <translation>影像 B (辅图 / 高頻掩藏图)</translation>
+        <translation>影像 B (輔圖 / 高頻掩藏圖)</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="517"/>
@@ -7576,22 +7580,22 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="539"/>
         <source>Checkerboard Interleaving (1x1 Moiré)</source>
-        <translation>棋盘格交错 (1x1 摩尔纹光柵)</translation>
+        <translation>棋盤格交錯 (1x1 摩爾紋光柵)</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="540"/>
         <source>Vertical Optical Slit Grating</source>
-        <translation>垂直狹縫光柵 (纵向像素交错)</translation>
+        <translation>垂直狹縫光柵 (縱向像素交錯)</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="541"/>
         <source>Horizontal Optical Slit Grating</source>
-        <translation>水平狹縫光柵 (横向像素交错)</translation>
+        <translation>水平狹縫光柵 (橫向像素交錯)</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="542"/>
         <source>High-Low Frequency Hybrid (Vision Trick)</source>
-        <translation>高低頻混頻合成 (远近视觉錯覺)</translation>
+        <translation>高低頻混頻合成 (遠近視覺錯覺)</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="529"/>
@@ -7601,7 +7605,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="544"/>
         <source>1 Pixel (Finest Grid)</source>
-        <translation>1 像素 (最细腻光柵)</translation>
+        <translation>1 像素 (最細膩光柵)</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="545"/>
@@ -7621,27 +7625,27 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="530"/>
         <source>Grating Pitch:</source>
-        <translation>光柵週期线宽：</translation>
+        <translation>光柵週期線寬：</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="549"/>
         <source>Keep Aspect Ratio (Fit)</source>
-        <translation>保持比例縮放 (居中适应)</translation>
+        <translation>保持比例縮放 (置中適應)</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="550"/>
         <source>Crop Center (Fill)</source>
-        <translation>居中裁剪裁切 (填满畫布)</translation>
+        <translation>置中裁剪（填滿畫布）</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="551"/>
         <source>Stretch to Fill</source>
-        <translation>拉伸鋪滿 (可能形变)</translation>
+        <translation>拉伸鋪滿（可能變形）</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="531"/>
         <source>Alignment:</source>
-        <translation>影像对齐策略：</translation>
+        <translation>影像對齊策略：</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="532"/>
@@ -7651,7 +7655,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="533"/>
         <source>High-Freq Weight:</source>
-        <translation>高頻特征權重：</translation>
+        <translation>高頻特徵權重：</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="284"/>
@@ -7664,7 +7668,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="442"/>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="559"/>
         <source>Enable Virtual Grating</source>
-        <translation>啟用数字透鏡光柵</translation>
+        <translation>啟用數位透鏡光柵</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="313"/>
@@ -7693,7 +7697,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="466"/>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="560"/>
         <source>Enable Contrast/Gamma Lens</source>
-        <translation>啟用反差增强濾鏡</translation>
+        <translation>啟用反差增強濾鏡</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="352"/>
@@ -7712,7 +7716,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="536"/>
         <source>Contrast Boost:</source>
-        <translation>对比度強化：</translation>
+        <translation>對比度強化：</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="537"/>
@@ -7849,7 +7853,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="746"/>
         <source>Loaded image for inspection &amp; decoding: %1x%2 px</source>
-        <translation>已载入待檢測与解碼影像：%1x%2 像素</translation>
+        <translation>已載入待檢測與解碼影像：%1x%2 像素</translation>
     </message>
     <message>
         <location filename="../tools/image/prism/PrismTankPage.cpp" line="749"/>
@@ -8033,7 +8037,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/dev/regex/RegexEngine.cpp" line="440"/>
         <source>Lazy quantifier: Matches 0 or more times (as few as possible)</source>
-        <translation>非貪婪量词：比對 0 次或多次（盡可能少比對）</translation>
+        <translation>非貪婪量詞：比對 0 次或多次（盡可能少比對）</translation>
     </message>
     <message>
         <location filename="../tools/dev/regex/RegexEngine.cpp" line="444"/>
@@ -8700,7 +8704,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/security/hash/HashPage.cpp" line="81"/>
         <source>Type or paste text here to compute hash immediately...</source>
-        <translation>在此輸入或貼上文本，实时計算雜湊摘要...</translation>
+        <translation>在此輸入或貼上文字，即時計算雜湊摘要...</translation>
     </message>
     <message>
         <location filename="../tools/security/hash/HashPage.cpp" line="85"/>
@@ -8711,7 +8715,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/security/hash/HashPage.cpp" line="95"/>
         <source>Drag and drop any file here, or click Browse</source>
-        <translation>拖拽任意檔案至此处，或点击瀏覽檔案</translation>
+        <translation>拖放任意檔案至此處，或點擊瀏覽檔案</translation>
     </message>
     <message>
         <location filename="../tools/security/hash/HashPage.cpp" line="97"/>
@@ -8740,7 +8744,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/security/hash/HashPage.cpp" line="136"/>
         <location filename="../tools/security/hash/HashPage.cpp" line="412"/>
         <source>Paste expected hash to compare (auto ignores case and whitespace)...</source>
-        <translation>貼上預期雜湊散列值进行比對（自动忽略大小寫及空白字元）...</translation>
+        <translation>貼上預期雜湊值進行比對（自動忽略大小寫及空白字元）...</translation>
     </message>
     <message>
         <location filename="../tools/security/hash/HashPage.cpp" line="138"/>
@@ -8802,11 +8806,6 @@ Click on the background to sample color / set magic wand seed</source>
 </context>
 <context>
     <name>speech::MiMoTtsService</name>
-    <message>
-        <location filename="../tools/speech/voice/MiMoTtsService.cpp" line="25"/>
-        <source>Use an HTTPS API address. HTTP is allowed only for localhost. Credentials, query strings and fragments are not allowed in the address.</source>
-        <translation>請使用 HTTPS API 位址；HTTP 僅允許本機回環位址。位址不得含帳號資訊、查詢參數或片段。</translation>
-    </message>
     <message>
         <location filename="../tools/speech/voice/MiMoTtsService.cpp" line="28"/>
         <source>Enter a valid API key in Settings.</source>
@@ -9067,22 +9066,22 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="113"/>
         <source>Time span &amp; business days calculation, global time zone conversion, and date arithmetic offset.</source>
-        <translation>精确自然日与工作日計算、全球跨時區时钟换算及日期加減偏移推算。</translation>
+        <translation>精確自然日與工作日計算、全球跨時區時鐘換算及日期加減偏移推算。</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="127"/>
         <source>Start Date &amp; Time:</source>
-        <translation>起始日期与時間：</translation>
+        <translation>起始日期與時間：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="131"/>
         <source>⇅ Swap Dates</source>
-        <translation>⇅ 對調前后時間</translation>
+        <translation>⇅ 對調前後時間</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="132"/>
         <source>Include end date (+1 inclusive day)</source>
-        <translation>包含结束当天 (+1 閉區間)</translation>
+        <translation>包含結束當天 (+1 閉區間)</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="133"/>
@@ -9092,42 +9091,42 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="139"/>
         <source>Duration &amp; Workday Summary:</source>
-        <translation>時間跨度与工作日彙總：</translation>
+        <translation>時間跨度與工作日彙總：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="140"/>
         <source>📋 Copy Summary</source>
-        <translation>📋 複製彙總结果</translation>
+        <translation>📋 複製彙總結果</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="142"/>
         <source>Natural Days:</source>
-        <translation>自然天数：</translation>
+        <translation>自然天數：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="143"/>
         <source>Business Days (Mon-Fri):</source>
-        <translation>工作日天数 (週一至週五)：</translation>
+        <translation>工作日天數 (週一至週五)：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="144"/>
         <source>Weekend Days (Sat-Sun):</source>
-        <translation>週末天数 (週六週日)：</translation>
+        <translation>週末天數 (週六週日)：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="145"/>
         <source>Total Hours:</source>
-        <translation>总小時数：</translation>
+        <translation>總小時數：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="146"/>
         <source>Total Minutes:</source>
-        <translation>总分鐘数：</translation>
+        <translation>總分鐘數：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="147"/>
         <source>Total Seconds:</source>
-        <translation>总秒數：</translation>
+        <translation>總秒數：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="150"/>
@@ -9137,7 +9136,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="151"/>
         <source>Source Time:</source>
-        <translation>源时刻：</translation>
+        <translation>來源時刻：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="128"/>
@@ -9159,12 +9158,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="155"/>
         <source>📋 Copy Time</source>
-        <translation>📋 複製换算時間</translation>
+        <translation>📋 複製換算時間</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="157"/>
         <source>Major World Cities Current Time:</source>
-        <translation>全球主要城市实时時間：</translation>
+        <translation>全球主要城市即時時間：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="158"/>
@@ -9204,12 +9203,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="182"/>
         <source>Calculate</source>
-        <translation>計算推算结果</translation>
+        <translation>計算推算結果</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="183"/>
         <source>Calculated Target Date:</source>
-        <translation>推算得到的最终日期：</translation>
+        <translation>推算得到的最終日期：</translation>
     </message>
     <message>
         <location filename="../tools/utility/time/TimePage.cpp" line="184"/>
@@ -9507,13 +9506,13 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="60"/>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="340"/>
         <source>Input URL or Percent-Encoded String:</source>
-        <translation>輸入 URL 或待编解碼的字元串：</translation>
+        <translation>輸入 URL 或待編解碼的字串：</translation>
     </message>
     <message>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="69"/>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="342"/>
         <source>Paste URL or encoded text here (e.g. %25E4%25BD%25A0 or %C4%E3%BA%C3)...</source>
-        <translation>在此輸入或貼上 URL/百分比跳脫文本（例如 %25E4%25BD%25A0 或 %C4%E3%BA%C3）...</translation>
+        <translation>在此輸入或貼上 URL/百分比跳脫文字（例如 %25E4%25BD%25A0 或 %C4%E3%BA%C3）...</translation>
     </message>
     <message>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="76"/>
@@ -9553,12 +9552,12 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="386"/>
         <source>GBK Encoded (%C4%E3...)</source>
-        <translation>GBK 編碼文本 (%C4%E3...)</translation>
+        <translation>GBK 編碼文字 (%C4%E3...)</translation>
     </message>
     <message>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="387"/>
         <source>Full URL with Query</source>
-        <translation>带完整參數的 URL 链接</translation>
+        <translation>帶完整參數的 URL 連結</translation>
     </message>
     <message>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="111"/>
@@ -9577,7 +9576,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="114"/>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="350"/>
         <source>Copy Output</source>
-        <translation>複製处理结果</translation>
+        <translation>複製處理結果</translation>
     </message>
     <message>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="137"/>
@@ -9601,7 +9600,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="158"/>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="371"/>
         <source>Big5:</source>
-        <translation>Big5 (繁体):</translation>
+        <translation>Big5 (繁體):</translation>
     </message>
     <message>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="164"/>
@@ -9619,7 +9618,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="200"/>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="380"/>
         <source>Copy Parameters (JSON)</source>
-        <translation>複製參數为 JSON</translation>
+        <translation>複製參數為 JSON</translation>
     </message>
     <message>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="210"/>
@@ -9649,7 +9648,7 @@ Click on the background to sample color / set magic wand seed</source>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="289"/>
         <location filename="../tools/encoding/url/UrlPage.cpp" line="357"/>
         <source>Unescape Depth: %1 levels removed</source>
-        <translation>遞迴解離深度：%1 层畸變已化解</translation>
+        <translation>遞迴解離深度：%1 層畸變已化解</translation>
     </message>
 </context>
 <context>
@@ -9799,7 +9798,7 @@ Click on the background to sample color / set magic wand seed</source>
     <message>
         <location filename="../tools/security/vault/VaultPage.cpp" line="217"/>
         <source>Select an .rpx file above to inspect its metadata and security properties.</source>
-        <translation>在上方選擇一個 .rpx 容器即可自動校驗並讀取其安全屬性與原檔案元信息。</translation>
+        <translation>在上方選擇一個 .rpx 容器即可自動校驗並讀取其安全屬性與原檔案中繼資料。</translation>
     </message>
     <message>
         <location filename="../tools/security/vault/VaultPage.cpp" line="231"/>
@@ -10819,15 +10818,42 @@ Unavailable</source>
 </context>
 <context>
     <name>CommandPalette</name>
-    <message><source>Jump to any tool, Home, Settings, or command…</source><translation>搜尋並跳轉至任意工具、主頁、設定或命令…</translation></message>
-    <message><source>↑/↓ select · Enter open · Esc close</source><translation>↑/↓ 選擇 · Enter 開啟 · Esc 關閉</translation></message>
-    <message><source>Home</source><translation>主頁</translation></message>
-    <message><source>Tool directory, search, pinned and recent tools</source><translation>工具總覽、搜尋、釘選與最近使用</translation></message>
-    <message><source>Settings</source><translation>設定</translation></message>
-    <message><source>Appearance, themes, API endpoints, and navigation layout</source><translation>外觀主題、API 介面與導覽自訂</translation></message>
-    <message><source>Toggle Light / Dark Theme</source><translation>切換淺色 / 深色主題</translation></message>
-    <message><source>Switch between light and dark appearance</source><translation>在淺色與深色介面之間切換</translation></message>
-    <message><source>No matching tools or commands.</source><translation>找不到符合的工具或命令。</translation></message>
+    <message>
+        <source>Jump to any tool, Home, Settings, or command…</source>
+        <translation>搜尋並跳轉至任意工具、主頁、設定或命令…</translation>
+    </message>
+    <message>
+        <source>↑/↓ select · Enter open · Esc close</source>
+        <translation>↑/↓ 選擇 · Enter 開啟 · Esc 關閉</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>主頁</translation>
+    </message>
+    <message>
+        <source>Tool directory, search, pinned and recent tools</source>
+        <translation>工具總覽、搜尋、釘選與最近使用</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>設定</translation>
+    </message>
+    <message>
+        <source>Appearance, themes, API endpoints, and navigation layout</source>
+        <translation>外觀主題、API 介面與導覽自訂</translation>
+    </message>
+    <message>
+        <source>Toggle Light / Dark Theme</source>
+        <translation>切換淺色 / 深色主題</translation>
+    </message>
+    <message>
+        <source>Switch between light and dark appearance</source>
+        <translation>在淺色與深色介面之間切換</translation>
+    </message>
+    <message>
+        <source>No matching tools or commands.</source>
+        <translation>找不到符合的工具或命令。</translation>
+    </message>
 </context>
 <context>
     <name>RailDrawerBar</name>
@@ -10862,6 +10888,14 @@ Unavailable</source>
         <source>Open Command Palette (Ctrl+K)</source>
         <translation>開啟命令面板 (Ctrl+K)</translation>
     </message>
+    <message>
+        <source>TOOLBOX // LOCAL · %1 MODULES</source>
+        <translation>TOOLBOX // 本機 · %1 個模組</translation>
+    </message>
+    <message>
+        <source>Ctrl+K</source>
+        <translation>Ctrl+K</translation>
+    </message>
 </context>
 <context>
     <name>WorkbenchSidebar</name>
@@ -10876,6 +10910,14 @@ Unavailable</source>
     <message>
         <source>Settings</source>
         <translation>設定</translation>
+    </message>
+    <message>
+        <source>No matching tools</source>
+        <translation>無符合的工具</translation>
+    </message>
+    <message>
+        <source>Filter tools</source>
+        <translation>篩選工具</translation>
     </message>
 </context>
 <context>
@@ -10906,13 +10948,6 @@ Unavailable</source>
     </message>
 </context>
 <context>
-    <name>ShellStatusBar</name>
-    <message>
-        <source>Open Command Palette (Ctrl+K)</source>
-        <translation>開啟命令面板 (Ctrl+K)</translation>
-    </message>
-</context>
-<context>
     <name>theme_studio::ThemeStudioPage</name>
     <message>
         <source>Live try-on active. Leaving Theme Studio will automatically restore your saved theme.</source>
@@ -10931,7 +10966,7 @@ Unavailable</source>
         <translation>儲存失敗：%1</translation>
     </message>
     <message>
-        <source>Saved and activated theme '%1'.</source>
+        <source>Saved and activated theme &apos;%1&apos;.</source>
         <translation>已儲存並啟用主題「%1」。</translation>
     </message>
     <message>
@@ -10987,12 +11022,8 @@ Unavailable</source>
         <translation>已載入空白起點範本。</translation>
     </message>
     <message>
-        <source>Loaded template '%1'.</source>
+        <source>Loaded template &apos;%1&apos;.</source>
         <translation>已載入範本「%1」。</translation>
-    </message>
-    <message>
-        <source>Light: text %1:1 · secondary %2:1 · button %3:1  |  Dark: text %4:1 · secondary %5:1 · button %6:1</source>
-        <translation>淺色：正文 %1:1 · 副文 %2:1 · 按鈕 %3:1  |  深色：正文 %4:1 · 副文 %5:1 · 按鈕 %6:1</translation>
     </message>
     <message>
         <source>No custom QSS override (optional).</source>
@@ -11001,10 +11032,6 @@ Unavailable</source>
     <message>
         <source>Safe QSS check passed.</source>
         <translation>安全 QSS 驗證通過。</translation>
-    </message>
-    <message>
-        <source>Unsafe QSS blocked: %1</source>
-        <translation>已攔截不安全 QSS：%1</translation>
     </message>
     <message>
         <source>Theme manager is unavailable.</source>
@@ -11173,6 +11200,409 @@ Unavailable</source>
     <message>
         <source>Generated theme.json Manifest Preview</source>
         <translation>產生的 theme.json 清單預覽</translation>
+    </message>
+    <message>
+        <source>%1 %2/%3 pairs passed · min contrast %4:1</source>
+        <translation>%1 %2/%3 組通過 · 最低對比度 %4:1</translation>
+    </message>
+    <message>
+        <source>%1 %2/%3 pairs passed · lowest: %4 (%5:1)</source>
+        <translation>%1 %2/%3 組通過 · 最低項：%4 (%5:1)</translation>
+    </message>
+    <message>
+        <source>Unsafe QSS blocked (ignored in live preview): %1</source>
+        <translation>已攔截不安全 QSS（即時預覽中已忽略）：%1</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>經典</translation>
+    </message>
+    <message>
+        <source>Workbench (IDE + Status Bar)</source>
+        <translation>工作臺（IDE + 狀態列）</translation>
+    </message>
+    <message>
+        <source>Top Nav (No Sidebar)</source>
+        <translation>頂欄導覽（無側邊欄）</translation>
+    </message>
+    <message>
+        <source>Rail + Drawer</source>
+        <translation>導軌 + 抽屜</translation>
+    </message>
+    <message>
+        <source>Inset Canvas</source>
+        <translation>內嵌畫布</translation>
+    </message>
+    <message>
+        <source>Sidebar (Legacy)</source>
+        <translation>側邊欄（舊版）</translation>
+    </message>
+    <message>
+        <source>Cards</source>
+        <translation>卡片</translation>
+    </message>
+    <message>
+        <source>Workbench</source>
+        <translation>工作臺</translation>
+    </message>
+    <message>
+        <source>Chapters</source>
+        <translation>章節</translation>
+    </message>
+    <message>
+        <source>Numbered Matrix</source>
+        <translation>編號矩陣</translation>
+    </message>
+    <message>
+        <source>Bento Hero</source>
+        <translation>Bento 主視覺</translation>
+    </message>
+    <message>
+        <source>Compact List</source>
+        <translation>緊湊清單</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>緊湊</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>舒適</translation>
+    </message>
+    <message>
+        <source>Spacious</source>
+        <translation>寬鬆</translation>
+    </message>
+    <message>
+        <source>Sans (Default)</source>
+        <translation>無襯線（預設）</translation>
+    </message>
+    <message>
+        <source>Serif (Editorial)</source>
+        <translation>襯線（編輯風格）</translation>
+    </message>
+    <message>
+        <source>Monospace (Technical)</source>
+        <translation>等寬（技術風格）</translation>
+    </message>
+    <message>
+        <source>Fluent (Soft Shadow)</source>
+        <translation>Fluent（柔和陰影）</translation>
+    </message>
+    <message>
+        <source>Flat (1px Crisp Border)</source>
+        <translation>扁平（1px 銳利邊框）</translation>
+    </message>
+    <message>
+        <source>Industrial (Sharp Hard Edge)</source>
+        <translation>工業（硬朗直角）</translation>
+    </message>
+    <message>
+        <source>Pill (Rounded Capsule)</source>
+        <translation>膠囊（全圓角）</translation>
+    </message>
+    <message>
+        <source>Shell Background</source>
+        <translation>外殼背景</translation>
+    </message>
+    <message>
+        <source>Canvas Background</source>
+        <translation>畫布背景</translation>
+    </message>
+    <message>
+        <source>Surface / Card</source>
+        <translation>表面 / 卡片</translation>
+    </message>
+    <message>
+        <source>Well / Recessed</source>
+        <translation>凹槽 / 內嵌底色</translation>
+    </message>
+    <message>
+        <source>Border Strong</source>
+        <translation>強調邊框</translation>
+    </message>
+    <message>
+        <source>Primary Text</source>
+        <translation>主要文字</translation>
+    </message>
+    <message>
+        <source>Secondary Text</source>
+        <translation>次要文字</translation>
+    </message>
+    <message>
+        <source>Muted Text</source>
+        <translation>弱化文字</translation>
+    </message>
+    <message>
+        <source>Primary Accent</source>
+        <translation>主強調色</translation>
+    </message>
+    <message>
+        <source>Primary Hover</source>
+        <translation>主色懸停</translation>
+    </message>
+    <message>
+        <source>Primary Text On Fill</source>
+        <translation>主色填滿上文字</translation>
+    </message>
+    <message>
+        <source>Primary Tint</source>
+        <translation>主色淺底</translation>
+    </message>
+    <message>
+        <source>Primary Tint Text</source>
+        <translation>主色淺底文字</translation>
+    </message>
+    <message>
+        <source>Success</source>
+        <translation>成功</translation>
+    </message>
+    <message>
+        <source>Danger</source>
+        <translation>危險</translation>
+    </message>
+    <message>
+        <source>Warning</source>
+        <translation>警告</translation>
+    </message>
+    <message>
+        <source>Cool</source>
+        <translation>冷灰</translation>
+    </message>
+    <message>
+        <source>Neutral</source>
+        <translation>中性灰</translation>
+    </message>
+    <message>
+        <source>Warm</source>
+        <translation>暖灰</translation>
+    </message>
+</context>
+<context>
+    <name>HomeHeaderChrome</name>
+    <message>
+        <source>Showing %1 of %2 tools</source>
+        <translation>顯示 %1 / %2 個工具</translation>
+    </message>
+    <message>
+        <source>Search, filter, and launch all %1 local tools.</source>
+        <translation>搜尋、篩選並快速開啟全部 %1 個本機工具。</translation>
+    </message>
+    <message>
+        <source>%1 TOOLS · %2 GROUPS</source>
+        <translation>%1 個工具 · %2 個分類</translation>
+    </message>
+    <message>
+        <source>%1 tools · %2 groups</source>
+        <translation>%1 個工具 · %2 個分類</translation>
+    </message>
+    <message>
+        <source>%1 modules · %2 categories · Local offline</source>
+        <translation>%1 個模組 · %2 個分類 · 本機離線</translation>
+    </message>
+    <message>
+        <source>Toolbox</source>
+        <translation>Toolbox 工具箱</translation>
+    </message>
+    <message>
+        <source>Theme Studio</source>
+        <translation>主題工作室</translation>
+    </message>
+    <message>
+        <source>WORKBENCH</source>
+        <translation>工作臺</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsApiTab</name>
+    <message>
+        <source>Model listing cancelled. You can enter a model ID manually.</source>
+        <translation>模型取得已取消，仍可手動填寫模型 ID。</translation>
+    </message>
+    <message>
+        <source>API settings saved. No network request was sent.</source>
+        <translation>API 設定已儲存，未傳送網路請求。</translation>
+    </message>
+    <message>
+        <source>Could not securely save the API settings.</source>
+        <translation>無法安全儲存 API 設定。</translation>
+    </message>
+    <message>
+        <source>Used by Voice Designer. Requests are sent only when you click Generate preview. The API key is encrypted for your Windows account.</source>
+        <translation>供音色設計使用。僅在點擊產生試聽時發出請求。金鑰使用目前 Windows 帳戶加密儲存。</translation>
+    </message>
+    <message>
+        <source>Voice API key was cleared because the Voice API URL changed. Enter a Voice API key if required.</source>
+        <translation>音訊 API 位址已變更，已清除音訊 API 金鑰。如需驗證請輸入音訊 API 金鑰。</translation>
+    </message>
+    <message>
+        <source>Found %1 models. Choose a model ID and save. The list may also include models that do not support text chat.</source>
+        <translation>已取得 %1 個模型，請選擇模型 ID 後儲存。清單也可能包含不支援文字聊天的模型。</translation>
+    </message>
+    <message>
+        <source>Found %1 models and selected the voice design model %2. Save to use it.</source>
+        <translation>已取得 %1 個模型，已選取音色設計模型 %2。儲存後生效。</translation>
+    </message>
+    <message>
+        <source>Found %1 models. The entered model is offered by this API; save to use it.</source>
+        <translation>已取得 %1 個模型。目前填寫的模型在此 API 中可用，儲存後生效。</translation>
+    </message>
+    <message>
+        <source>Found %1 models, but none looks like a voice design model. Check the address or enter the model ID manually.</source>
+        <translation>已取得 %1 個模型，但找不到音色設計模型。請檢查位址，或手動填寫模型 ID。</translation>
+    </message>
+    <message>
+        <source>AI API (OpenAI compatible)</source>
+        <translation>AI API（OpenAI 相容）</translation>
+    </message>
+    <message>
+        <source>Used by the text AI tools. Requests are sent only when you click an AI button. The API key is encrypted for your Windows account.</source>
+        <translation>供文字 AI 工具使用。僅在點擊 AI 按鈕時發出請求。金鑰使用目前 Windows 帳戶加密儲存。</translation>
+    </message>
+    <message>
+        <source>Voice API (MiMo VoiceDesign)</source>
+        <translation>音訊 API（MiMo 音色設計）</translation>
+    </message>
+    <message>
+        <source>Used by Voice Designer. Configure an independent Voice API URL and API key. Text AI keys are never inherited automatically.</source>
+        <translation>供音色設計使用。請設定獨立的音訊 API 位址與金鑰，不會自動繼承文字 AI 金鑰。</translation>
+    </message>
+    <message>
+        <source>API base URL</source>
+        <translation>API 基礎位址</translation>
+    </message>
+    <message>
+        <source>Model ID</source>
+        <translation>模型 ID</translation>
+    </message>
+    <message>
+        <source>API key</source>
+        <translation>API 金鑰</translation>
+    </message>
+    <message>
+        <source>Use the exact model ID, not the provider&apos;s product name.</source>
+        <translation>請填寫精確的模型 ID，而非服務供應商品牌名稱。</translation>
+    </message>
+    <message>
+        <source>Save API settings</source>
+        <translation>儲存 API 設定</translation>
+    </message>
+    <message>
+        <source>Fetch models or enter the provider&apos;s model ID</source>
+        <translation>取得模型或填寫服務供應商的模型 ID</translation>
+    </message>
+    <message>
+        <source>Reasoning effort</source>
+        <translation>思考強度</translation>
+    </message>
+    <message>
+        <source>Not applicable</source>
+        <translation>不適用</translation>
+    </message>
+    <message>
+        <source>More reasoning may improve accuracy and increase token use and waiting time. It does not guarantee a better answer.</source>
+        <translation>提高思考強度可能提升準確率，也會增加 token 消耗與等待時間，但不保證答案更準確。</translation>
+    </message>
+    <message>
+        <source>Reasoning effort is not verified for this interface and model; no effort parameter will be sent.</source>
+        <translation>尚未驗證此 API 與模型的思考強度支援，不會傳送強度參數。</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Fetch models</source>
+        <translation>取得模型</translation>
+    </message>
+    <message>
+        <source>Fetching models from the entered address. Only the API key is sent; no text is uploaded.</source>
+        <translation>正在從填寫的位址取得模型，僅傳送 API 金鑰，不上傳文字。</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsNavigationTab</name>
+    <message>
+        <source>Reset Navigation</source>
+        <translation>重設導覽</translation>
+    </message>
+    <message>
+        <source>Reset all category and tool visibility and order back to defaults?</source>
+        <translation>確定將所有分類與工具的顯示狀態和順序重設為預設值嗎？</translation>
+    </message>
+    <message>
+        <source>Customize Navigation &amp; Tool Order</source>
+        <translation>自訂導覽與工具排序</translation>
+    </message>
+    <message>
+        <source>Show, hide, or reorder categories and tools. Changes apply immediately to the sidebar and Home page and persist to navigation.json.</source>
+        <translation>自訂各分類與工具的顯示、隱藏與順序。變更立即生效至側邊欄與主頁，並永久儲存至 navigation.json。</translation>
+    </message>
+    <message>
+        <source>Categories</source>
+        <translation>分類群組</translation>
+    </message>
+    <message>
+        <source>Tools in selected category</source>
+        <translation>目前分類內的工具</translation>
+    </message>
+    <message>
+        <source>Show / Hide</source>
+        <translation>顯示 / 隱藏</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>上移</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>下移</translation>
+    </message>
+    <message>
+        <source>Reset defaults</source>
+        <translation>恢復預設</translation>
+    </message>
+    <message>
+        <source>Preview JSON</source>
+        <translation>預覽 JSON</translation>
+    </message>
+</context>
+<context>
+    <name>ShellStatusBar</name>
+    <message>
+        <source>Home</source>
+        <translation>主頁</translation>
+    </message>
+    <message>
+        <source>%1 MOD</source>
+        <translation>%1 模組</translation>
+    </message>
+    <message>
+        <source>LOCAL · OFFLINE</source>
+        <translation>本機 · 離線</translation>
+    </message>
+</context>
+<context>
+    <name>ThemeChoiceCard</name>
+    <message>
+        <source>Classic</source>
+        <translation>經典</translation>
+    </message>
+    <message>
+        <source>Workbench</source>
+        <translation>工作臺</translation>
+    </message>
+    <message>
+        <source>Top Nav</source>
+        <translation>頂欄導覽</translation>
+    </message>
+    <message>
+        <source>Rail + Drawer</source>
+        <translation>導軌 + 抽屜</translation>
+    </message>
+    <message>
+        <source>Inset Canvas</source>
+        <translation>內嵌畫布</translation>
     </message>
 </context>
 </TS>

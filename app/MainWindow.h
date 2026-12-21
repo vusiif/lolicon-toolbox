@@ -26,12 +26,15 @@ public:
     void openCommandPalette();
 protected:
     void showEvent(QShowEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
 private:
     QString populateNavigationGroups();
     void rebuildNavigationTree();
     void applyActiveThemeLayout();
+    void updateResponsiveShellLayout();
+    void updateSidebarToggleState();
     void syncChromeCurrentPage(const QString& pageId);
     void navigateToPageId(const QString& pageId);
     void retranslate();
@@ -58,5 +61,8 @@ private:
     ShellStatusBar* m_shellStatusBar = nullptr;
     QString m_activeShell = QStringLiteral("classic");
     QString m_lastAppliedHomeLayout;
+    int m_activeInsetRadius = 0;
     bool m_rebuildingNav = false;
+    bool m_workbenchSidebarVisible = true;
+    bool m_railDrawerUserExpanded = true;
 };

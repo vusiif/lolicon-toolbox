@@ -12,8 +12,10 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
+#include "theme/ThemeManifest.h"
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <dpapi.h>
@@ -245,14 +247,19 @@ void AppSettings::toggleToolPinned(const QString& id)
 }
 bool AppSettings::navigationExpanded() const { return m_store->value("Window/navigationExpanded", true).toBool(); }
 void AppSettings::setNavigationExpanded(const bool expanded) { m_store->setValue("Window/navigationExpanded", expanded); }
+bool AppSettings::workbenchSidebarVisible() const { return m_store->value("Window/workbenchSidebarVisible", true).toBool(); }
+void AppSettings::setWorkbenchSidebarVisible(const bool visible) { m_store->setValue("Window/workbenchSidebarVisible", visible); }
+bool AppSettings::railDrawerExpanded() const { return m_store->value("Window/railDrawerExpanded", true).toBool(); }
+void AppSettings::setRailDrawerExpanded(const bool expanded) { m_store->setValue("Window/railDrawerExpanded", expanded); }
 QString AppSettings::activeThemeId() const
 {
     const auto id = m_store->value("Appearance/uiTheme", QStringLiteral("classic")).toString().trimmed();
-    return id.isEmpty() ? QStringLiteral("classic") : id;
+    return theme::ThemeManifest::isValidId(id) ? id : QStringLiteral("classic");
 }
 void AppSettings::setActiveThemeId(const QString& id)
 {
-    const auto clean = id.trimmed().isEmpty() ? QStringLiteral("classic") : id.trimmed();
+    const auto trimmed = id.trimmed();
+    const auto clean = theme::ThemeManifest::isValidId(trimmed) ? trimmed : QStringLiteral("classic");
     if (activeThemeId() == clean) return;
     m_store->setValue("Appearance/uiTheme", clean);
     emit activeThemeChanged();
@@ -275,14 +282,28 @@ QString AppSettings::themesDirectory() const
 }
 QJsonObject AppSettings::navigationConfigJson() const
 {
-    const QString navPath = QDir(m_settingsDir).filePath(QStringLiteral("navigation.json"));
-    QFile file(navPath);
-    if (file.exists() && file.open(QIODevice::ReadOnly)) {
-        const auto doc = QJsonDocument::fromJson(file.readAll());
-        if (doc.isObject()) return doc.object();
+    if (!m_settingsDir.isEmpty()) {
+        const QString navPath = QDir(m_settingsDir).filePath(QStringLiteral("navigation.json"));
+        const QFileInfo info(navPath);
+        if (info.exists()) {
+            if (!info.isFile() || info.isSymLink() || info.size() > MaxNavigationBytes) {
+                return {};
+            }
+            QFile file(navPath);
+            if (!file.open(QIODevice::ReadOnly)) {
+                return {};
+            }
+            const QByteArray bytes = file.read(MaxNavigationBytes + 1);
+            file.close();
+            if (bytes.size() > MaxNavigationBytes) {
+                return {};
+            }
+            const auto doc = QJsonDocument::fromJson(bytes);
+            return doc.isObject() ? doc.object() : QJsonObject{};
+        }
     }
     const auto raw = m_store->value("Navigation/configJson").toByteArray();
-    if (!raw.isEmpty()) {
+    if (!raw.isEmpty() && raw.size() <= MaxNavigationBytes) {
         const auto doc = QJsonDocument::fromJson(raw);
         if (doc.isObject()) return doc.object();
     }
@@ -290,30 +311,40 @@ QJsonObject AppSettings::navigationConfigJson() const
 }
 bool AppSettings::hasNavigationConfig() const
 {
-    const QString navPath = QDir(m_settingsDir).filePath(QStringLiteral("navigation.json"));
-    return QFile::exists(navPath) || m_store->contains("Navigation/configJson");
+    const QString navPath = !m_settingsDir.isEmpty()
+        ? QDir(m_settingsDir).filePath(QStringLiteral("navigation.json"))
+        : QString{};
+    return (!navPath.isEmpty() && QFile::exists(navPath)) || m_store->contains("Navigation/configJson");
 }
-void AppSettings::setNavigationConfigJson(const QJsonObject& json)
+bool AppSettings::setNavigationConfigJson(const QJsonObject& json)
 {
     const QByteArray bytes = QJsonDocument(json).toJson(QJsonDocument::Indented);
-    if (!m_settingsDir.isEmpty()) {
-        QDir().mkpath(m_settingsDir);
-        const QString navPath = QDir(m_settingsDir).filePath(QStringLiteral("navigation.json"));
-        const QString tmpPath = navPath + QStringLiteral(".tmp");
-        QFile tmp(tmpPath);
-        if (tmp.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            if (tmp.write(bytes) == bytes.size()) {
-                tmp.close();
-                QFile::remove(navPath);
-                QFile::rename(tmpPath, navPath);
-            } else {
-                tmp.close();
-                QFile::remove(tmpPath);
-            }
-        }
+    if (bytes.size() > MaxNavigationBytes) {
+        return false;
     }
-    m_store->setValue("Navigation/configJson", QJsonDocument(json).toJson(QJsonDocument::Compact));
+    if (!m_settingsDir.isEmpty()) {
+        if (!QDir().mkpath(m_settingsDir)) {
+            return false;
+        }
+        const QString navPath = QDir(m_settingsDir).filePath(QStringLiteral("navigation.json"));
+        QSaveFile save(navPath);
+        if (!save.open(QIODevice::WriteOnly)) {
+            return false;
+        }
+        if (save.write(bytes) != bytes.size()) {
+            save.cancelWriting();
+            return false;
+        }
+        if (!save.commit()) {
+            return false;
+        }
+        // Keep navigation.json as the single source of truth once persisted.
+        m_store->remove("Navigation/configJson");
+    } else {
+        m_store->setValue("Navigation/configJson", QJsonDocument(json).toJson(QJsonDocument::Compact));
+    }
     emit navigationConfigChanged();
+    return true;
 }
 void AppSettings::clearNavigationConfig()
 {
@@ -411,12 +442,14 @@ bool AppSettings::setAiConfiguration(const ai::Configuration& config) {
 }
 QString AppSettings::defaultVoiceBaseUrl() { return QStringLiteral("https://api.xiaomimimo.com/v1"); }
 QString AppSettings::defaultVoiceModel() { return QStringLiteral("mimo-v2.5-tts-voicedesign"); }
-bool AppSettings::hasVoiceConfiguration() const { return m_store->contains("Voice/baseUrl"); }
+bool AppSettings::hasVoiceConfiguration() const {
+    return m_store->contains("Voice/baseUrl") || m_store->contains("Voice/protectedKey");
+}
 ai::Configuration AppSettings::voiceConfiguration() const {
-    // Until the voice API is saved once, keep the pre-split behaviour of reusing the
-    // text API address and key, but never its text model.
+    // Voice API credentials are strictly isolated from the text AI API.
     if (!hasVoiceConfiguration()) {
-        auto config = aiConfiguration();
+        ai::Configuration config;
+        config.baseUrl = defaultVoiceBaseUrl();
         config.model = defaultVoiceModel();
         return config;
     }

@@ -31,6 +31,7 @@ private slots:
 
 private:
     void retranslateUi();
+    void refreshThemeColors();
 
     QLabel* m_title = nullptr;
     QLabel* m_description = nullptr;
@@ -55,6 +56,7 @@ private:
     QTableWidget* m_statsTable = nullptr;
 
     DelimiterCheckResult m_lastResult;
+    int m_sampleIdx = 0;
 };
 
 } // namespace delimiter_tool

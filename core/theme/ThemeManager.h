@@ -57,6 +57,8 @@ private:
     QString m_activeAccentId;
     std::optional<ThemeManifest> m_previewTheme;
     QString m_previewAccentId;
+    mutable QString m_cachedQssText;
+    mutable bool m_cachedQssValid = false;
 };
 
 } // namespace theme

@@ -78,11 +78,12 @@ void TestAi::configuration() {
     file.close();
     QVERIFY(restored.setAiConfiguration({.baseUrl = "https://example.com/v1", .model = "model", .apiKey = ""}));
     QCOMPARE(AppSettings(path).aiConfiguration().apiKey, QString());
-    // An unsaved voice API borrows the text address and key, never the text model.
+    // An unsaved voice API never inherits the text AI URL or API key.
     QVERIFY(restored.setAiConfiguration({.baseUrl = "https://text.example.com/v1", .model = "text-model", .apiKey = fakeKey}));
     QVERIFY(!restored.hasVoiceConfiguration());
     auto voice = restored.voiceConfiguration();
-    QCOMPARE(voice.baseUrl, QString("https://text.example.com/v1")); QCOMPARE(voice.apiKey, fakeKey);
+    QCOMPARE(voice.baseUrl, AppSettings::defaultVoiceBaseUrl());
+    QVERIFY(voice.apiKey.isEmpty());
     QCOMPARE(voice.model, AppSettings::defaultVoiceModel());
     const QString voiceKey = "test-only-voice-key";
     QSignalSpy voiceChanged(&restored, &AppSettings::voiceConfigurationChanged), textChanged(&restored, &AppSettings::aiConfigurationChanged);

@@ -373,7 +373,12 @@ ImageMetrics ImageObfuscator::calculateMetrics(const QImage& img) {
     };
 }
 
-ObfuscationResult ImageObfuscator::obfuscate(const QImage& src, const ScrambleOptions& options) {
+ObfuscationResult ImageObfuscator::obfuscate(const QImage& src,
+                                             const ScrambleOptions& options,
+                                             const std::atomic_bool* cancel) {
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return {.success = false, .errorMessage = "Cancelled."};
+    }
     if (src.isNull() || src.width() <= 0 || src.height() <= 0) {
         return {.success = false, .errorMessage = "Input image is null or empty."};
     }
@@ -384,21 +389,24 @@ ObfuscationResult ImageObfuscator::obfuscate(const QImage& src, const ScrambleOp
     ObfuscationResult res;
     switch (options.algorithm) {
         case ScrambleAlgorithm::Tomato:
-            res = runTomato(src, options.doubleKey, false); break;
+            res = runTomato(src, options.doubleKey, false, cancel); break;
         case ScrambleAlgorithm::Block:
-            res = runBlock(src, options.stringKey, options.blockCount, false); break;
+            res = runBlock(src, options.stringKey, options.blockCount, false, cancel); break;
         case ScrambleAlgorithm::RowPixel:
-            res = runRowPixel(src, options.stringKey, false); break;
+            res = runRowPixel(src, options.stringKey, false, cancel); break;
         case ScrambleAlgorithm::PerPixel:
-            res = runPerPixel(src, options.stringKey, false); break;
+            res = runPerPixel(src, options.stringKey, false, cancel); break;
         case ScrambleAlgorithm::PicEncryptRow:
-            res = runPicEncryptRow(src, options.doubleKey, false); break;
+            res = runPicEncryptRow(src, options.doubleKey, false, cancel); break;
         case ScrambleAlgorithm::PicEncryptRowColumn:
-            res = runPicEncryptRowCol(src, options.doubleKey, false); break;
+            res = runPicEncryptRowCol(src, options.doubleKey, false, cancel); break;
         case ScrambleAlgorithm::LcgShuffle:
-            res = runLcgShuffle(src, options.stringKey, false); break;
+            res = runLcgShuffle(src, options.stringKey, false, cancel); break;
         default:
             return {.success = false, .errorMessage = "Unknown scramble algorithm."};
+    }
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return {.success = false, .errorMessage = "Cancelled."};
     }
     if (res.success && !res.resultImage.isNull()) {
         res.metrics = calculateMetrics(res.resultImage);
@@ -406,7 +414,12 @@ ObfuscationResult ImageObfuscator::obfuscate(const QImage& src, const ScrambleOp
     return res;
 }
 
-ObfuscationResult ImageObfuscator::deobfuscate(const QImage& src, const ScrambleOptions& options) {
+ObfuscationResult ImageObfuscator::deobfuscate(const QImage& src,
+                                               const ScrambleOptions& options,
+                                               const std::atomic_bool* cancel) {
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return {.success = false, .errorMessage = "Cancelled."};
+    }
     if (src.isNull() || src.width() <= 0 || src.height() <= 0) {
         return {.success = false, .errorMessage = "Input image is null or empty."};
     }
@@ -417,21 +430,24 @@ ObfuscationResult ImageObfuscator::deobfuscate(const QImage& src, const Scramble
     ObfuscationResult res;
     switch (options.algorithm) {
         case ScrambleAlgorithm::Tomato:
-            res = runTomato(src, options.doubleKey, true); break;
+            res = runTomato(src, options.doubleKey, true, cancel); break;
         case ScrambleAlgorithm::Block:
-            res = runBlock(src, options.stringKey, options.blockCount, true); break;
+            res = runBlock(src, options.stringKey, options.blockCount, true, cancel); break;
         case ScrambleAlgorithm::RowPixel:
-            res = runRowPixel(src, options.stringKey, true); break;
+            res = runRowPixel(src, options.stringKey, true, cancel); break;
         case ScrambleAlgorithm::PerPixel:
-            res = runPerPixel(src, options.stringKey, true); break;
+            res = runPerPixel(src, options.stringKey, true, cancel); break;
         case ScrambleAlgorithm::PicEncryptRow:
-            res = runPicEncryptRow(src, options.doubleKey, true); break;
+            res = runPicEncryptRow(src, options.doubleKey, true, cancel); break;
         case ScrambleAlgorithm::PicEncryptRowColumn:
-            res = runPicEncryptRowCol(src, options.doubleKey, true); break;
+            res = runPicEncryptRowCol(src, options.doubleKey, true, cancel); break;
         case ScrambleAlgorithm::LcgShuffle:
-            res = runLcgShuffle(src, options.stringKey, true); break;
+            res = runLcgShuffle(src, options.stringKey, true, cancel); break;
         default:
             return {.success = false, .errorMessage = "Unknown scramble algorithm."};
+    }
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return {.success = false, .errorMessage = "Cancelled."};
     }
     if (res.success && !res.resultImage.isNull()) {
         res.metrics = calculateMetrics(res.resultImage);
@@ -442,7 +458,7 @@ ObfuscationResult ImageObfuscator::deobfuscate(const QImage& src, const Scramble
 // ----------------------------------------------------------------------------
 // Algorithm 0: Tomato (Gilbert Curve)
 // ----------------------------------------------------------------------------
-ObfuscationResult ImageObfuscator::runTomato(const QImage& src, double key, bool decrypt) {
+ObfuscationResult ImageObfuscator::runTomato(const QImage& src, double key, bool decrypt, const std::atomic_bool* cancel) {
     QElapsedTimer timer;
     timer.start();
 
@@ -482,6 +498,9 @@ ObfuscationResult ImageObfuscator::runTomato(const QImage& src, double key, bool
 
     const size_t uw = static_cast<size_t>(w);
     for (size_t i = 0; i < n; ++i) {
+        if ((i & 0x3FFFu) == 0 && cancel && cancel->load(std::memory_order_relaxed)) {
+            return {.success = false, .errorMessage = "Cancelled.", .algorithm = ScrambleAlgorithm::Tomato};
+        }
         const QPoint srcPt = pts[i];
         const QPoint destPt = pts[(i + offset) % n];
         destBits[static_cast<size_t>(destPt.y()) * uw + static_cast<size_t>(destPt.x())] =
@@ -500,7 +519,7 @@ ObfuscationResult ImageObfuscator::runTomato(const QImage& src, double key, bool
 // ----------------------------------------------------------------------------
 // Algorithm 1: Block Scramble
 // ----------------------------------------------------------------------------
-ObfuscationResult ImageObfuscator::runBlock(const QImage& src, const QString& key, int blockCount, bool decrypt) {
+ObfuscationResult ImageObfuscator::runBlock(const QImage& src, const QString& key, int blockCount, bool decrypt, const std::atomic_bool* cancel) {
     QElapsedTimer timer;
     timer.start();
 
@@ -538,6 +557,7 @@ ObfuscationResult ImageObfuscator::runBlock(const QImage& src, const QString& ke
     auto worker = [&](int32_t begin, int32_t end) {
         if (!decrypt) {
             for (int32_t i = begin; i < end; ++i) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 for (int32_t j = 0; j < newHeight; ++j) {
                     const int32_t n = j;
                     int32_t m = (xArray[(n / blockHeight) % xBlocks] * blockWidth + i) % newWidth;
@@ -550,6 +570,7 @@ ObfuscationResult ImageObfuscator::runBlock(const QImage& src, const QString& ke
             }
         } else {
             for (int32_t i = begin; i < end; ++i) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 for (int32_t j = 0; j < newHeight; ++j) {
                     const int32_t n = j;
                     int32_t m = (xArray[(n / blockHeight) % xBlocks] * blockWidth + i) % newWidth;
@@ -564,6 +585,9 @@ ObfuscationResult ImageObfuscator::runBlock(const QImage& src, const QString& ke
     };
 
     runParallelWorkers(newWidth, worker);
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return {.success = false, .errorMessage = "Cancelled.", .algorithm = ScrambleAlgorithm::Block};
+    }
 
     return {
         .success = true,
@@ -577,7 +601,7 @@ ObfuscationResult ImageObfuscator::runBlock(const QImage& src, const QString& ke
 // ----------------------------------------------------------------------------
 // Algorithm 2: Row Pixel Scramble
 // ----------------------------------------------------------------------------
-ObfuscationResult ImageObfuscator::runRowPixel(const QImage& src, const QString& key, bool decrypt) {
+ObfuscationResult ImageObfuscator::runRowPixel(const QImage& src, const QString& key, bool decrypt, const std::atomic_bool* cancel) {
     QElapsedTimer timer;
     timer.start();
 
@@ -601,6 +625,7 @@ ObfuscationResult ImageObfuscator::runRowPixel(const QImage& src, const QString&
     auto worker = [&](int32_t begin, int32_t end) {
         if (!decrypt) {
             for (int32_t i = begin; i < end; ++i) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 for (int32_t j = 0; j < height; ++j) {
                     const int32_t m = xArray[(xArray[j % width] + i) % width];
                     const size_t rowOff = static_cast<size_t>(j) * uWidth;
@@ -609,6 +634,7 @@ ObfuscationResult ImageObfuscator::runRowPixel(const QImage& src, const QString&
             }
         } else {
             for (int32_t i = begin; i < end; ++i) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 for (int32_t j = 0; j < height; ++j) {
                     const int32_t m = xArray[(xArray[j % width] + i) % width];
                     const size_t rowOff = static_cast<size_t>(j) * uWidth;
@@ -619,6 +645,9 @@ ObfuscationResult ImageObfuscator::runRowPixel(const QImage& src, const QString&
     };
 
     runParallelWorkers(width, worker);
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return {.success = false, .errorMessage = "Cancelled.", .algorithm = ScrambleAlgorithm::RowPixel};
+    }
 
     return {
         .success = true,
@@ -632,7 +661,7 @@ ObfuscationResult ImageObfuscator::runRowPixel(const QImage& src, const QString&
 // ----------------------------------------------------------------------------
 // Algorithm 3: Per-Pixel Scramble
 // ----------------------------------------------------------------------------
-ObfuscationResult ImageObfuscator::runPerPixel(const QImage& src, const QString& key, bool decrypt) {
+ObfuscationResult ImageObfuscator::runPerPixel(const QImage& src, const QString& key, bool decrypt, const std::atomic_bool* cancel) {
     QElapsedTimer timer;
     timer.start();
 
@@ -657,6 +686,7 @@ ObfuscationResult ImageObfuscator::runPerPixel(const QImage& src, const QString&
     auto worker = [&](int32_t begin, int32_t end) {
         if (!decrypt) {
             for (int32_t i = begin; i < end; ++i) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 for (int32_t j = 0; j < height; ++j) {
                     const int32_t m = xArray[(xArray[j % width] + i) % width];
                     const int32_t n = yArray[(yArray[m % height] + j) % height];
@@ -666,6 +696,7 @@ ObfuscationResult ImageObfuscator::runPerPixel(const QImage& src, const QString&
             }
         } else {
             for (int32_t i = begin; i < end; ++i) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 for (int32_t j = 0; j < height; ++j) {
                     const int32_t m = xArray[(xArray[j % width] + i) % width];
                     const int32_t n = yArray[(yArray[m % height] + j) % height];
@@ -677,6 +708,9 @@ ObfuscationResult ImageObfuscator::runPerPixel(const QImage& src, const QString&
     };
 
     runParallelWorkers(width, worker);
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return {.success = false, .errorMessage = "Cancelled.", .algorithm = ScrambleAlgorithm::PerPixel};
+    }
 
     return {
         .success = true,
@@ -690,7 +724,7 @@ ObfuscationResult ImageObfuscator::runPerPixel(const QImage& src, const QString&
 // ----------------------------------------------------------------------------
 // Algorithm 4: PicEncrypt Row Scramble
 // ----------------------------------------------------------------------------
-ObfuscationResult ImageObfuscator::runPicEncryptRow(const QImage& src, double key, bool decrypt) {
+ObfuscationResult ImageObfuscator::runPicEncryptRow(const QImage& src, double key, bool decrypt, const std::atomic_bool* cancel) {
     QElapsedTimer timer;
     timer.start();
 
@@ -714,6 +748,7 @@ ObfuscationResult ImageObfuscator::runPicEncryptRow(const QImage& src, double ke
     auto worker = [&](int32_t begin, int32_t end) {
         if (!decrypt) {
             for (int32_t i = begin; i < end; ++i) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 const int32_t m = positions[i];
                 for (int32_t j = 0; j < height; ++j) {
                     const size_t rowOff = static_cast<size_t>(j) * uWidth;
@@ -722,6 +757,7 @@ ObfuscationResult ImageObfuscator::runPicEncryptRow(const QImage& src, double ke
             }
         } else {
             for (int32_t i = begin; i < end; ++i) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 const int32_t m = positions[i];
                 for (int32_t j = 0; j < height; ++j) {
                     const size_t rowOff = static_cast<size_t>(j) * uWidth;
@@ -732,6 +768,9 @@ ObfuscationResult ImageObfuscator::runPicEncryptRow(const QImage& src, double ke
     };
 
     runParallelWorkers(width, worker);
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return {.success = false, .errorMessage = "Cancelled.", .algorithm = ScrambleAlgorithm::PicEncryptRow};
+    }
 
     return {
         .success = true,
@@ -745,7 +784,7 @@ ObfuscationResult ImageObfuscator::runPicEncryptRow(const QImage& src, double ke
 // ----------------------------------------------------------------------------
 // Algorithm 5: PicEncrypt Row + Column Scramble
 // ----------------------------------------------------------------------------
-ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double key, bool decrypt) {
+ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double key, bool decrypt, const std::atomic_bool* cancel) {
     QElapsedTimer timer;
     timer.start();
 
@@ -790,6 +829,7 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
         // Encrypt: Row pass (src -> working), then Col pass (working -> dest)
         auto rowWorker = [&](int32_t rBegin, int32_t rEnd) {
             for (int32_t j = rBegin; j < rEnd; ++j) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 const auto pos = generateLogisticPositions(rowSeeds[j], width);
                 const size_t offset = static_cast<size_t>(j) * uWidth;
                 for (int32_t i = 0; i < width; ++i) {
@@ -798,9 +838,13 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
             }
         };
         runParallelWorkers(height, rowWorker);
+        if (cancel && cancel->load(std::memory_order_relaxed)) {
+            return {.success = false, .errorMessage = "Cancelled.", .algorithm = ScrambleAlgorithm::PicEncryptRowColumn};
+        }
 
         auto colWorker = [&](int32_t cBegin, int32_t cEnd) {
             for (int32_t i = cBegin; i < cEnd; ++i) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 const auto pos = generateLogisticPositions(colSeeds[i], height);
                 const size_t ui = static_cast<size_t>(i);
                 for (int32_t j = 0; j < height; ++j) {
@@ -814,6 +858,7 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
         // Decrypt: Col pass first (src -> working), then Row pass (working -> dest)
         auto colWorker = [&](int32_t cBegin, int32_t cEnd) {
             for (int32_t i = cBegin; i < cEnd; ++i) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 const auto pos = generateLogisticPositions(colSeeds[i], height);
                 const size_t ui = static_cast<size_t>(i);
                 for (int32_t j = 0; j < height; ++j) {
@@ -823,9 +868,13 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
             }
         };
         runParallelWorkers(width, colWorker);
+        if (cancel && cancel->load(std::memory_order_relaxed)) {
+            return {.success = false, .errorMessage = "Cancelled.", .algorithm = ScrambleAlgorithm::PicEncryptRowColumn};
+        }
 
         auto rowWorker = [&](int32_t rBegin, int32_t rEnd) {
             for (int32_t j = rBegin; j < rEnd; ++j) {
+                if (cancel && cancel->load(std::memory_order_relaxed)) return;
                 const auto pos = generateLogisticPositions(rowSeeds[j], width);
                 const size_t offset = static_cast<size_t>(j) * uWidth;
                 for (int32_t i = 0; i < width; ++i) {
@@ -834,6 +883,9 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
             }
         };
         runParallelWorkers(height, rowWorker);
+    }
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return {.success = false, .errorMessage = "Cancelled.", .algorithm = ScrambleAlgorithm::PicEncryptRowColumn};
     }
 
     return {
@@ -848,7 +900,7 @@ ObfuscationResult ImageObfuscator::runPicEncryptRowCol(const QImage& src, double
 // ----------------------------------------------------------------------------
 // Algorithm 6: LCG In-Place Zero-Copy Shuffle
 // ----------------------------------------------------------------------------
-ObfuscationResult ImageObfuscator::runLcgShuffle(const QImage& src, const QString& key, bool decrypt) {
+ObfuscationResult ImageObfuscator::runLcgShuffle(const QImage& src, const QString& key, bool decrypt, const std::atomic_bool* cancel) {
     QElapsedTimer timer;
     timer.start();
 
@@ -873,6 +925,9 @@ ObfuscationResult ImageObfuscator::runLcgShuffle(const QImage& src, const QStrin
     if (!decrypt) {
         // Forward Fisher-Yates
         for (int32_t i = total - 1; i > 0; --i) {
+            if ((i & 0xFFFF) == 0 && cancel && cancel->load(std::memory_order_relaxed)) {
+                return {.success = false, .errorMessage = "Cancelled.", .algorithm = ScrambleAlgorithm::LcgShuffle};
+            }
             const int32_t j = rng.nextInt(i + 1);
             std::swap(pixels[i], pixels[j]);
         }
@@ -880,9 +935,15 @@ ObfuscationResult ImageObfuscator::runLcgShuffle(const QImage& src, const QStrin
         // Reverse Fisher-Yates
         std::vector<int32_t> swapIndices(total);
         for (int32_t i = total - 1; i > 0; --i) {
+            if ((i & 0xFFFF) == 0 && cancel && cancel->load(std::memory_order_relaxed)) {
+                return {.success = false, .errorMessage = "Cancelled.", .algorithm = ScrambleAlgorithm::LcgShuffle};
+            }
             swapIndices[i] = rng.nextInt(i + 1);
         }
         for (int32_t i = 1; i < total; ++i) {
+            if ((i & 0xFFFF) == 0 && cancel && cancel->load(std::memory_order_relaxed)) {
+                return {.success = false, .errorMessage = "Cancelled.", .algorithm = ScrambleAlgorithm::LcgShuffle};
+            }
             const int32_t j = swapIndices[i];
             std::swap(pixels[i], pixels[j]);
         }

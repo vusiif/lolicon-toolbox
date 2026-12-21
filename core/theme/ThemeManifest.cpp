@@ -123,24 +123,33 @@ QString lookupLocalized(const QMap<QString, QString>& map, const QString& locale
         return fallback;
     }
     if (!locale.isEmpty()) {
-        if (const auto it = map.constFind(locale); it != map.cend() && !it.value().isEmpty()) {
-            return it.value();
-        }
-        QString alt = locale;
-        if (alt.contains(u'-')) {
-            alt.replace(u'-', u'_');
-        } else if (alt.contains(u'_')) {
-            alt.replace(u'_', u'-');
-        }
-        if (const auto it = map.constFind(alt); it != map.cend() && !it.value().isEmpty()) {
-            return it.value();
-        }
-        const int sep = std::max(locale.indexOf(u'_'), locale.indexOf(u'-'));
-        if (sep > 0) {
-            const QString lang = locale.left(sep);
-            if (const auto it = map.constFind(lang); it != map.cend() && !it.value().isEmpty()) {
+        QString normalized = locale;
+        normalized.replace(u'-', u'_');
+        const auto tryLookup = [&](const QString& key) -> QString {
+            if (const auto it = map.constFind(key); it != map.cend() && !it.value().isEmpty()) {
                 return it.value();
             }
+            QString dashed = key;
+            dashed.replace(u'_', u'-');
+            if (dashed != key) {
+                if (const auto it = map.constFind(dashed); it != map.cend() && !it.value().isEmpty()) {
+                    return it.value();
+                }
+            }
+            return {};
+        };
+
+        QString current = normalized;
+        while (!current.isEmpty()) {
+            const QString hit = tryLookup(current);
+            if (!hit.isEmpty()) {
+                return hit;
+            }
+            const int lastSep = current.lastIndexOf(u'_');
+            if (lastSep <= 0) {
+                break;
+            }
+            current = current.left(lastSep);
         }
     }
     if (const auto it = map.constFind(QStringLiteral("en")); it != map.cend() && !it.value().isEmpty()) {
@@ -182,12 +191,17 @@ ThemePalette ThemePalette::withAccent(const QColor& accent, const QColor& hover,
 
     const QColor lightText(255, 255, 255);
     const QColor darkText(0x14, 0x14, 0x18);
+    const double lightPrimary = ThemeColorMath::contrastRatio(lightText, copy.primary);
+    const double darkPrimary = ThemeColorMath::contrastRatio(darkText, copy.primary);
+    const double lightMin = std::min(lightPrimary, ThemeColorMath::contrastRatio(lightText, copy.primaryHover));
+    const double darkMin = std::min(darkPrimary, ThemeColorMath::contrastRatio(darkText, copy.primaryHover));
     const QColor preferredPrimaryText =
-        ThemeColorMath::contrastRatio(lightText, copy.primary) >=
-                ThemeColorMath::contrastRatio(darkText, copy.primary)
-            ? lightText
-            : darkText;
+        (lightMin != darkMin) ? (lightMin > darkMin ? lightText : darkText)
+                              : (lightPrimary >= darkPrimary ? lightText : darkText);
     copy.primaryText = ThemeColorMath::ensureContrast(preferredPrimaryText, copy.primary, 4.5);
+    if (ThemeColorMath::contrastRatio(copy.primaryText, copy.primaryHover) < 4.5) {
+        copy.primaryHover = ThemeColorMath::ensureContrast(copy.primaryHover, copy.primaryText, 4.5);
+    }
 
     copy.primaryTint = ThemeColorMath::blend(copy.surfaceBg, copy.primary, dark ? 0.22 : 0.12);
     const QColor tintSeed = dark ? copy.primary.lighter(120).toRgb() : copy.primary.darker(120).toRgb();
@@ -345,6 +359,12 @@ ThemePalette ThemeManifest::effectivePalette(bool isDark, const QString& accentI
     }
     for (const auto& preset : accents) {
         if (preset.id == accentId) {
+            const QColor accentColor = isDark ? preset.dark : preset.light;
+            if (accentColor.isValid() &&
+                accentColor.toRgb().name(QColor::HexRgb).compare(
+                    base.primary.toRgb().name(QColor::HexRgb), Qt::CaseInsensitive) == 0) {
+                return base;
+            }
             return isDark ? base.withAccent(preset.dark, preset.darkHover, true)
                           : base.withAccent(preset.light, preset.lightHover, false);
         }

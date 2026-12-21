@@ -1,4 +1,5 @@
 #include "CharacterArtPage.h"
+#include "../common/ImagePreviewHelpers.h"
 #include "UiTheme.h"
 #include "services/AppSettings.h"
 #include <ElaPushButton.h>
@@ -8,6 +9,7 @@
 #include <ElaLineEdit.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaScrollArea.h>
+#include <ElaFlowLayout.h>
 #include <ElaTheme.h>
 #include <QApplication>
 #include <QClipboard>
@@ -20,16 +22,27 @@
 #include <QPainter>
 #include <QBuffer>
 #include <QEvent>
+#include <QResizeEvent>
 #include <QSignalBlocker>
 #include <QtConcurrentRun>
 
 class ArtCanvas : public QWidget {
 public:
-    using QWidget::QWidget;
+    explicit ArtCanvas(QWidget* parent = nullptr) : QWidget(parent) {
+        ui::onThemeChanged(this, [this] { update(); });
+    }
     void setImage(const QImage& image) { m_image = image; updateSize(); }
     void setZoom(const int percent) { m_zoom = percent / 100.0; updateSize(); }
 protected:
-    void paintEvent(QPaintEvent*) override { QPainter painter(this); painter.fillRect(rect(), Qt::white); painter.scale(m_zoom, m_zoom); painter.drawImage(0, 0, m_image); }
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        const auto pal = ui::activePalette();
+        painter.fillRect(rect(), m_image.isNull() ? pal.wellBg : pal.surfaceBg);
+        if (!m_image.isNull()) {
+            painter.scale(m_zoom, m_zoom);
+            painter.drawImage(0, 0, m_image);
+        }
+    }
 private:
     void updateSize() { setFixedSize(m_image.isNull() ? QSize(1, 1) : QSize(qRound(m_image.width() * m_zoom), qRound(m_image.height() * m_zoom))); update(); }
     QImage m_image; double m_zoom = 1;
@@ -50,9 +63,9 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     m_open = button("artOpen"); m_generate = button("artGenerate"); ui::primaryButton(m_generate);
     m_aiPolish = button("artAiPolish"); m_stop = button("artCancel"); m_clear = button("artClear");
     m_copy = button("artCopy"); m_txt = button("artSaveText"); m_png = button("artSavePng");
-    auto* actions = new QHBoxLayout;
+    auto* actions = new ElaFlowLayout(0, 8, 6);
+    actions->setIsAnimation(false);
     for (auto* b : {m_open, m_generate, m_aiPolish, m_stop, m_clear}) actions->addWidget(b);
-    actions->addStretch();
 
     auto label = [content] { return ui::label({}, 10, ui::Tone::Secondary, content); };
     m_modeLabel = label();
@@ -67,7 +80,8 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     for (const auto& palette : m_font.palettes) m_palette->addItem({}, palette.id);
     m_palette->addItem(QString(), QStringLiteral("custom"));
     m_custom = new ElaLineEdit(content); m_custom->setObjectName("artCustomCharacters"); m_custom->setMaxLength(2048);
-    m_custom->setText(QStringLiteral("春夏秋冬山水风月")); m_customLabel = label();
+    m_lastDefaultCustom = tr("春夏秋冬山水风月");
+    m_custom->setText(m_lastDefaultCustom); m_customLabel = label();
     m_includeSpace = new QCheckBox(content); m_includeSpace->setObjectName("artIncludeSpace"); m_includeSpace->setChecked(true);
 
     m_autoThreshold = new QCheckBox(content); m_autoThreshold->setObjectName("artAutoThreshold"); m_autoThreshold->setChecked(true);
@@ -79,7 +93,8 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     m_silhouetteLabel = label();
     m_silhouetteText = new ElaPlainTextEdit(content); m_silhouetteText->setObjectName("artSilhouetteText");
     m_silhouetteText->setFixedHeight(88);
-    m_silhouetteText->setPlainText(QStringLiteral("春风吹过山谷，云影落在清溪之上。远峰如墨，近树含烟，岁月静静流淌在字里行间。"));
+    m_lastDefaultSilhouette = tr("春风吹过山谷，云影落在清溪之上。远峰如墨，近树含烟，岁月静静流淌在字里行间。");
+    m_silhouetteText->setPlainText(m_lastDefaultSilhouette);
 
     m_fluencyLabel = label();
     m_fluency = new ElaDoubleSpinBox(content); m_fluency->setObjectName("artFluency");
@@ -114,6 +129,8 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     m_columnsLabel = label(); m_paletteLabel = label(); m_brightnessLabel = label(); m_contrastLabel = label(); m_zoomLabel = label();
 
     m_form = new QFormLayout;
+    m_form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    m_form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     m_form->addRow(m_modeLabel, m_mode);
     m_form->addRow(m_columnsLabel, m_columns);
     m_form->addRow(m_paletteLabel, m_palette);
@@ -134,12 +151,46 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     m_form->addRow(m_zoomLabel, m_zoom);
     m_form->addRow(m_invert);
 
-    m_sourcePreview = new QLabel(content); m_sourcePreview->setObjectName("artSourcePreview"); m_sourcePreview->setAlignment(Qt::AlignCenter); m_sourcePreview->setFixedSize(160, 160);
-    auto* options = new QHBoxLayout; options->addLayout(m_form, 1); options->addWidget(m_sourcePreview);
-    auto* preview = new ElaScrollArea(content); preview->setObjectName("artPreview"); preview->setMinimumHeight(240); preview->setWidgetResizable(false);
-    m_canvas = new ArtCanvas(preview); preview->setWidget(m_canvas); m_canvas->setImage({});
-    auto* exports = new QHBoxLayout; for (auto* b : {m_copy, m_txt, m_png}) exports->addWidget(b); exports->addStretch();
-    layout->addWidget(m_title); layout->addWidget(m_hint); layout->addLayout(actions); layout->addWidget(m_info); layout->addLayout(options); layout->addWidget(preview); layout->addLayout(exports); layout->addWidget(m_status); layout->addStretch();
+    m_sourcePreview = new QLabel(content);
+    m_sourcePreview->setObjectName("artSourcePreview");
+    m_sourcePreview->setAlignment(Qt::AlignCenter);
+    m_sourcePreview->setFixedSize(160, 160);
+    image_common::styleThumbnailPreview(m_sourcePreview);
+    m_optionsLayout = new QBoxLayout(QBoxLayout::LeftToRight);
+    m_optionsLayout->setSpacing(12);
+    m_optionsLayout->addLayout(m_form, 1);
+    m_optionsLayout->addWidget(m_sourcePreview, 0, Qt::AlignTop | Qt::AlignHCenter);
+    auto* preview = new ElaScrollArea(content);
+    preview->setObjectName("artPreview");
+    preview->setFrameShape(QFrame::NoFrame);
+    preview->setMinimumHeight(200);
+    preview->setMaximumHeight(420);
+    preview->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    preview->setWidgetResizable(false);
+    preview->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    preview->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    const auto stylePreviewArea = [preview] {
+        const auto pal = ui::activePalette();
+        const auto metrics = ui::activeMetrics();
+        preview->setStyleSheet(QStringLiteral(
+                                   "#artPreview { background-color: %1; border: %2px solid %3; border-radius: %4px; }")
+                                   .arg(pal.wellBg.name(QColor::HexArgb))
+                                   .arg(std::max(1, metrics.borderWidth))
+                                   .arg(pal.border.name(QColor::HexArgb))
+                                   .arg(std::max(0, metrics.radiusMd)));
+        if (auto* vp = preview->viewport()) {
+            vp->setStyleSheet(QStringLiteral("background-color: %1;").arg(pal.wellBg.name(QColor::HexArgb)));
+        }
+    };
+    stylePreviewArea();
+    ui::onThemeChanged(preview, stylePreviewArea);
+    m_canvas = new ArtCanvas(preview);
+    preview->setWidget(m_canvas);
+    m_canvas->setImage({});
+    auto* exports = new ElaFlowLayout(0, 8, 6);
+    exports->setIsAnimation(false);
+    for (auto* b : {m_copy, m_txt, m_png}) exports->addWidget(b);
+    layout->addWidget(m_title); layout->addWidget(m_hint); layout->addLayout(actions); layout->addWidget(m_info); layout->addLayout(m_optionsLayout); layout->addWidget(preview); layout->addLayout(exports); layout->addWidget(m_status); layout->addStretch();
 
     connect(m_open, &ElaPushButton::clicked, this, [this] { if (const auto path = QFileDialog::getOpenFileName(this, tr("Open image"), {}, tr("Images (*.png *.jpg *.jpeg)")); !path.isEmpty()) openImage(path); });
     connect(m_generate, &ElaPushButton::clicked, this, &CharacterArtPage::generate);
@@ -664,6 +715,30 @@ void CharacterArtPage::retranslate() {
     if (m_aiStyle->count() > 1) m_aiStyle->setItemText(1, tr("Modern poetry"));
     if (m_aiStyle->count() > 2) m_aiStyle->setItemText(2, tr("Classical literary"));
     if (m_aiStyle->count() > 3) m_aiStyle->setItemText(3, tr("Light essay"));
+
+    const QString newDefaultCustom = tr("春夏秋冬山水风月");
+    if (m_custom && m_custom->text() == m_lastDefaultCustom && m_lastDefaultCustom != newDefaultCustom) {
+        const QSignalBlocker blocker(m_custom);
+        m_custom->setText(newDefaultCustom);
+    }
+    m_lastDefaultCustom = newDefaultCustom;
+
+    const QString newDefaultSilhouette = tr("春风吹过山谷，云影落在清溪之上。远峰如墨，近树含烟，岁月静静流淌在字里行间。");
+    if (m_silhouetteText && m_silhouetteText->toPlainText() == m_lastDefaultSilhouette && m_lastDefaultSilhouette != newDefaultSilhouette) {
+        const QSignalBlocker blocker(m_silhouetteText);
+        m_silhouetteText->setPlainText(newDefaultSilhouette);
+    }
+    m_lastDefaultSilhouette = newDefaultSilhouette;
 }
 
 void CharacterArtPage::changeEvent(QEvent* event) { ToolPage::changeEvent(event); if (event->type() == QEvent::LanguageChange) { retranslate(); refresh(); } }
+
+void CharacterArtPage::resizeEvent(QResizeEvent* event) {
+    ToolPage::resizeEvent(event);
+    if (m_optionsLayout) {
+        const auto dir = event->size().width() >= 760 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom;
+        if (m_optionsLayout->direction() != dir) {
+            m_optionsLayout->setDirection(dir);
+        }
+    }
+}

@@ -2,6 +2,7 @@
 #include "RenameTypes.h"
 #include <QStringList>
 #include <QList>
+#include <atomic>
 
 namespace batch_rename {
 
@@ -20,7 +21,7 @@ public:
     static QList<FileRenameItem> generatePreview(const QStringList& filePaths, const RenameRule& rule);
 
     // Execute rename operation with two-stage temporary swap to prevent circular collision
-    static RenameBatchResult execute(QList<FileRenameItem>& items);
+    static RenameBatchResult execute(QList<FileRenameItem>& items, const std::atomic_bool* cancel = nullptr);
 
     // Rollback previous rename operation
     static RenameRollbackResult rollback(const QList<RenameHistoryEntry>& history);

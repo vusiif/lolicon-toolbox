@@ -33,6 +33,7 @@
 #include <QTabWidget>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QtConcurrentRun>
 
 namespace batch_rename {
 
@@ -70,7 +71,13 @@ QString renamePathKey(const QString& normalizedPath) {
 #endif
 }
 
-void collectFilesFromDirectory(const QString& rootDir, QStringList& outPaths, int maxCount) {
+void collectFilesFromDirectory(const QString& rootDir,
+                               QStringList& outPaths,
+                               int maxCount,
+                               const std::atomic_bool* cancel = nullptr) {
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        return;
+    }
     const QFileInfo rootInfo(rootDir);
     if (!rootInfo.exists() || !rootInfo.isDir() || rootInfo.isSymLink() || rootInfo.isJunction()) {
         return;
@@ -85,13 +92,16 @@ void collectFilesFromDirectory(const QString& rootDir, QStringList& outPaths, in
     queue.append(rootInfo.absoluteFilePath());
 
     for (qsizetype q = 0; q < queue.size() && outPaths.size() < maxCount; ++q) {
+        if (cancel && cancel->load(std::memory_order_relaxed)) {
+            return;
+        }
         const QDir dir(queue[q]);
         const QFileInfoList entries = dir.entryInfoList(
             QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot,
             QDir::DirsFirst | QDir::Name);
         for (const QFileInfo& info : entries) {
-            if (outPaths.size() >= maxCount) {
-                break;
+            if (outPaths.size() >= maxCount || (cancel && cancel->load(std::memory_order_relaxed))) {
+                return;
             }
             if (info.isSymLink() || info.isJunction()) {
                 continue;
@@ -110,6 +120,28 @@ void collectFilesFromDirectory(const QString& rootDir, QStringList& outPaths, in
     }
 }
 
+void applyStatusForeground(QTableWidgetItem* item, RenameItemStatus status) {
+    if (!item) return;
+    const auto pal = ui::activePalette();
+    switch (status) {
+    case RenameItemStatus::Conflict:
+    case RenameItemStatus::InvalidChars:
+    case RenameItemStatus::Error:
+        item->setForeground(QBrush(pal.danger));
+        break;
+    case RenameItemStatus::Success:
+        item->setForeground(QBrush(pal.success));
+        break;
+    case RenameItemStatus::Reverted:
+        item->setForeground(QBrush(pal.primary));
+        break;
+    case RenameItemStatus::Ready:
+    default:
+        item->setData(Qt::ForegroundRole, QVariant());
+        break;
+    }
+}
+
 void setFormLabelText(QFormLayout* form, QWidget* field, const QString& text) {
     if (!form || !field) return;
     if (auto* label = qobject_cast<QLabel*>(form->labelForField(field))) {
@@ -124,7 +156,95 @@ RenamePage::RenamePage(QWidget* parent)
     setObjectName("batchRenamePage");
     setAcceptDrops(true);
     setupUi();
+
+    m_scanWatcher = new QFutureWatcher<QStringList>(this);
+    connect(m_scanWatcher, &QFutureWatcher<QStringList>::finished, this, [this] {
+        const bool cancelled = m_cancelToken && m_cancelToken->load(std::memory_order_relaxed);
+        const QStringList foundFiles = m_scanWatcher->result();
+        m_cancelToken.reset();
+        setBusy(false);
+        if (cancelled) {
+            m_statusSummaryLabel->setText(tr("Folder scan cancelled."));
+            ui::setTone(m_statusSummaryLabel, ui::Tone::Secondary);
+            return;
+        }
+        if (!foundFiles.isEmpty()) {
+            addFilesToList(foundFiles);
+        } else {
+            refreshPreview();
+        }
+    });
+
+    m_execWatcher = new QFutureWatcher<ExecutionOutcome>(this);
+    connect(m_execWatcher, &QFutureWatcher<ExecutionOutcome>::finished, this, [this] {
+        const ExecutionOutcome outcome = m_execWatcher->result();
+        m_cancelToken.reset();
+        m_previewItems = outcome.items;
+        const auto& result = outcome.result;
+        m_lastHistory = result.history;
+
+        QStringList newPaths;
+        newPaths.reserve(m_previewItems.size());
+        for (const auto& item : m_previewItems) {
+            newPaths.append(item.originalPath);
+        }
+        m_filePaths = newPaths;
+
+        setBusy(false);
+        m_undoBtn->setEnabled(!m_lastHistory.isEmpty());
+
+        m_previewTable->setRowCount(m_previewItems.size());
+        for (int i = 0; i < m_previewItems.size(); ++i) {
+            const auto& item = m_previewItems.at(i);
+            if (auto* origItem = m_previewTable->item(i, 1)) {
+                origItem->setText(item.originalName);
+                origItem->setToolTip(QDir::toNativeSeparators(item.originalPath));
+            }
+            if (auto* statusItem = m_previewTable->item(i, 3)) {
+                if (item.status == RenameItemStatus::Success) {
+                    statusItem->setText(tr("Success"));
+                } else if (item.status == RenameItemStatus::Ready) {
+                    statusItem->setText(tr("Ready"));
+                } else {
+                    statusItem->setText(tr("Error: %1").arg(item.statusMessage));
+                }
+                applyStatusForeground(statusItem, item.status);
+                statusItem->setToolTip(statusItem->text());
+            }
+        }
+
+        if (outcome.cancelled) {
+            m_statusSummaryLabel->setText(tr("Batch rename cancelled. Completed items were rolled back where possible."));
+            ui::setTone(m_statusSummaryLabel, m_lastHistory.isEmpty() ? ui::Tone::Secondary : ui::Tone::Danger);
+        } else {
+            m_statusSummaryLabel->setText(tr("Batch rename completed! Successfully renamed: %1 / %2 file(s).")
+                                              .arg(result.successCount)
+                                              .arg(result.totalCount));
+            ui::setTone(m_statusSummaryLabel, result.failCount == 0 ? ui::Tone::Success : ui::Tone::Danger);
+        }
+        m_executeBtn->setEnabled(false);
+    });
+
+    ui::onThemeChanged(this, [this] { refreshTableColors(); });
     retranslateUi();
+}
+
+RenamePage::~RenamePage() {
+    if (m_cancelToken) {
+        m_cancelToken->store(true, std::memory_order_relaxed);
+    }
+    if (m_scanWatcher) {
+        m_scanWatcher->disconnect(this);
+        if (m_scanWatcher->isRunning()) {
+            m_scanWatcher->waitForFinished();
+        }
+    }
+    if (m_execWatcher) {
+        m_execWatcher->disconnect(this);
+        if (m_execWatcher->isRunning()) {
+            m_execWatcher->waitForFinished();
+        }
+    }
 }
 
 void RenamePage::setupUi() {
@@ -345,9 +465,14 @@ void RenamePage::setupUi() {
     m_executeBtn->setObjectName("renameExecute");
     ui::primaryButton(m_executeBtn);
     m_executeBtn->setEnabled(false);
+    m_cancelBtn = new ElaPushButton(footer);
+    m_cancelBtn->setObjectName("renameCancel");
+    m_cancelBtn->setEnabled(false);
+    m_cancelBtn->setVisible(false);
     m_undoBtn = new ElaPushButton(footer);
     m_undoBtn->setEnabled(false);
     commitActions->addWidget(m_executeBtn);
+    commitActions->addWidget(m_cancelBtn);
     commitActions->addWidget(m_undoBtn);
     footerLayout->addLayout(commitActions);
     outerLayout->addWidget(footer);
@@ -385,6 +510,7 @@ void RenamePage::setupUi() {
     connect(m_moveDownBtn, &ElaPushButton::clicked, this, &RenamePage::onMoveDownClicked);
 
     connect(m_executeBtn, &ElaPushButton::clicked, this, &RenamePage::onExecuteClicked);
+    connect(m_cancelBtn, &ElaPushButton::clicked, this, &RenamePage::onCancelClicked);
     connect(m_undoBtn, &ElaPushButton::clicked, this, &RenamePage::onUndoClicked);
 }
 
@@ -458,6 +584,7 @@ void RenamePage::retranslateUi() {
     m_clearBtn->setText(tr("Clear All"));
 
     m_executeBtn->setText(tr("Rename All"));
+    m_cancelBtn->setText(tr("Cancel"));
     m_undoBtn->setText(tr("Undo Rename"));
 
     QStringList headers = {
@@ -524,15 +651,66 @@ void RenamePage::onAddFilesClicked() {
 }
 
 void RenamePage::onAddFolderClicked() {
+    if (m_busy) return;
     const QString dir = QFileDialog::getExistingDirectory(
         this, tr("Select Folder to Add"), {}, QFileDialog::ShowDirsOnly);
     if (!dir.isEmpty()) {
-        QStringList foundFiles;
-        collectFilesFromDirectory(dir, foundFiles, kMaxCollectedFiles);
-        if (!foundFiles.isEmpty()) {
-            addFilesToList(foundFiles);
-        }
+        startDirectoryScan({dir});
     }
+}
+
+void RenamePage::startDirectoryScan(const QStringList& dirs, const QStringList& directFiles) {
+    if (m_busy || !m_scanWatcher) return;
+    m_cancelToken = std::make_shared<std::atomic_bool>(false);
+    const auto token = m_cancelToken;
+    setBusy(true, tr("Scanning folder..."));
+    m_scanWatcher->setFuture(QtConcurrent::run([dirs, directFiles, token]() {
+        QStringList found = directFiles;
+        for (const auto& dir : dirs) {
+            if (found.size() >= kMaxCollectedFiles || token->load(std::memory_order_relaxed)) {
+                break;
+            }
+            collectFilesFromDirectory(dir, found, kMaxCollectedFiles, token.get());
+        }
+        return found;
+    }));
+}
+
+void RenamePage::setBusy(bool busy, const QString& statusText) {
+    m_busy = busy;
+    m_addFilesBtn->setEnabled(!busy);
+    m_addFolderBtn->setEnabled(!busy);
+    m_ruleTabs->setEnabled(!busy);
+    if (m_cancelBtn) {
+        m_cancelBtn->setVisible(busy);
+        m_cancelBtn->setEnabled(busy);
+    }
+    if (busy) {
+        m_executeBtn->setEnabled(false);
+        m_undoBtn->setEnabled(false);
+        m_removeSelectedBtn->setEnabled(false);
+        m_moveUpBtn->setEnabled(false);
+        m_moveDownBtn->setEnabled(false);
+        m_clearBtn->setEnabled(false);
+        if (!statusText.isEmpty()) {
+            m_statusSummaryLabel->setText(statusText);
+            ui::setTone(m_statusSummaryLabel, ui::Tone::Secondary);
+        }
+    } else {
+        m_undoBtn->setEnabled(!m_lastHistory.isEmpty());
+        updateFileActions();
+    }
+}
+
+void RenamePage::onCancelClicked() {
+    if (m_cancelToken) {
+        m_cancelToken->store(true, std::memory_order_relaxed);
+    }
+    if (m_cancelBtn) {
+        m_cancelBtn->setEnabled(false);
+    }
+    m_statusSummaryLabel->setText(tr("Cancelling..."));
+    ui::setTone(m_statusSummaryLabel, ui::Tone::Secondary);
 }
 
 void RenamePage::addFilesToList(const QStringList& paths) {
@@ -610,10 +788,12 @@ void RenamePage::dragEnterEvent(QDragEnterEvent* event) {
 }
 
 void RenamePage::dropEvent(QDropEvent* event) {
+    if (m_busy) return;
     const auto urls = event->mimeData()->urls();
-    QStringList paths;
+    QStringList directFiles;
+    QStringList dirs;
     for (const auto& url : urls) {
-        if (paths.size() >= kMaxCollectedFiles) {
+        if (directFiles.size() >= kMaxCollectedFiles) {
             break;
         }
         if (url.isLocalFile()) {
@@ -623,14 +803,17 @@ void RenamePage::dropEvent(QDropEvent* event) {
                 continue;
             }
             if (fi.isDir()) {
-                collectFilesFromDirectory(localPath, paths, kMaxCollectedFiles);
+                dirs.append(localPath);
             } else if (fi.isFile()) {
-                paths.append(fi.absoluteFilePath());
+                directFiles.append(fi.absoluteFilePath());
             }
         }
     }
-    if (!paths.isEmpty()) {
-        addFilesToList(paths);
+    if (!dirs.isEmpty()) {
+        startDirectoryScan(dirs, directFiles);
+        event->acceptProposedAction();
+    } else if (!directFiles.isEmpty()) {
+        addFilesToList(directFiles);
         event->acceptProposedAction();
     }
 }
@@ -672,22 +855,22 @@ void RenamePage::updateTableDisplay() {
         auto* statusItem = new QTableWidgetItem();
         if (item.status == RenameItemStatus::Conflict) {
             statusItem->setText(tr("Conflict: %1").arg(item.statusMessage));
-            statusItem->setForeground(QBrush(QColor(230, 70, 70)));
             conflictCount++;
         } else if (item.status == RenameItemStatus::InvalidChars) {
             statusItem->setText(tr("Invalid Name: %1").arg(item.statusMessage));
-            statusItem->setForeground(QBrush(QColor(230, 70, 70)));
             invalidCount++;
         } else if (item.status == RenameItemStatus::Success) {
             statusItem->setText(tr("Success"));
-            statusItem->setForeground(QBrush(QColor(40, 180, 80)));
         } else if (item.status == RenameItemStatus::Reverted) {
             statusItem->setText(tr("Reverted"));
-            statusItem->setForeground(QBrush(QColor(100, 160, 240)));
+        } else if (item.status == RenameItemStatus::Error) {
+            statusItem->setText(tr("Error: %1").arg(item.statusMessage));
+            invalidCount++;
         } else {
             statusItem->setText(tr("Ready"));
             readyCount++;
         }
+        applyStatusForeground(statusItem, item.status);
         statusItem->setToolTip(statusItem->text());
         m_previewTable->setItem(i, 3, statusItem);
 
@@ -720,7 +903,20 @@ void RenamePage::updateTableDisplay() {
     }
 }
 
+void RenamePage::refreshTableColors() {
+    for (int i = 0; i < m_previewItems.size() && i < m_previewTable->rowCount(); ++i) {
+        applyStatusForeground(m_previewTable->item(i, 3), m_previewItems.at(i).status);
+    }
+}
+
 void RenamePage::updateFileActions() {
+    if (m_busy) {
+        m_removeSelectedBtn->setEnabled(false);
+        m_moveUpBtn->setEnabled(false);
+        m_moveDownBtn->setEnabled(false);
+        m_clearBtn->setEnabled(false);
+        return;
+    }
     const auto rows = m_previewTable->selectionModel()->selectedRows();
     const int row = rows.size() == 1 ? rows.first().row() : -1;
     m_removeSelectedBtn->setEnabled(!rows.isEmpty());
@@ -730,44 +926,19 @@ void RenamePage::updateFileActions() {
 }
 
 void RenamePage::onExecuteClicked() {
-    if (m_previewItems.isEmpty()) return;
+    if (m_busy || m_previewItems.isEmpty() || !m_execWatcher) return;
 
-    auto result = RenameEngine::execute(m_previewItems);
-    m_lastHistory = result.history;
-    m_undoBtn->setEnabled(!m_lastHistory.isEmpty());
-
-    // Update paths to new paths for any further operations
-    QStringList newPaths;
-    for (const auto& item : m_previewItems) {
-        newPaths.append(item.originalPath);
-    }
-    m_filePaths = newPaths;
-
-    m_previewTable->setRowCount(m_previewItems.size());
-    for (int i = 0; i < m_previewItems.size(); ++i) {
-        const auto& item = m_previewItems.at(i);
-        if (auto* origItem = m_previewTable->item(i, 1)) {
-            origItem->setText(item.originalName);
-            origItem->setToolTip(QDir::toNativeSeparators(item.originalPath));
-        }
-        auto* statusItem = m_previewTable->item(i, 3);
-        if (statusItem) {
-            if (item.status == RenameItemStatus::Success) {
-                statusItem->setText(tr("Success"));
-                statusItem->setForeground(QBrush(QColor(40, 180, 80)));
-            } else {
-                statusItem->setText(tr("Error: %1").arg(item.statusMessage));
-                statusItem->setForeground(QBrush(QColor(230, 70, 70)));
-            }
-            statusItem->setToolTip(statusItem->text());
-        }
-    }
-
-    m_statusSummaryLabel->setText(tr("Batch rename completed! Successfully renamed: %1 / %2 file(s).")
-                                      .arg(result.successCount)
-                                      .arg(result.totalCount));
-    ui::setTone(m_statusSummaryLabel, result.failCount == 0 ? ui::Tone::Success : ui::Tone::Danger);
-    m_executeBtn->setEnabled(false);
+    m_cancelToken = std::make_shared<std::atomic_bool>(false);
+    const auto token = m_cancelToken;
+    QList<FileRenameItem> itemsCopy = m_previewItems;
+    setBusy(true, tr("Renaming %1 file(s)...").arg(itemsCopy.size()));
+    m_execWatcher->setFuture(QtConcurrent::run([itemsCopy, token]() mutable {
+        ExecutionOutcome outcome;
+        outcome.items = std::move(itemsCopy);
+        outcome.result = RenameEngine::execute(outcome.items, token.get());
+        outcome.cancelled = token->load(std::memory_order_relaxed);
+        return outcome;
+    }));
 }
 
 void RenamePage::onUndoClicked() {

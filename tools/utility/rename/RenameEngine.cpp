@@ -330,10 +330,15 @@ QList<FileRenameItem> RenameEngine::generatePreview(const QStringList& filePaths
     return items;
 }
 
-RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items)
+RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items, const std::atomic_bool* cancel)
 {
     RenameBatchResult result;
     result.totalCount = items.size();
+
+    if (cancel && cancel->load(std::memory_order_relaxed)) {
+        result.failCount = items.size();
+        return result;
+    }
 
     // Check if all items are Ready
     bool canProceed = true;
@@ -361,6 +366,24 @@ RenameBatchResult RenameEngine::execute(QList<FileRenameItem>& items)
 
     // Stage 1: Rename changed items to temporary names
     for (int i = 0; i < items.size(); ++i) {
+        if (cancel && cancel->load(std::memory_order_relaxed)) {
+            for (const auto& op : tempOps) {
+                if (!QDir().rename(op.tempPath, op.origPath)) {
+                    items[op.itemIndex].originalPath = op.tempPath;
+                    items[op.itemIndex].originalName = QFileInfo(op.tempPath).fileName();
+                    result.history.append({op.origPath, op.tempPath});
+                }
+            }
+            for (auto& item : items) {
+                if (item.status == RenameItemStatus::Ready) {
+                    item.status = RenameItemStatus::Error;
+                    item.statusMessage = "Cancelled";
+                }
+            }
+            result.successCount = 0;
+            result.failCount = items.size();
+            return result;
+        }
         auto& item = items[i];
         if (item.originalPath == item.targetPath) {
             // No rename needed

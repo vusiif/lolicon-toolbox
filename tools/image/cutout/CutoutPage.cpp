@@ -1,5 +1,6 @@
 #include "CutoutPage.h"
 #include "ImageIoHelpers.h"
+#include "ImagePreviewHelpers.h"
 #include "UiTheme.h"
 
 #include <ElaComboBox.h>
@@ -40,6 +41,7 @@ public:
         setMinimumHeight(240);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         setCursor(Qt::CrossCursor);
+        ui::onThemeChanged(this, [this] { update(); });
     }
 
     void setImage(const QImage& img) {
@@ -70,22 +72,22 @@ protected:
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing, true);
 
-        // Draw checkerboard background
-        drawCheckerboard(p);
+        const QRect r = rect();
+        p.save();
+        p.setClipPath(image_common::previewFramePath(r));
+        image_common::paintCheckerboard(p, r, 12);
 
         if (m_image.isNull()) {
-            p.setPen(eTheme->getThemeColor(eTheme->getThemeMode(), ElaThemeType::BasicText));
-            p.drawText(rect().adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
+            p.setPen(ui::activePalette().textSecondary);
+            p.drawText(r.adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
                        tr("Drag & drop an image here, or click Open Image\nClick on the background to sample color / set magic wand seed"));
-            return;
+        } else {
+            QRect targetRect = calculateTargetRect();
+            p.drawImage(targetRect, m_image);
         }
+        p.restore();
 
-        QRect targetRect = calculateTargetRect();
-        p.drawImage(targetRect, m_image);
-
-        // Frame border
-        p.setPen(QColor(60, 60, 75));
-        p.drawRect(rect().adjusted(0, 0, -1, -1));
+        image_common::paintPreviewFrame(p, r, /*fillWell=*/false, /*useStrongBorder=*/false);
     }
 
 private:
@@ -95,19 +97,6 @@ private:
         int x = (width() - scaled.width()) / 2;
         int y = (height() - scaled.height()) / 2;
         return QRect(x, y, scaled.width(), scaled.height());
-    }
-
-    void drawCheckerboard(QPainter& p) {
-        int sq = 12;
-        bool isDark = (eTheme->getThemeMode() == ElaThemeType::Dark);
-        QColor c1 = isDark ? QColor(28, 28, 36) : QColor(245, 245, 250);
-        QColor c2 = isDark ? QColor(36, 36, 46) : QColor(228, 228, 235);
-
-        for (int y = 0; y < height(); y += sq) {
-            for (int x = 0; x < width(); x += sq) {
-                p.fillRect(x, y, sq, sq, ((x / sq + y / sq) % 2 == 0) ? c1 : c2);
-            }
-        }
     }
 
     QImage m_image;
@@ -130,6 +119,7 @@ CutoutPage::CutoutPage(QWidget* parent) : ToolPage(parent) {
     if (auto* viewport = scroll->viewport()) viewport->setAutoFillBackground(false);
 
     setupUI(content);
+    ui::onThemeChanged(this, [this] { updateSwatches(); });
     retranslate();
 
     m_debounceTimer = new QTimer(this);
@@ -143,13 +133,18 @@ CutoutPage::CutoutPage(QWidget* parent) : ToolPage(parent) {
             return;
         }
         const auto res = m_processWatcher->result();
+        if (res.resultImage.isNull() && res.summary == QLatin1String("Cancelled")) {
+            return;
+        }
+        m_lastResult = res;
+        m_lastWidth = m_sourceImage.width();
+        m_lastHeight = m_sourceImage.height();
+        m_hasResult = true;
         m_resultImage = res.resultImage;
         if (m_canvas) {
             m_canvas->setImage(m_resultImage);
         }
-        if (m_statLabel) {
-            m_statLabel->setText(res.summary);
-        }
+        updateStatLabel();
     });
 
     // Create a demo sample image with white background and colored circles
@@ -174,8 +169,17 @@ CutoutPage::CutoutPage(QWidget* parent) : ToolPage(parent) {
 }
 
 CutoutPage::~CutoutPage() {
-    if (m_processWatcher && m_processWatcher->isRunning()) {
-        m_processWatcher->waitForFinished();
+    if (m_debounceTimer) {
+        m_debounceTimer->stop();
+    }
+    if (m_cancelToken) {
+        m_cancelToken->store(true, std::memory_order_relaxed);
+    }
+    if (m_processWatcher) {
+        m_processWatcher->disconnect(this);
+        if (m_processWatcher->isRunning()) {
+            m_processWatcher->waitForFinished();
+        }
     }
 }
 
@@ -183,7 +187,7 @@ void CutoutPage::changeEvent(QEvent* event) {
     ToolPage::changeEvent(event);
     if (event->type() == QEvent::LanguageChange) {
         retranslate();
-        processCutout();
+        updateStatLabel();
     }
 }
 
@@ -237,6 +241,9 @@ void CutoutPage::retranslate() {
 
     if (m_toleranceLabel) m_toleranceLabel->setText(tr("Tolerance:"));
     if (m_featherLabel) m_featherLabel->setText(tr("Feathering (Edge Smooth):"));
+    if (m_featherValLabel && m_featherSlider) {
+        m_featherValLabel->setText(tr("%1 px").arg(m_featherSlider->value()));
+    }
 
     if (m_bgReplacementLabel) m_bgReplacementLabel->setText(tr("Replace BG with:"));
     if (m_bgReplacementCombo) {
@@ -354,7 +361,7 @@ void CutoutPage::setupUI(QWidget* content) {
 
     m_keyColorBox = new QFrame(ctrlCard);
     m_keyColorBox->setFixedSize(28, 28);
-    m_keyColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_keyColor.name()));
+    image_common::applyColorSwatchStyle(m_keyColorBox, m_keyColor);
     keyColorRow->addWidget(m_keyColorBox);
 
     m_pickKeyBtn = new ElaPushButton({}, ctrlCard);
@@ -388,10 +395,10 @@ void CutoutPage::setupUI(QWidget* content) {
     m_featherSlider = new ElaSlider(Qt::Horizontal, ctrlCard);
     m_featherSlider->setRange(0, 10);
     m_featherSlider->setValue(2);
-    m_featherValLabel = ui::label("2 px", 10, ui::Tone::Secondary, ctrlCard);
-    m_featherValLabel->setMinimumWidth(m_featherValLabel->fontMetrics().horizontalAdvance("10 px"));
+    m_featherValLabel = ui::label(tr("%1 px").arg(2), 10, ui::Tone::Secondary, ctrlCard);
+    m_featherValLabel->setMinimumWidth(m_featherValLabel->fontMetrics().horizontalAdvance(tr("%1 px").arg(10)));
     connect(m_featherSlider, &ElaSlider::valueChanged, this, [this](int v) {
-        m_featherValLabel->setText(QString("%1 px").arg(v));
+        m_featherValLabel->setText(tr("%1 px").arg(v));
         scheduleCutout();
     });
     featherRow->addWidget(m_featherSlider, 1);
@@ -401,26 +408,26 @@ void CutoutPage::setupUI(QWidget* content) {
     m_bgReplacementLabel = ui::label({}, 10, ui::Tone::Primary, ctrlCard);
     auto* replacementRow = new QHBoxLayout;
     m_bgReplacementCombo = new ElaComboBox(ctrlCard);
-    connect(m_bgReplacementCombo, &ElaComboBox::currentIndexChanged, this, [this](int) {
+    connect(m_bgReplacementCombo, &ElaComboBox::currentIndexChanged, this, [this](int index) {
         QString data = m_bgReplacementCombo->currentData().toString();
         if (data == "custom") {
             pickBgColor();
             return;
         }
+        m_lastBgIndex = index;
         if (data == "transparent") {
             m_replacementColor = Qt::transparent;
         } else {
             m_replacementColor = QColor(data);
         }
-        m_bgColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;")
-            .arg(m_replacementColor.alpha() > 0 ? m_replacementColor.name() : "transparent"));
+        updateSwatches();
         processCutout();
     });
     replacementRow->addWidget(m_bgReplacementCombo, 1);
 
     m_bgColorBox = new QFrame(ctrlCard);
     m_bgColorBox->setFixedSize(24, 24);
-    m_bgColorBox->setStyleSheet("background: transparent; border: 1px solid #555; border-radius: 4px;");
+    image_common::applyColorSwatchStyle(m_bgColorBox, m_replacementColor);
     replacementRow->addWidget(m_bgColorBox);
     form->addRow(m_bgReplacementLabel, replacementRow);
 
@@ -444,7 +451,7 @@ void CutoutPage::loadImageFromPath(const QString& path) {
         m_sourceImage = img;
         m_seedPoint = QPoint(0, 0);
         m_keyColor = m_sourceImage.pixelColor(0, 0);
-        m_keyColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_keyColor.name()));
+        updateSwatches();
         processCutout();
     } else if (!err.isEmpty() && m_statLabel) {
         m_statLabel->setText(tr("Failed to load image: %1").arg(err));
@@ -502,7 +509,7 @@ void CutoutPage::onCanvasClicked(const QPoint& pt) {
     if (!m_sourceImage.rect().contains(pt)) return;
     m_seedPoint = pt;
     m_keyColor = m_sourceImage.pixelColor(pt);
-    m_keyColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_keyColor.name()));
+    updateSwatches();
     processCutout();
 }
 
@@ -510,17 +517,45 @@ void CutoutPage::pickKeyColor() {
     QColor c = QColorDialog::getColor(m_keyColor, this, tr("Select Key Color to Remove"));
     if (c.isValid()) {
         m_keyColor = c;
-        m_keyColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_keyColor.name()));
+        updateSwatches();
         processCutout();
     }
 }
 
 void CutoutPage::pickBgColor() {
-    QColor c = QColorDialog::getColor(Qt::blue, this, tr("Select Background Replacement Color"));
+    const QColor initial = (m_replacementColor.alpha() > 0) ? m_replacementColor : QColor(Qt::blue);
+    QColor c = QColorDialog::getColor(initial, this, tr("Select Background Replacement Color"));
     if (c.isValid()) {
         m_replacementColor = c;
-        m_bgColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_replacementColor.name()));
+        m_lastBgIndex = m_bgReplacementCombo->currentIndex();
+        updateSwatches();
         processCutout();
+    } else if (m_bgReplacementCombo) {
+        const QSignalBlocker blocker(m_bgReplacementCombo);
+        m_bgReplacementCombo->setCurrentIndex(m_lastBgIndex);
+    }
+}
+
+void CutoutPage::updateSwatches() {
+    image_common::applyColorSwatchStyle(m_keyColorBox, m_keyColor);
+    image_common::applyColorSwatchStyle(m_bgColorBox, m_replacementColor);
+}
+
+void CutoutPage::updateStatLabel() {
+    if (!m_statLabel) return;
+    if (m_processWatcher && m_processWatcher->isRunning()) {
+        m_statLabel->setText(tr("Processing cutout..."));
+        return;
+    }
+    if (!m_hasResult) return;
+    if (!m_lastResult.resultImage.isNull() && m_lastWidth > 0 && m_lastHeight > 0) {
+        m_statLabel->setText(tr("Removed %1 pixels (%2%) from %3x%4 image")
+                                 .arg(m_lastResult.removedPixels)
+                                 .arg(QString::number(m_lastResult.removedPercentage, 'f', 1))
+                                 .arg(m_lastWidth)
+                                 .arg(m_lastHeight));
+    } else {
+        m_statLabel->setText(m_lastResult.summary);
     }
 }
 
@@ -557,11 +592,10 @@ void CutoutPage::applyPreset(const QString& presetName) {
         m_bgReplacementCombo->setCurrentIndex(0);
     }
 
+    m_lastBgIndex = m_bgReplacementCombo->currentIndex();
     m_toleranceValLabel->setText(QString::number(m_toleranceSlider->value()));
-    m_featherValLabel->setText(QString("%1 px").arg(m_featherSlider->value()));
-    m_bgColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;")
-        .arg(m_replacementColor.alpha() > 0 ? m_replacementColor.name() : "transparent"));
-    m_keyColorBox->setStyleSheet(QString("background: %1; border: 1px solid #555; border-radius: 4px;").arg(m_keyColor.name()));
+    m_featherValLabel->setText(tr("%1 px").arg(m_featherSlider->value()));
+    updateSwatches();
     processCutout();
 }
 
@@ -592,20 +626,29 @@ void CutoutPage::processCutout() {
     opts.replacementBgColor = m_replacementColor;
 
     const QImage srcCopy = m_sourceImage;
+    if (m_cancelToken) {
+        m_cancelToken->store(true, std::memory_order_relaxed);
+    }
     if (!m_processWatcher) {
         auto res = CutoutEngine::process(srcCopy, opts);
+        m_lastResult = res;
+        m_lastWidth = srcCopy.width();
+        m_lastHeight = srcCopy.height();
+        m_hasResult = true;
         m_resultImage = res.resultImage;
         m_canvas->setImage(m_resultImage);
-        m_statLabel->setText(res.summary);
+        updateStatLabel();
         return;
     }
 
     m_pendingRevision = rev;
+    m_cancelToken = std::make_shared<std::atomic_bool>(false);
+    const auto token = m_cancelToken;
     if (m_statLabel) {
         m_statLabel->setText(tr("Processing cutout..."));
     }
-    m_processWatcher->setFuture(QtConcurrent::run([srcCopy, opts]() {
-        return CutoutEngine::process(srcCopy, opts);
+    m_processWatcher->setFuture(QtConcurrent::run([srcCopy, opts, token]() {
+        return CutoutEngine::process(srcCopy, opts, token.get());
     }));
 }
 

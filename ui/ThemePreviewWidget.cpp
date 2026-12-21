@@ -1,10 +1,13 @@
 #include "ThemePreviewWidget.h"
 
+#include "UiTheme.h"
 #include "theme/ThemeColorMath.h"
 
+#include <QFontMetrics>
 #include <QPainter>
 #include <QPainterPath>
 #include <algorithm>
+#include <array>
 
 namespace ui {
 
@@ -16,8 +19,8 @@ ThemePreviewWidget::ThemePreviewWidget(const bool darkMode, QWidget* parent, con
 {
     if (m_compact) {
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        setMinimumSize(148, 92);
-        setFixedHeight(96);
+        setMinimumSize(130, 84);
+        setFixedHeight(92);
     } else {
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         setMinimumSize(230, 178);
@@ -41,12 +44,12 @@ void ThemePreviewWidget::setDarkMode(const bool darkMode)
 
 QSize ThemePreviewWidget::sizeHint() const
 {
-    return m_compact ? QSize{168, 96} : QSize{320, 196};
+    return m_compact ? QSize{156, 92} : QSize{320, 196};
 }
 
 QSize ThemePreviewWidget::minimumSizeHint() const
 {
-    return m_compact ? QSize{148, 92} : QSize{230, 178};
+    return m_compact ? QSize{130, 84} : QSize{230, 178};
 }
 
 void ThemePreviewWidget::paintEvent(QPaintEvent* event)
@@ -93,17 +96,26 @@ void ThemePreviewWidget::paintEvent(QPaintEvent* event)
         titleFont.setBold(true);
         painter.setFont(titleFont);
         painter.setPen(p.textPrimary);
-        painter.drawText(QRectF(logoRect.right() + 6, titleRect.top(), 110, titleH),
+        const QString modeText = m_darkMode ? QStringLiteral("DARK") : QStringLiteral("LIGHT");
+        const qreal modeX = logoRect.right() + 6.0;
+        const int modeW = QFontMetrics(titleFont).horizontalAdvance(modeText);
+        painter.drawText(QRectF(modeX, titleRect.top(), modeW + 4.0, titleH),
                          Qt::AlignVCenter | Qt::AlignLeft,
-                         m_darkMode ? QStringLiteral("DARK") : QStringLiteral("LIGHT"));
+                         modeText);
 
-        QFont tagFont(QStringLiteral("Consolas"));
-        tagFont.setPointSize(7);
+        QFont tagFont = ui::monoFont(7, false);
         painter.setFont(tagFont);
         painter.setPen(p.textMuted);
-        painter.drawText(QRectF(titleRect.left() + 80, titleRect.top(), titleRect.width() - 90, titleH),
-                         Qt::AlignVCenter | Qt::AlignRight,
-                         shell + QStringLiteral(" · ") + homeLayout);
+        const qreal tagLeft = modeX + modeW + 10.0;
+        const qreal tagRight = titleRect.right() - 8.0;
+        const int availTagW = std::max(0, static_cast<int>(tagRight - tagLeft));
+        if (availTagW > 18) {
+            const QString rawTag = shell + QStringLiteral(" · ") + homeLayout;
+            const QString elidedTag = QFontMetrics(tagFont).elidedText(rawTag, Qt::ElideRight, availTagW);
+            painter.drawText(QRectF(tagLeft, titleRect.top(), availTagW, titleH),
+                             Qt::AlignVCenter | Qt::AlignRight,
+                             elidedTag);
+        }
     } else {
         // Mini window control dots on top-right
         painter.setBrush(p.borderStrong);
@@ -228,8 +240,32 @@ void ThemePreviewWidget::paintEvent(QPaintEvent* event)
     qreal contentBottom = canvas.bottom() - (m_compact ? 4.0 : 8.0);
 
     if (isTopNav) {
-        const qreal barH = m_compact ? 12.0 : 20.0;
-        const QRectF barRect(canvas.left() + 1, canvas.top() + 1, canvas.width() - 2, barH);
+        // ShellTopBar strip above TopNavBar (matches actual top-nav shell chrome)
+        const qreal shellTopH = m_compact ? 7.0 : 12.0;
+        const QRectF shellTopRect(canvas.left() + 1, canvas.top() + 1, canvas.width() - 2, shellTopH);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(p.surfaceBg);
+        painter.drawRect(shellTopRect);
+        painter.setPen(QPen(p.border, bw));
+        painter.drawLine(QPointF(canvas.left() + 1, shellTopRect.bottom()), QPointF(canvas.right() - 1, shellTopRect.bottom()));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(p.textSecondary);
+        painter.drawRoundedRect(QRectF(shellTopRect.left() + (m_compact ? 5 : 9), shellTopRect.center().y() - 1.2,
+                                       m_compact ? 22 : 38, 2.4), 1.0, 1.0);
+        if (m_manifest.accents.size() >= 2) {
+            qreal dx = shellTopRect.right() - (m_compact ? 6 : 10);
+            const int count = std::min(static_cast<int>(m_manifest.accents.size()), 4);
+            for (int i = count - 1; i >= 0; --i) {
+                const auto& preset = m_manifest.accents.at(i);
+                painter.setBrush(m_darkMode ? preset.dark : preset.light);
+                const qreal dr = m_compact ? 1.5 : 2.3;
+                painter.drawEllipse(QPointF(dx, shellTopRect.center().y()), dr, dr);
+                dx -= (m_compact ? 4.5 : 7.0);
+            }
+        }
+
+        const qreal barH = m_compact ? 11.0 : 18.0;
+        const QRectF barRect(canvas.left() + 1, shellTopRect.bottom(), canvas.width() - 2, barH);
         painter.setPen(Qt::NoPen);
         painter.setBrush(p.shellBg);
         painter.drawRect(barRect);
@@ -240,16 +276,17 @@ void ThemePreviewWidget::paintEvent(QPaintEvent* event)
         qreal tx = barRect.left() + (m_compact ? 6 : 10);
         const int tabCount = m_compact ? 4 : 5;
         for (int i = 0; i < tabCount; ++i) {
-            const qreal tw = m_compact ? 18.0 : 30.0;
+            const qreal tw = m_compact ? 16.0 : 28.0;
+            if (tx + tw > barRect.right() - 6.0) break;
             painter.setPen(Qt::NoPen);
             painter.setBrush(i == 0 ? p.primary : p.textMuted);
             painter.drawRoundedRect(QRectF(tx, barRect.center().y() - 1.5, tw, 2.8), 1.2, 1.2);
             if (i == 0) {
                 painter.drawRect(QRectF(tx, barRect.bottom() - 2.0, tw, 2.0));
             }
-            tx += tw + (m_compact ? 6 : 10);
+            tx += tw + (m_compact ? 5 : 9);
         }
-        contentTop = barRect.bottom() + (m_compact ? 5.0 : 8.0);
+        contentTop = barRect.bottom() + (m_compact ? 4.0 : 7.0);
     } else if (shell != QLatin1String("classic")) {
         const qreal barH = m_compact ? 10.0 : 18.0;
         const QRectF barRect(canvas.left() + 1, canvas.top() + 1, canvas.width() - 2, barH);
@@ -305,25 +342,61 @@ void ThemePreviewWidget::paintEvent(QPaintEvent* event)
 
     if (homeLayout == QLatin1String("bento")) {
         // Tinted Hero Banner
-        const qreal heroH = m_compact ? 16.0 : 30.0;
+        const qreal heroH = m_compact ? 13.0 : 24.0;
         const QRectF hero(inner.left(), inner.top(), inner.width(), heroH);
         painter.setPen(QPen(theme::ThemeColorMath::blend(p.border, p.primary, 0.35), bw));
         painter.setBrush(p.primaryTint);
         painter.drawRoundedRect(hero, rLg, rLg);
         painter.setPen(Qt::NoPen);
         painter.setBrush(p.primary);
-        painter.drawRoundedRect(QRectF(hero.left() + 5, hero.center().y() - (m_compact ? 3.5 : 6),
-                                       m_compact ? 7 : 12, m_compact ? 7 : 12), rSm, rSm);
+        painter.drawRoundedRect(QRectF(hero.left() + 4, hero.center().y() - (m_compact ? 3.0 : 5.0),
+                                       m_compact ? 6 : 10, m_compact ? 6 : 10), rSm, rSm);
         painter.setBrush(p.primaryTintText);
-        painter.drawRoundedRect(QRectF(hero.left() + (m_compact ? 16 : 23), hero.center().y() - 2,
-                                       hero.width() * 0.42, m_compact ? 2.8 : 4.2), 1.5, 1.5);
-        gridTop = hero.bottom() + (m_compact ? 4.0 : 7.0);
+        painter.drawRoundedRect(QRectF(hero.left() + (m_compact ? 13 : 19), hero.center().y() - 1.8,
+                                       hero.width() * 0.42, m_compact ? 2.4 : 3.6), 1.5, 1.5);
+        gridTop = hero.bottom() + (m_compact ? 3.0 : 5.0);
+
+        // Search bar below Bento Hero
+        const qreal barH = m_compact ? 7.0 : 12.0;
+        const QRectF searchBar(inner.left(), gridTop, inner.width(), barH);
+        painter.setPen(QPen(p.border, bw));
+        painter.setBrush(p.surfaceBg);
+        painter.drawRoundedRect(searchBar, rMd, rMd);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(p.textMuted);
+        painter.drawRoundedRect(QRectF(searchBar.left() + 5, searchBar.center().y() - 1.0,
+                                       searchBar.width() * 0.30, 2.0), 1.0, 1.0);
+        gridTop = searchBar.bottom() + (m_compact ? 3.0 : 5.0);
+    } else if (homeLayout == QLatin1String("workbench")) {
+        // Workbench telemetry strip + search bar
+        const qreal stripH = m_compact ? 6.0 : 10.0;
+        const QRectF strip(inner.left(), inner.top(), inner.width(), stripH);
+        painter.setPen(QPen(p.border, bw));
+        painter.setBrush(p.wellBg);
+        painter.drawRoundedRect(strip, rSm, rSm);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(p.primary);
+        painter.drawEllipse(QPointF(strip.left() + 4.5, strip.center().y()), m_compact ? 1.2 : 1.8, m_compact ? 1.2 : 1.8);
+        painter.setBrush(p.textSecondary);
+        painter.drawRoundedRect(QRectF(strip.left() + 9, strip.center().y() - 1.0,
+                                       strip.width() * 0.36, 2.0), 1.0, 1.0);
+        painter.setBrush(p.success);
+        painter.drawRoundedRect(QRectF(strip.right() - (m_compact ? 12 : 20), strip.center().y() - 1.0,
+                                       m_compact ? 9 : 16, 2.0), 1.0, 1.0);
+        gridTop = strip.bottom() + (m_compact ? 2.5 : 4.0);
+
+        const qreal barH = m_compact ? 7.0 : 12.0;
+        const QRectF searchBar(inner.left(), gridTop, inner.width(), barH);
+        painter.setPen(QPen(p.border, bw));
+        painter.setBrush(p.surfaceBg);
+        painter.drawRoundedRect(searchBar, rSm, rSm);
+        gridTop = searchBar.bottom() + (m_compact ? 3.0 : 5.0);
     } else {
         // Mini search / telemetry bar
         const qreal barH = m_compact ? 9.0 : 15.0;
         const QRectF searchBar(inner.left(), inner.top(), inner.width(), barH);
         painter.setPen(QPen(p.border, bw));
-        painter.setBrush(homeLayout == QLatin1String("workbench") ? p.wellBg : p.surfaceBg);
+        painter.setBrush(p.surfaceBg);
         painter.drawRoundedRect(searchBar, rMd, rMd);
 
         const qreal ctaW = m_compact ? 18.0 : 31.0;
@@ -374,10 +447,23 @@ void ThemePreviewWidget::paintEvent(QPaintEvent* event)
                 }
                 painter.setBrush(p.primaryTint);
                 const qreal bSz = m_compact ? 5.5 : 10.0;
-                painter.drawRoundedRect(QRectF(card.left() + 4, card.top() + 4, bSz, bSz), cardR * 0.5, cardR * 0.5);
-                painter.setBrush(p.textPrimary);
-                painter.drawRoundedRect(QRectF(card.left() + bSz + 7, card.top() + 5.5,
-                                               std::max<qreal>(6.0, cw - bSz - 12), m_compact ? 2.2 : 3.0), 1.0, 1.0);
+                const qreal badgeLeft = card.left() + (homeLayout == QLatin1String("chapters") ? 5.0 : 4.0);
+                painter.drawRoundedRect(QRectF(badgeLeft, card.top() + 4, bSz, bSz), cardR * 0.5, cardR * 0.5);
+                if (homeLayout == QLatin1String("matrix") || homeLayout == QLatin1String("workbench")) {
+                    // Index number badge pill ("01", "#01")
+                    const qreal idxW = m_compact ? 6.0 : 10.0;
+                    const qreal idxH = m_compact ? 3.5 : 6.0;
+                    const qreal idxLeft = badgeLeft + bSz + 2.5;
+                    painter.setBrush(homeLayout == QLatin1String("matrix") ? p.primary : p.wellBg);
+                    painter.drawRoundedRect(QRectF(idxLeft, card.top() + (m_compact ? 5.0 : 6.0), idxW, idxH), 1.5, 1.5);
+                    painter.setBrush(p.textPrimary);
+                    painter.drawRoundedRect(QRectF(idxLeft + idxW + 2.5, card.top() + 5.5,
+                                                   std::max<qreal>(4.0, cw - bSz - idxW - 14.0), m_compact ? 2.2 : 3.0), 1.0, 1.0);
+                } else {
+                    painter.setBrush(p.textPrimary);
+                    painter.drawRoundedRect(QRectF(badgeLeft + bSz + 3.0, card.top() + 5.5,
+                                                   std::max<qreal>(6.0, cw - bSz - 12.0), m_compact ? 2.2 : 3.0), 1.0, 1.0);
+                }
                 if (!m_compact && ch > 22) {
                     painter.setBrush(p.textSecondary);
                     painter.drawRoundedRect(QRectF(card.left() + 5, card.top() + 19,
@@ -390,10 +476,10 @@ void ThemePreviewWidget::paintEvent(QPaintEvent* event)
     // Bottom semantic chips (only in full studio preview)
     if (!m_compact) {
         const qreal chipY = inner.bottom() - 12;
-        const QList<QColor> chips = {p.primary, p.success, p.warning, p.danger};
+        const std::array<QColor, 4> chips = {p.primary, p.success, p.warning, p.danger};
         qreal cx = inner.left();
         for (const QColor& col : chips) {
-            painter.setPen(Qt::NoPen);
+            painter.setPen(QPen(p.borderStrong, 0.7));
             painter.setBrush(col);
             painter.drawRoundedRect(QRectF(cx, chipY, 22, 9), rSm, rSm);
             cx += 26;

@@ -1,4 +1,5 @@
 #include "DiceDisplayWidget.h"
+#include "UiTheme.h"
 
 #include <QPainter>
 #include <QRandomGenerator>
@@ -21,6 +22,7 @@ DiceDisplayWidget::DiceDisplayWidget(QWidget* parent) : QWidget(parent) {
     m_animTimer = new QTimer(this);
     m_animTimer->setInterval(35);
     connect(m_animTimer, &QTimer::timeout, this, &DiceDisplayWidget::onAnimTick);
+    ui::onThemeChanged(this, [this] { update(); });
 }
 
 void DiceDisplayWidget::setRollBatch(const RollBatch& batch, bool animate) {
@@ -110,9 +112,9 @@ void DiceDisplayWidget::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::Antialiasing, true);
 
     const QRect bounds = rect();
+    const auto pal = ui::activePalette();
     const auto colors = palette();
     const auto base = colors.color(QPalette::Base);
-    const bool dark = base.lightness() < 128;
     p.fillRect(bounds, colors.color(QPalette::Window));
 
     if (m_displayDice.empty()) {
@@ -153,9 +155,9 @@ void DiceDisplayWidget::paintEvent(QPaintEvent*) {
         QColor numColor = colors.color(QPalette::Text);
 
         if (d.isCritSuccess) {
-            numColor = borderColor = dark ? QColor(103, 194, 58) : QColor(34, 120, 51);
+            numColor = borderColor = pal.success;
         } else if (d.isCritFumble) {
-            numColor = borderColor = dark ? QColor(245, 108, 108) : QColor(171, 43, 55);
+            numColor = borderColor = pal.danger;
         }
 
         // Draw card background

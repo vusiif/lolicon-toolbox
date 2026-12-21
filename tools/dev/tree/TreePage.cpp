@@ -183,7 +183,7 @@ TreePage::TreePage(QWidget* parent) : ToolPage(parent)
     m_resultText->setObjectName("treeResultText");
     m_resultText->setReadOnly(true);
     m_resultText->setMinimumHeight(200);
-    m_resultText->setFont(QFont("Consolas", 10));
+    m_resultText->setFont(ui::monoFont(10));
     m_resultText->setLineWrapMode(QPlainTextEdit::NoWrap);
     layout->addWidget(m_resultText, 1);
 

@@ -125,7 +125,7 @@ void CircuitPage::retranslate() {
     m_tabWidget->setTabText(2, tr("LC Resonance"));
 
     // Parallel Tab
-    if (m_twoFastHeader) m_twoFastHeader->setText(tr("⚡ Two Resistors Quick Parallel (R1 ∥ R2):"));
+    if (m_twoFastHeader) m_twoFastHeader->setText(tr("Two Resistors Quick Parallel (R1 ∥ R2):"));
     if (m_twoR1Label) m_twoR1Label->setText(tr("R1:"));
     if (m_twoR2Label) m_twoR2Label->setText(tr("∥  R2:"));
     if (m_twoEqLabel) m_twoEqLabel->setText(tr("="));
@@ -343,8 +343,12 @@ void CircuitPage::setupParallelTab(QWidget* tab) {
     m_branchTable->setObjectName("circuitBranches");
     ui::styleTableWidget(m_branchTable);
     m_branchTable->setColumnCount(5);
-    m_branchTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-    m_branchTable->horizontalHeader()->setDefaultSectionSize(110);
+    m_branchTable->horizontalHeader()->setMinimumSectionSize(48);
+    m_branchTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    for (int col = 1; col < 5; ++col) {
+        m_branchTable->horizontalHeader()->setSectionResizeMode(col, QHeaderView::Stretch);
+    }
+    m_branchTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     m_branchTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_branchTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_branchTable->setMinimumHeight(140);

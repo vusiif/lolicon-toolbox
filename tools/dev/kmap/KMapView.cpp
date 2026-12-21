@@ -1,5 +1,6 @@
 #include "KMapView.h"
 #include "KMapSolver.h"
+#include "UiTheme.h"
 
 #include <QPainter>
 #include <QPalette>
@@ -23,6 +24,7 @@ constexpr int preferredCellHeight = 38;
 KMapView::KMapView(QWidget* parent) : QWidget(parent) {
     setMinimumWidth(boardPadding * 2 + labelColumnWidth + subMapInset * 2 + minimumCellWidth * 4);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    ui::onThemeChanged(this, [this] { update(); });
     setVariableCount(4);
 }
 
@@ -168,8 +170,8 @@ void KMapView::paintEvent(QPaintEvent*) {
 
 void KMapView::drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const MapLayout& layout) {
     const auto colors = palette();
+    const auto pal = ui::activePalette();
     const QColor secondary = colors.color(QPalette::PlaceholderText);
-    const bool dark = colors.color(QPalette::Window).lightness() < 128;
     const int rows = 1 << layout.rowBits;
     const int cols = 1 << layout.colBits;
 
@@ -295,10 +297,10 @@ void KMapView::drawSubMap(QPainter& p, int subMapIdx, const QRect& bounds, const
             p.setFont(font);
 
             if (state == CellState::One) {
-                p.setPen(colors.color(QPalette::Highlight));
+                p.setPen(pal.primary);
                 p.drawText(cellRect, Qt::AlignCenter, "1");
             } else if (state == CellState::DontCare) {
-                p.setPen(dark ? QColor(230, 162, 60) : QColor(137, 81, 0));
+                p.setPen(pal.warning);
                 p.drawText(cellRect, Qt::AlignCenter, "X");
             } else {
                 p.setPen(colors.color(QPalette::Text));

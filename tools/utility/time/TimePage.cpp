@@ -294,7 +294,11 @@ void TimePage::setupDurationTab(QWidget* tab) {
 
     m_durationSummaryLabel = ui::label("", 14, ui::Tone::Primary, resultCard);
     m_durationSummaryLabel->setObjectName("timeDurationSummary");
-    m_durationSummaryLabel->setStyleSheet("font-weight: bold;");
+    {
+        QFont f = m_durationSummaryLabel->font();
+        f.setBold(true);
+        m_durationSummaryLabel->setFont(f);
+    }
     m_durationSummaryLabel->setWordWrap(true);
     resLayout->addWidget(m_durationSummaryLabel);
 
@@ -414,7 +418,11 @@ void TimePage::setupTimezoneTab(QWidget* tab) {
     auto* convOutRow = new QHBoxLayout;
     m_targetDateTimeLabel = ui::label("-", 15, ui::Tone::Primary, convCard);
     m_targetDateTimeLabel->setObjectName("timeConvertedDateTime");
-    m_targetDateTimeLabel->setStyleSheet("font-weight: bold;");
+    {
+        QFont f = m_targetDateTimeLabel->font();
+        f.setBold(true);
+        m_targetDateTimeLabel->setFont(f);
+    }
     m_targetDateTimeLabel->setWordWrap(true);
     convOutRow->addWidget(m_targetDateTimeLabel, 1);
 
@@ -553,7 +561,11 @@ void TimePage::setupOffsetTab(QWidget* tab) {
 
     auto* dateRow = new QHBoxLayout;
     m_offsetResultDateLabel = ui::label("-", 18, ui::Tone::Primary, resCard);
-    m_offsetResultDateLabel->setStyleSheet("font-weight: bold;");
+    {
+        QFont f = m_offsetResultDateLabel->font();
+        f.setBold(true);
+        m_offsetResultDateLabel->setFont(f);
+    }
     dateRow->addWidget(m_offsetResultDateLabel);
 
     m_offsetResultDayOfWeekLabel = ui::label("-", 12, ui::Tone::Secondary, resCard);

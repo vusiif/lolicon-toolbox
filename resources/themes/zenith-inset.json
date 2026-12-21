@@ -36,16 +36,16 @@
       "name": "Oceanic Cyan",
       "light": "#0067B2",
       "light_hover": "#004E9A",
-      "dark": "#0284C7",
-      "dark_hover": "#1FBBF3"
+      "dark": "#38BDF8",
+      "dark_hover": "#7DD3FC"
     },
     {
       "id": "teal",
       "name": "Emerald Teal",
       "light": "#0A7B6D",
-      "light_hover": "#098B75",
-      "dark": "#0D9488",
-      "dark_hover": "#28CBC0"
+      "light_hover": "#08665A",
+      "dark": "#2DD4BF",
+      "dark_hover": "#5EEAD4"
     },
     {
       "id": "amber",
@@ -60,8 +60,8 @@
       "name": "Crimson Rose",
       "light": "#BE123C",
       "light_hover": "#9F1239",
-      "dark": "#E11D48",
-      "dark_hover": "#F43F5E"
+      "dark": "#FB7185",
+      "dark_hover": "#FDA4AF"
     }
   ],
   "palettes": {
@@ -94,13 +94,13 @@
       "text_primary": "#F0F6FC",
       "text_secondary": "#94A3B8",
       "text_muted": "#8093AB",
-      "primary": "#0284C7",
-      "primary_hover": "#1FBBF3",
-      "primary_text": "#FFFFFF",
+      "primary": "#38BDF8",
+      "primary_hover": "#7DD3FC",
+      "primary_text": "#141418",
       "primary_tint": "#0C2D42",
       "primary_tint_text": "#7DD3FC",
       "success": "#32D385",
-      "danger": "#F43F5E",
+      "danger": "#FB7185",
       "warning": "#F59E0B"
     }
   }

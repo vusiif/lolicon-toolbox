@@ -1,8 +1,10 @@
 #include "ElaCheckBoxStyle.h"
 
+#include <QApplication>
 #include <QDebug>
 #include <QPainter>
 #include <QStyleOption>
+#include <algorithm>
 
 #include "ElaTheme.h"
 ElaCheckBoxStyle::ElaCheckBoxStyle(QStyle* style)
@@ -35,6 +37,15 @@ void ElaCheckBoxStyle::drawControl(ControlElement element, const QStyleOption* o
             checkRect.adjust(1, 1, -1, -1);
             //复选框绘制
             painter->setPen(Qt::NoPen);
+            int checkRadius = 2;
+            int borderWidth = 1;
+            if (qApp)
+            {
+                const QVariant globalR = qApp->property("tbInputRadius");
+                if (globalR.isValid()) checkRadius = std::clamp(globalR.toInt(), 0, 8);
+                const QVariant globalBw = qApp->property("tbBorderWidth");
+                if (globalBw.isValid()) borderWidth = std::clamp(globalBw.toInt(), 1, 4);
+            }
             if (bopt->state.testFlag(QStyle::State_On) || bopt->state.testFlag(QStyle::State_NoChange))
             {
                 painter->setPen(Qt::NoPen);
@@ -58,11 +69,11 @@ void ElaCheckBoxStyle::drawControl(ControlElement element, const QStyleOption* o
             {
                 if (bopt->state.testFlag(QStyle::State_Sunken))
                 {
-                    painter->setPen(ElaThemeColor(_themeMode, BasicBorderDeep));
+                    painter->setPen(QPen(ElaThemeColor(_themeMode, BasicBorderDeep), borderWidth));
                 }
                 else
                 {
-                    painter->setPen(ElaThemeColor(_themeMode, BasicBorderDeep));
+                    painter->setPen(QPen(ElaThemeColor(_themeMode, BasicBorderDeep), borderWidth));
                     if (bopt->state.testFlag(QStyle::State_MouseOver))
                     {
                         painter->setBrush(ElaThemeColor(_themeMode, BasicHover));
@@ -73,9 +84,9 @@ void ElaCheckBoxStyle::drawControl(ControlElement element, const QStyleOption* o
                     }
                 }
             }
-            painter->drawRoundedRect(checkRect, 2, 2);
+            painter->drawRoundedRect(checkRect, checkRadius, checkRadius);
             //图标绘制
-            painter->setPen(ElaThemeColor(ElaThemeType::Dark, BasicText));
+            painter->setPen(isEnabled ? ElaThemeColor(_themeMode, BasicTextInvert) : ElaThemeColor(_themeMode, BasicTextDisable));
             if (bopt->state.testFlag(QStyle::State_On))
             {
                 painter->save();

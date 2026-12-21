@@ -93,6 +93,25 @@ RegexPage::RegexPage(QWidget* parent) : ToolPage(parent)
         m_replaceEdit->setText("[$1] $2");
     }
     startTestNow();
+    ui::onThemeChanged(this, [this] {
+        if (!m_hasResult || !m_lastResult.isValid) return;
+        const auto pal = ui::activePalette();
+        QColor matchBg = pal.primary;
+        matchBg.setAlpha(pal.surfaceBg.lightness() < 128 ? 80 : 52);
+        const int highlightCount = static_cast<int>(std::min<qsizetype>(m_lastMatches.size(), 500));
+        QList<QTextEdit::ExtraSelection> extraSelections;
+        extraSelections.reserve(highlightCount);
+        for (int i = 0; i < highlightCount; ++i) {
+            const auto& m = m_lastMatches[i];
+            QTextEdit::ExtraSelection sel;
+            sel.cursor = m_testText->textCursor();
+            sel.cursor.setPosition(m.start);
+            sel.cursor.setPosition(m.start + m.length, QTextCursor::KeepAnchor);
+            sel.format.setBackground(matchBg);
+            extraSelections.append(sel);
+        }
+        m_testText->setExtraSelections(extraSelections);
+    });
 }
 
 RegexPage::~RegexPage()
@@ -122,7 +141,7 @@ void RegexPage::setupTesterTab()
     patternRow->setSpacing(8);
 
     m_patternEdit = new ElaLineEdit(tab);
-    m_patternEdit->setFont(QFont("Consolas", 10));
+    m_patternEdit->setFont(ui::monoFont(10));
     patternRow->addWidget(m_patternEdit, 1);
 
     m_copyPatternBtn = new ElaPushButton(tab);
@@ -153,7 +172,7 @@ void RegexPage::setupTesterTab()
     layout->addWidget(m_testTextLabel);
 
     m_testText = new ElaPlainTextEdit(tab);
-    m_testText->setFont(QFont("Consolas", 10));
+    m_testText->setFont(ui::monoFont(10));
     m_testText->setMinimumHeight(100);
     layout->addWidget(m_testText);
 
@@ -162,12 +181,12 @@ void RegexPage::setupTesterTab()
     layout->addWidget(m_replaceLabel);
 
     m_replaceEdit = new ElaLineEdit(tab);
-    m_replaceEdit->setFont(QFont("Consolas", 10));
+    m_replaceEdit->setFont(ui::monoFont(10));
     layout->addWidget(m_replaceEdit);
 
     m_replacedText = new ElaPlainTextEdit(tab);
     m_replacedText->setReadOnly(true);
-    m_replacedText->setFont(QFont("Consolas", 10));
+    m_replacedText->setFont(ui::monoFont(10));
     m_replacedText->setMinimumHeight(60);
     layout->addWidget(m_replacedText);
 
@@ -343,7 +362,7 @@ void RegexPage::setupBlockBuilderTab()
     resultActions->setIsAnimation(false);
     m_blockResultEdit = new ElaLineEdit(tab);
     m_blockResultEdit->setReadOnly(true);
-    m_blockResultEdit->setFont(QFont("Consolas", 10));
+    m_blockResultEdit->setFont(ui::monoFont(10));
     layout->addWidget(m_blockResultEdit);
 
     m_copyBlockPatternBtn = new ElaPushButton(tab);
@@ -530,7 +549,7 @@ void RegexPage::setupExplainerTab()
     auto* actions = new ElaFlowLayout(0, 8, 6);
     actions->setIsAnimation(false);
     m_explainPatternEdit = new ElaLineEdit(tab);
-    m_explainPatternEdit->setFont(QFont("Consolas", 10));
+    m_explainPatternEdit->setFont(ui::monoFont(10));
     layout->addWidget(m_explainPatternEdit);
 
     m_syncFromTesterBtn = new ElaPushButton(tab);
@@ -622,6 +641,9 @@ void RegexPage::applyTestResult(const RegexResult& res)
     m_replacedText->setPlainText(res.replacedText);
 
     // Real-time highlight matches in test editor (capped to prevent UI freeze)
+    const auto pal = ui::activePalette();
+    QColor matchBg = pal.primary;
+    matchBg.setAlpha(pal.surfaceBg.lightness() < 128 ? 80 : 52);
     const int highlightCount = static_cast<int>(std::min<qsizetype>(res.matches.size(), kMaxHighlightSelections));
     QList<QTextEdit::ExtraSelection> extraSelections;
     extraSelections.reserve(highlightCount);
@@ -631,7 +653,7 @@ void RegexPage::applyTestResult(const RegexResult& res)
         sel.cursor = m_testText->textCursor();
         sel.cursor.setPosition(m.start);
         sel.cursor.setPosition(m.start + m.length, QTextCursor::KeepAnchor);
-        sel.format.setBackground(QColor(64, 158, 255, 60));
+        sel.format.setBackground(matchBg);
         extraSelections.append(sel);
     }
     m_testText->setExtraSelections(extraSelections);
@@ -910,7 +932,7 @@ void RegexPage::onExplainPattern()
     for (int r = 0; r < items.size(); ++r) {
         m_explainTable->insertRow(r);
         auto* tokenItem = new QTableWidgetItem(items[r].token);
-        tokenItem->setFont(QFont("Consolas", 10, QFont::Bold));
+        tokenItem->setFont(ui::monoFont(10, true));
         m_explainTable->setItem(r, 0, tokenItem);
         m_explainTable->setItem(r, 1, new QTableWidgetItem(items[r].explanation));
     }

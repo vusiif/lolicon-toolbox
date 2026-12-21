@@ -1,5 +1,6 @@
 #include "PhantomTankPage.h"
 #include "ImageIoHelpers.h"
+#include "ImagePreviewHelpers.h"
 #include "PhantomTank.h"
 #include "UiTheme.h"
 
@@ -49,6 +50,7 @@ public:
     explicit PhantomPreviewCanvas(QWidget* parent = nullptr) : QWidget(parent) {
         setMinimumHeight(240);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        ui::onThemeChanged(this, [this] { update(); });
     }
 
     void setImage(const QImage& img) {
@@ -74,8 +76,10 @@ protected:
         p.setRenderHint(QPainter::Antialiasing, true);
         p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
-        // Draw background
+        // Draw background (preserve literal White/Black/SliderValue algorithm preview modes)
         const QRect r = rect();
+        p.save();
+        p.setClipPath(image_common::previewFramePath(r));
         if (m_bgMode == BgMode::White) {
             p.fillRect(r, Qt::white);
         } else if (m_bgMode == BgMode::Black) {
@@ -83,14 +87,7 @@ protected:
         } else if (m_bgMode == BgMode::SliderValue) {
             p.fillRect(r, QColor(m_luminance, m_luminance, m_luminance));
         } else {
-            // Checkerboard
-            const int sz = 12;
-            for (int y = 0; y < r.height(); y += sz) {
-                for (int x = 0; x < r.width(); x += sz) {
-                    const bool odd = ((x / sz) + (y / sz)) % 2 == 1;
-                    p.fillRect(x, y, sz, sz, odd ? QColor(220, 220, 220) : Qt::white);
-                }
-            }
+            image_common::paintCheckerboard(p, r, 12);
         }
 
         // Draw image
@@ -101,16 +98,20 @@ protected:
             const QRect imgRect(px, py, scaledSize.width(), scaledSize.height());
             p.drawImage(imgRect, m_image);
         } else {
-            const bool darkBackground = m_bgMode == BgMode::Black ||
-                (m_bgMode == BgMode::SliderValue && m_luminance < 140);
-            p.setPen(darkBackground ? QColor(235, 235, 235) : QColor(52, 52, 52));
+            if (m_bgMode == BgMode::Checkerboard) {
+                p.setPen(ui::activePalette().textSecondary);
+            } else {
+                const bool darkBackground = m_bgMode == BgMode::Black ||
+                    (m_bgMode == BgMode::SliderValue && m_luminance < 140);
+                p.setPen(darkBackground ? QColor(235, 235, 235) : QColor(52, 52, 52));
+            }
             p.drawText(r.adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
                        accessibleDescription());
         }
+        p.restore();
 
-        // Outer border
-        p.setPen(QColor(128, 128, 128, 60));
-        p.drawRect(r.adjusted(0, 0, -1, -1));
+        // Outer themed border
+        image_common::paintPreviewFrame(p, r, /*fillWell=*/false, /*useStrongBorder=*/false);
     }
 
 private:
@@ -162,7 +163,7 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     m_surfacePreview = new QLabel(inputCard);
     m_surfacePreview->setFixedSize(128, 96);
     m_surfacePreview->setAlignment(Qt::AlignCenter);
-    m_surfacePreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    image_common::styleThumbnailPreview(m_surfacePreview);
     m_surfaceInfoLabel = ui::label({}, 9, ui::Tone::Secondary, inputCard);
     m_surfaceBrowseBtn = new ElaPushButton({}, inputCard);
     sourcesRow->addWidget(m_surfaceTitleLabel, 0, 0);
@@ -176,7 +177,7 @@ PhantomTankPage::PhantomTankPage(QWidget* parent) : ToolPage(parent) {
     m_hiddenPreview = new QLabel(inputCard);
     m_hiddenPreview->setFixedSize(128, 96);
     m_hiddenPreview->setAlignment(Qt::AlignCenter);
-    m_hiddenPreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    image_common::styleThumbnailPreview(m_hiddenPreview);
     m_hiddenInfoLabel = ui::label({}, 9, ui::Tone::Secondary, inputCard);
     m_hiddenBrowseBtn = new ElaPushButton({}, inputCard);
     sourcesRow->addWidget(m_hiddenTitleLabel, 0, 1);

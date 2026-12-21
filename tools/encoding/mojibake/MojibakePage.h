@@ -60,6 +60,7 @@ private:
     std::array<ElaPushButton*, 6> m_modes;
     QButtonGroup* m_modeGroup;
     QLabel *m_title, *m_description, *m_inputLabel, *m_inputHint, *m_outputLabel, *m_status;
+    QLabel* m_emptyStateLabel = nullptr;
     ElaPlainTextEdit *m_input, *m_process;
     ElaPushButton *m_analyze, *m_clear, *m_cancel, *m_copy, *m_details;
     ElaProgressBar* m_progress;

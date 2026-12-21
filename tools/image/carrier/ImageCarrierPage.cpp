@@ -1,6 +1,7 @@
 #include "ImageCarrierPage.h"
 #include "ImageCarrier.h"
 #include "ImageIoHelpers.h"
+#include "ImagePreviewHelpers.h"
 #include "UiTheme.h"
 
 #include <ElaPushButton.h>
@@ -103,7 +104,7 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
     m_coverPreview->setObjectName("carrierCoverPreview");
     m_coverPreview->setFixedSize(140, 100);
     m_coverPreview->setAlignment(Qt::AlignCenter);
-    m_coverPreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    image_common::styleThumbnailPreview(m_coverPreview);
     m_coverPreview->hide();
 
     auto* payloadRow = new QHBoxLayout;
@@ -170,7 +171,7 @@ ImageCarrierPage::ImageCarrierPage(QWidget* parent)
     m_inspectPreview->setObjectName("carrierInspectPreview");
     m_inspectPreview->setFixedSize(140, 100);
     m_inspectPreview->setAlignment(Qt::AlignCenter);
-    m_inspectPreview->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    image_common::styleThumbnailPreview(m_inspectPreview);
     m_inspectPreview->hide();
 
     m_analysisSummaryLabel = ui::label({}, 11, ui::Tone::Primary, resultCard);

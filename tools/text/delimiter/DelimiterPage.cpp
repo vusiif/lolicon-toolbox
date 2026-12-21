@@ -72,7 +72,7 @@ DelimiterPage::DelimiterPage(QWidget* parent) : ToolPage(parent)
     m_editor = new ElaPlainTextEdit(inputCard);
     m_editor->setObjectName("delimiterEditor");
     m_editor->setStyleSheet(QStringLiteral("#delimiterEditor{background-color:transparent;}"));
-    m_editor->setFont(QFont("Consolas", 10));
+    m_editor->setFont(ui::monoFont(10));
     m_editor->setMinimumHeight(104);
     m_editor->setMaximumHeight(154);
     inputLayout->addWidget(m_editor);
@@ -165,6 +165,7 @@ DelimiterPage::DelimiterPage(QWidget* parent) : ToolPage(parent)
     connect(m_clearBtn, &ElaPushButton::clicked, this, &DelimiterPage::onClearText);
     connect(m_issuesTable, &QTableWidget::itemSelectionChanged, this, &DelimiterPage::onIssueSelected);
 
+    ui::onThemeChanged(this, [this] { refreshThemeColors(); });
     retranslateUi();
     onAnalyze();
 }
@@ -208,13 +209,16 @@ void DelimiterPage::onAnalyze()
     }
 
     // Highlight issues in editor
+    const auto pal = ui::activePalette();
+    QColor issueHighlight = pal.danger;
+    issueHighlight.setAlpha(pal.surfaceBg.lightness() < 128 ? 76 : 48);
     QList<QTextEdit::ExtraSelection> extraSelections;
     for (const auto& issue : m_lastResult.issues) {
         QTextEdit::ExtraSelection sel;
         sel.cursor = m_editor->textCursor();
         sel.cursor.setPosition(issue.position);
         sel.cursor.setPosition(issue.position + 1, QTextCursor::KeepAnchor);
-        sel.format.setBackground(QColor(245, 108, 108, 70));
+        sel.format.setBackground(issueHighlight);
         extraSelections.append(sel);
     }
     m_editor->setExtraSelections(extraSelections);
@@ -244,7 +248,7 @@ void DelimiterPage::onAnalyze()
             break;
         }
         auto* typeItem = new QTableWidgetItem(typeName);
-        typeItem->setForeground(QBrush(QColor(245, 108, 108)));
+        typeItem->setForeground(QBrush(pal.danger));
         m_issuesTable->setItem(r, 2, typeItem);
 
         m_issuesTable->setItem(r, 3, new QTableWidgetItem(issue.foundChar));
@@ -271,9 +275,42 @@ void DelimiterPage::onAnalyze()
         }
         auto* balItem = new QTableWidgetItem(balText);
         if (stat.balance != 0) {
-            balItem->setForeground(QBrush(QColor(230, 162, 60)));
+            balItem->setForeground(QBrush(pal.warning));
         }
         m_statsTable->setItem(r, 2, balItem);
+    }
+}
+
+void DelimiterPage::refreshThemeColors()
+{
+    const auto pal = ui::activePalette();
+    QColor issueHighlight = pal.danger;
+    issueHighlight.setAlpha(pal.surfaceBg.lightness() < 128 ? 76 : 48);
+
+    QList<QTextEdit::ExtraSelection> extraSelections;
+    for (const auto& issue : m_lastResult.issues) {
+        QTextEdit::ExtraSelection sel;
+        sel.cursor = m_editor->textCursor();
+        sel.cursor.setPosition(issue.position);
+        sel.cursor.setPosition(issue.position + 1, QTextCursor::KeepAnchor);
+        sel.format.setBackground(issueHighlight);
+        extraSelections.append(sel);
+    }
+    m_editor->setExtraSelections(extraSelections);
+
+    for (int r = 0; r < m_issuesTable->rowCount(); ++r) {
+        if (auto* item = m_issuesTable->item(r, 2)) {
+            item->setForeground(QBrush(pal.danger));
+        }
+    }
+    for (int r = 0; r < m_statsTable->rowCount() && r < m_lastResult.stats.size(); ++r) {
+        if (auto* item = m_statsTable->item(r, 2)) {
+            if (m_lastResult.stats[r].balance != 0) {
+                item->setForeground(QBrush(pal.warning));
+            } else {
+                item->setData(Qt::ForegroundRole, QVariant());
+            }
+        }
     }
 }
 
@@ -301,33 +338,32 @@ void DelimiterPage::onAutoClose()
 
 void DelimiterPage::onLoadSample()
 {
-    static int sampleIdx = 0;
     QString sample;
-    switch (sampleIdx % 3) {
+    switch (m_sampleIdx % 3) {
     case 0:
-        sample = "{\n"
-                 "    \"service\": \"toolbox\",\n"
-                 "    \"active\": true,\n"
-                 "    \"items\": [\n"
-                 "        {\"id\": 1, \"name\": \"regex\"},\n"
-                 "        {\"id\": 2, \"name\": \"case\"\n"
-                 "    ]\n"
-                 "    // 提示：此处末尾遗漏了大括号 '}'";
+        sample = tr("{\n"
+                    "    \"service\": \"toolbox\",\n"
+                    "    \"active\": true,\n"
+                    "    \"items\": [\n"
+                    "        {\"id\": 1, \"name\": \"regex\"},\n"
+                    "        {\"id\": 2, \"name\": \"case\"\n"
+                    "    ]\n"
+                    "    // Note: missing closing brace '}' at the end");
         break;
     case 1:
-        sample = "void calculate(int x, int y) {\n"
-                 "    int result = (x + y * [10 - 2);\n"
-                 "    // 提示：上面一行包含了中括号和小括号的错配与未闭合！\n"
-                 "    return result;\n"
-                 "}";
+        sample = tr("void calculate(int x, int y) {\n"
+                    "    int result = (x + y * [10 - 2);\n"
+                    "    // Note: the line above has mismatched and unclosed brackets!\n"
+                    "    return result;\n"
+                    "}");
         break;
     case 2:
-        sample = "【系统公告】\n"
-                 "欢迎使用新版工具箱！本版新增了《文件树生成器》与“正则表达式助手。\n"
-                 "请注意本段文字中的双引号未正常闭合。";
+        sample = tr("【System Notice】\n"
+                    "Welcome to Toolbox! This release adds 《File Tree Generator》 and “Regex Assistant.\n"
+                    "Notice the opening double quote in this sentence is not closed.");
         break;
     }
-    sampleIdx++;
+    m_sampleIdx++;
     m_editor->setPlainText(sample);
 }
 

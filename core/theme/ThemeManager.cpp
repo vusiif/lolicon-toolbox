@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QSet>
+#include <QUuid>
 #include <algorithm>
 
 #include "theme/ThemePackage.h"
@@ -33,6 +34,150 @@ bool isPathStrictlyInside(const QString& baseDir, const QString& childDir) {
     }
     const QString prefix = baseCanon.endsWith(u'/') ? baseCanon : (baseCanon + u'/');
     return childCanon.startsWith(prefix, Qt::CaseInsensitive) && childCanon.size() > prefix.size();
+}
+
+bool isPathEqualOrInside(const QString& baseDir, const QString& childDir) {
+    const QString baseCanon = QFileInfo(baseDir).canonicalFilePath();
+    const QString childCanon = QFileInfo(childDir).canonicalFilePath();
+    if (baseCanon.isEmpty() || childCanon.isEmpty()) {
+        return false;
+    }
+    if (childCanon.compare(baseCanon, Qt::CaseInsensitive) == 0) {
+        return true;
+    }
+    const QString prefix = baseCanon.endsWith(u'/') ? baseCanon : (baseCanon + u'/');
+    return childCanon.startsWith(prefix, Qt::CaseInsensitive) && childCanon.size() > prefix.size();
+}
+
+bool isPlannedChildInside(const QString& rootCanon, const QString& childId) {
+    if (rootCanon.isEmpty() || !ThemeManifest::isValidId(childId)) {
+        return false;
+    }
+    const QString cleanedRoot = QDir::cleanPath(rootCanon);
+    const QString cleanedChild = QDir::cleanPath(QDir(cleanedRoot).filePath(childId));
+    const QString prefix = cleanedRoot.endsWith(u'/') ? cleanedRoot : (cleanedRoot + u'/');
+    return cleanedChild.startsWith(prefix, Qt::CaseInsensitive) &&
+           cleanedChild.size() > prefix.size() &&
+           QFileInfo(cleanedChild).path().compare(cleanedRoot, Qt::CaseInsensitive) == 0;
+}
+
+bool writeDirAtomically(const QString& rootDirPath,
+                        const QString& themeId,
+                        const QMap<QString, QByteArray>& files,
+                        QString* error) {
+    QDir rootDir(rootDirPath);
+    if (QFileInfo(rootDirPath).isSymLink()) {
+        if (error) *error = QStringLiteral("User themes directory must not be a symbolic link.");
+        return false;
+    }
+    if (!rootDir.exists() && !rootDir.mkpath(QStringLiteral("."))) {
+        if (error) *error = QStringLiteral("Failed to create user themes directory.");
+        return false;
+    }
+    const QString rootCanon = QFileInfo(rootDirPath).canonicalFilePath();
+    if (rootCanon.isEmpty() || !isPlannedChildInside(rootCanon, themeId)) {
+        if (error) *error = QStringLiteral("Target theme directory escapes user themes directory.");
+        return false;
+    }
+
+    const QString targetDirPath = QDir(rootCanon).filePath(themeId);
+    const QFileInfo existingInfo(targetDirPath);
+    if (existingInfo.isSymLink()) {
+        if (error) *error = QStringLiteral("Target theme directory must not be a symbolic link.");
+        return false;
+    }
+    if (existingInfo.exists() && !isPathStrictlyInside(rootCanon, targetDirPath)) {
+        if (error) *error = QStringLiteral("Target theme directory escapes user themes directory.");
+        return false;
+    }
+
+    const QString token = QUuid::createUuid().toString(QUuid::Id128);
+    const QString stagingDirPath = QDir(rootCanon).filePath(QStringLiteral(".staging-%1-%2").arg(themeId, token));
+    const QString backupDirPath = QDir(rootCanon).filePath(QStringLiteral(".backup-%1-%2").arg(themeId, token));
+
+    if (!QDir().mkpath(stagingDirPath)) {
+        if (error) *error = QStringLiteral("Failed to create staging directory for theme '%1'.").arg(themeId);
+        return false;
+    }
+    const QString stagingCanon = QFileInfo(stagingDirPath).canonicalFilePath();
+    if (!isPathStrictlyInside(rootCanon, stagingDirPath)) {
+        QDir(stagingDirPath).removeRecursively();
+        if (error) *error = QStringLiteral("Staging directory escapes user themes directory.");
+        return false;
+    }
+
+    auto writeOne = [&](const QString& filePath, const QByteArray& bytes) -> bool {
+        QSaveFile save(filePath);
+        if (!save.open(QIODevice::WriteOnly)) {
+            if (error) *error = save.errorString();
+            return false;
+        }
+        if (save.write(bytes) != bytes.size()) {
+            if (error) *error = save.errorString();
+            save.cancelWriting();
+            return false;
+        }
+        if (!save.commit()) {
+            if (error) *error = save.errorString();
+            return false;
+        }
+        return true;
+    };
+
+    const QDir stagingDir(stagingCanon);
+    for (auto it = files.cbegin(); it != files.cend(); ++it) {
+        QString pathError;
+        if (!ThemePackage::isSafePackagePath(it.key(), &pathError)) {
+            QDir(stagingDirPath).removeRecursively();
+            if (error) *error = pathError;
+            return false;
+        }
+        const QString destPath = stagingDir.filePath(it.key());
+        const QFileInfo destInfo(destPath);
+        if (destInfo.isSymLink()) {
+            QDir(stagingDirPath).removeRecursively();
+            if (error) *error = QStringLiteral("Refusing to write through symbolic link '%1'.").arg(it.key());
+            return false;
+        }
+        if (!QDir().mkpath(destInfo.path()) || !isPathEqualOrInside(stagingCanon, destInfo.path())) {
+            QDir(stagingDirPath).removeRecursively();
+            if (error) *error = QStringLiteral("Asset subdirectory escapes staging directory for '%1'.").arg(it.key());
+            return false;
+        }
+        if (!writeOne(destPath, it.value())) {
+            QDir(stagingDirPath).removeRecursively();
+            return false;
+        }
+        if (!isPathStrictlyInside(stagingCanon, destPath)) {
+            QDir(stagingDirPath).removeRecursively();
+            if (error) *error = QStringLiteral("Written asset escapes staging directory for '%1'.").arg(it.key());
+            return false;
+        }
+    }
+
+    QDir rootMover(rootCanon);
+    const bool hadTarget = QFileInfo::exists(targetDirPath);
+    if (hadTarget) {
+        if (!rootMover.rename(targetDirPath, backupDirPath)) {
+            QDir(stagingDirPath).removeRecursively();
+            if (error) *error = QStringLiteral("Failed to prepare atomic replacement for theme '%1'.").arg(themeId);
+            return false;
+        }
+    }
+
+    if (!rootMover.rename(stagingDirPath, targetDirPath)) {
+        if (hadTarget) {
+            rootMover.rename(backupDirPath, targetDirPath);
+        }
+        QDir(stagingDirPath).removeRecursively();
+        if (error) *error = QStringLiteral("Failed to commit theme '%1' into user themes directory.").arg(themeId);
+        return false;
+    }
+
+    if (hadTarget) {
+        QDir(backupDirPath).removeRecursively();
+    }
+    return true;
 }
 
 std::optional<ThemeManifest> loadManifestFromResource(const QString& jsonPath) {
@@ -237,6 +382,21 @@ bool ThemeManager::setActiveTheme(const QString& id, const QString& accentId) {
 }
 
 bool ThemeManager::setActiveAccent(const QString& accentId) {
+    if (!accentId.isEmpty()) {
+        const auto current = findTheme(m_activeThemeId);
+        bool validAccent = false;
+        if (current.has_value()) {
+            for (const auto& preset : current->accents) {
+                if (preset.id == accentId) {
+                    validAccent = true;
+                    break;
+                }
+            }
+        }
+        if (!validAccent) {
+            return false;
+        }
+    }
     if (m_activeAccentId == accentId) {
         return true;
     }
@@ -267,7 +427,11 @@ QString ThemeManager::effectiveOverrideQss(bool dark) const {
     if (theme.overrideQss.isEmpty()) {
         return {};
     }
-    if (!ThemePackage::validateSafeQss(theme.overrideQss)) {
+    if (m_cachedQssText != theme.overrideQss) {
+        m_cachedQssText = theme.overrideQss;
+        m_cachedQssValid = ThemePackage::validateSafeQss(theme.overrideQss);
+    }
+    if (!m_cachedQssValid) {
         return {};
     }
     return ThemePackage::resolveQssTokens(theme.overrideQss, effectivePalette(dark), theme.metrics);
@@ -300,39 +464,38 @@ bool ThemeManager::saveUserTheme(const ThemeManifest& manifest, QString* error) 
         return false;
     }
 
-    QDir rootDir(m_userThemesDir);
-    if (!rootDir.exists() && !rootDir.mkpath(QStringLiteral("."))) {
-        if (error) *error = QStringLiteral("Failed to create user themes directory.");
-        return false;
-    }
-
-    const QString targetDirPath = rootDir.filePath(manifest.id);
-    if (!QDir().mkpath(targetDirPath)) {
-        if (error) *error = QStringLiteral("Failed to create directory for theme '%1'.").arg(manifest.id);
-        return false;
-    }
-    if (!isPathStrictlyInside(m_userThemesDir, targetDirPath)) {
-        if (error) *error = QStringLiteral("Target theme directory escapes user themes directory.");
-        return false;
-    }
-
-    const QDir targetDir(targetDirPath);
     const QByteArray manifestBytes = QJsonDocument(manifest.toJson()).toJson(QJsonDocument::Indented);
     if (manifestBytes.size() > ThemePackage::MaxManifestBytes) {
         if (error) *error = QStringLiteral("Manifest JSON exceeds maximum allowed size.");
         return false;
     }
-    if (!writeBytesAtomic(targetDir.filePath(QStringLiteral("theme.json")), manifestBytes, error)) {
-        return false;
-    }
 
-    const QString qssPath = targetDir.filePath(QStringLiteral("override.qss"));
+    QMap<QString, QByteArray> files;
+    files.insert(QStringLiteral("theme.json"), manifestBytes);
     if (!manifest.overrideQss.isEmpty()) {
-        if (!writeBytesAtomic(qssPath, manifest.overrideQss.toUtf8(), error)) {
+        const QByteArray qssBytes = manifest.overrideQss.toUtf8();
+        if (qssBytes.size() > ThemePackage::MaxQssBytes) {
+            if (error) *error = QStringLiteral("Override QSS exceeds maximum allowed size.");
             return false;
         }
-    } else if (QFile::exists(qssPath)) {
-        QFile::remove(qssPath);
+        files.insert(QStringLiteral("override.qss"), qssBytes);
+    }
+
+    // Preserve any existing validated extra assets (e.g., images) during manifest updates.
+    const auto existing = findTheme(manifest.id);
+    if (existing.has_value() && !existing->sourceDir.isEmpty()) {
+        const auto dirPkg = ThemePackage::inspectDirectory(existing->sourceDir);
+        if (dirPkg.ok) {
+            for (auto it = dirPkg.files.cbegin(); it != dirPkg.files.cend(); ++it) {
+                if (it.key() != QLatin1String("theme.json") && it.key() != QLatin1String("override.qss")) {
+                    files.insert(it.key(), it.value());
+                }
+            }
+        }
+    }
+
+    if (!writeDirAtomically(m_userThemesDir, manifest.id, files, error)) {
+        return false;
     }
 
     reload();
@@ -427,40 +590,8 @@ std::optional<ThemeManifest> ThemeManager::importPackage(const QString& archiveP
         return std::nullopt;
     }
 
-    QDir rootDir(m_userThemesDir);
-    if (!rootDir.exists() && !rootDir.mkpath(QStringLiteral("."))) {
-        if (error) *error = QStringLiteral("Failed to create user themes directory.");
+    if (!writeDirAtomically(m_userThemesDir, pkg.manifest.id, pkg.files, error)) {
         return std::nullopt;
-    }
-
-    const QString targetDirPath = rootDir.filePath(pkg.manifest.id);
-    if (!QDir().mkpath(targetDirPath)) {
-        if (error) *error = QStringLiteral("Failed to create directory for imported theme.");
-        return std::nullopt;
-    }
-    if (!isPathStrictlyInside(m_userThemesDir, targetDirPath)) {
-        if (error) *error = QStringLiteral("Imported theme directory escapes user themes directory.");
-        return std::nullopt;
-    }
-
-    // Write every validated package entry atomically inside the theme directory.
-    const QDir targetDir(targetDirPath);
-    for (auto it = pkg.files.cbegin(); it != pkg.files.cend(); ++it) {
-        const QString destPath = targetDir.filePath(it.key());
-        const QFileInfo destInfo(destPath);
-        if (!QDir().mkpath(destInfo.path())) {
-            if (error) *error = QStringLiteral("Failed to create asset subdirectory for '%1'.").arg(it.key());
-            return std::nullopt;
-        }
-        if (!writeBytesAtomic(destPath, it.value(), error)) {
-            return std::nullopt;
-        }
-    }
-    if (!pkg.files.contains(QStringLiteral("override.qss"))) {
-        const QString staleQss = targetDir.filePath(QStringLiteral("override.qss"));
-        if (QFile::exists(staleQss)) {
-            QFile::remove(staleQss);
-        }
     }
 
     reload();

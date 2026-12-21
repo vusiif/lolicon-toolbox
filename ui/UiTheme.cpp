@@ -3,10 +3,16 @@
 #include "theme/ThemeManager.h"
 #include <ElaTheme.h>
 #include <ElaComboBox.h>
+#include <ElaDoubleSpinBox.h>
+#include <ElaIconButton.h>
 #include <ElaLineEdit.h>
+#include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
+#include <ElaSpinBox.h>
 #include <QApplication>
+#include <QLineEdit>
+#include <algorithm>
 #include <QFont>
 #include <QFontDatabase>
 #include <QLabel>
@@ -29,14 +35,18 @@ class ThemeBroadcaster : public QObject {
 public:
     explicit ThemeBroadcaster(QObject* parent = nullptr) : QObject(parent) {}
     void notifyAll() {
+        QList<Entry> snapshot;
+        snapshot.reserve(m_listeners.size());
         for (auto it = m_listeners.begin(); it != m_listeners.end();) {
             if (!it->receiver) {
                 it = m_listeners.erase(it);
                 continue;
             }
-            const auto cb = it->callback;
+            snapshot.append(*it);
             ++it;
-            if (cb) cb();
+        }
+        for (const auto& entry : snapshot) {
+            if (entry.receiver && entry.callback) entry.callback();
         }
     }
     void addListener(QObject* receiver, std::function<void()> cb) {
@@ -77,7 +87,7 @@ void syncElaThemeMode(const ElaThemeType::ThemeMode mode, const theme::ThemePale
     const bool isDark = mode == ElaThemeType::Dark;
     const QColor hoverBg = theme::ThemeColorMath::blend(p.surfaceBg, p.textPrimary, isDark ? 0.08 : 0.05);
     const QColor pressBg = theme::ThemeColorMath::blend(p.surfaceBg, p.textPrimary, isDark ? 0.14 : 0.09);
-    const QColor primaryPress = theme::ThemeColorMath::blend(p.primaryHover, isDark ? Qt::black : Qt::black, 0.12);
+    const QColor primaryPress = theme::ThemeColorMath::blend(p.primaryHover, Qt::black, 0.12);
     const QColor disabledText = theme::ThemeColorMath::blend(p.textMuted, p.surfaceBg, 0.40);
     const QColor selectedAlpha = QColor(p.primary.red(), p.primary.green(), p.primary.blue(), isDark ? 52 : 34);
     const QColor selectedHoverAlpha = QColor(p.primary.red(), p.primary.green(), p.primary.blue(), isDark ? 72 : 48);
@@ -116,6 +126,8 @@ void syncElaThemeMode(const ElaThemeType::ThemeMode mode, const theme::ThemePale
     eTheme->setThemeColor(mode, ElaThemeType::PrimaryHover, p.primaryHover);
     eTheme->setThemeColor(mode, ElaThemeType::PrimaryPress, primaryPress);
     eTheme->setThemeColor(mode, ElaThemeType::BasicIndicator, p.primary);
+    eTheme->setThemeColor(mode, ElaThemeType::BasicChute,
+                          theme::ThemeColorMath::blend(p.wellBg, p.borderStrong, isDark ? 0.35 : 0.45));
     eTheme->setThemeColor(mode, ElaThemeType::BasicHoverAlpha, hoverAlpha);
     eTheme->setThemeColor(mode, ElaThemeType::BasicPressAlpha, pressAlpha);
     eTheme->setThemeColor(mode, ElaThemeType::BasicSelectedAlpha, selectedAlpha);
@@ -340,7 +352,42 @@ void applyGlobalStyleSheet()
         }
     }
 
-    qApp->setStyleSheet(qss);
+    static QString lastQss;
+    if (qss != lastQss) {
+        lastQss = qss;
+        qApp->setStyleSheet(qss);
+    }
+}
+
+namespace {
+bool setWidgetTextPalette(QWidget* widget, const QColor& text, const QColor& placeholder)
+{
+    if (!widget) return false;
+    QPalette pal = widget->palette();
+    if (pal.color(QPalette::Text) == text && pal.color(QPalette::PlaceholderText) == placeholder) {
+        return false;
+    }
+    pal.setColor(QPalette::Text, text);
+    pal.setColor(QPalette::PlaceholderText, placeholder);
+    widget->setPalette(pal);
+    return true;
+}
+
+bool setButtonColorsIfChanged(ElaPushButton* btn,
+                              const QColor& lBase, const QColor& lHover, const QColor& lPress, const QColor& lText,
+                              const QColor& dBase, const QColor& dHover, const QColor& dPress, const QColor& dText)
+{
+    bool changed = false;
+    if (btn->getLightDefaultColor() != lBase) { btn->setLightDefaultColor(lBase); changed = true; }
+    if (btn->getLightHoverColor() != lHover) { btn->setLightHoverColor(lHover); changed = true; }
+    if (btn->getLightPressColor() != lPress) { btn->setLightPressColor(lPress); changed = true; }
+    if (btn->getLightTextColor() != lText) { btn->setLightTextColor(lText); changed = true; }
+    if (btn->getDarkDefaultColor() != dBase) { btn->setDarkDefaultColor(dBase); changed = true; }
+    if (btn->getDarkHoverColor() != dHover) { btn->setDarkHoverColor(dHover); changed = true; }
+    if (btn->getDarkPressColor() != dPress) { btn->setDarkPressColor(dPress); changed = true; }
+    if (btn->getDarkTextColor() != dText) { btn->setDarkTextColor(dText); changed = true; }
+    return changed;
+}
 }
 
 void applyPalette()
@@ -379,46 +426,88 @@ void applyPalette()
         ? std::min(m.radiusSm, 2)
         : m.radiusMd;
 
+    const int borderWidth = std::max(1, m.borderWidth);
     if (qApp) {
         qApp->setProperty("tbButtonStyle", m.buttonStyle);
         qApp->setProperty("tbNoShadow", noShadow);
         qApp->setProperty("tbButtonRadius", btnRadius);
         qApp->setProperty("tbInputRadius", inputRadius);
+        qApp->setProperty("tbBorderWidth", borderWidth);
     }
 
-    // Hot-refresh all live ElaPushButton / ElaComboBox / ElaLineEdit widgets so switching
-    // between themes never leaves stale constructor-copied colors or radii behind.
+    // Hot-refresh live Ela widgets so switching themes never leaves stale
+    // constructor-copied colors, palettes, or radii behind.
     const QColor lBase = ElaThemeColor(ElaThemeType::Light, BasicBase);
     const QColor lHover = ElaThemeColor(ElaThemeType::Light, BasicHover);
     const QColor lPress = ElaThemeColor(ElaThemeType::Light, BasicPress);
     const QColor lText = ElaThemeColor(ElaThemeType::Light, BasicText);
+    const QColor lHoverAlpha = ElaThemeColor(ElaThemeType::Light, BasicHoverAlpha);
     const QColor dBase = ElaThemeColor(ElaThemeType::Dark, BasicBase);
     const QColor dHover = ElaThemeColor(ElaThemeType::Dark, BasicHover);
     const QColor dPress = ElaThemeColor(ElaThemeType::Dark, BasicPress);
     const QColor dText = ElaThemeColor(ElaThemeType::Dark, BasicText);
+    const QColor dHoverAlpha = ElaThemeColor(ElaThemeType::Dark, BasicHoverAlpha);
+    const QColor curText = color(ElaThemeType::BasicText);
+    const QColor curPlaceholder = color(ElaThemeType::BasicDetailsText);
 
     for (auto* w : QApplication::allWidgets()) {
         if (!w) continue;
         if (auto* btn = qobject_cast<ElaPushButton*>(w)) {
-            btn->setBorderRadius(btnRadius);
-            if (!btn->property("tbPrimaryBound").toBool() && !btn->property("tbSegBound").toBool()) {
-                btn->setProperty("tbPrimaryFill", false);
-                btn->setLightDefaultColor(lBase);
-                btn->setLightHoverColor(lHover);
-                btn->setLightPressColor(lPress);
-                btn->setLightTextColor(lText);
-                btn->setDarkDefaultColor(dBase);
-                btn->setDarkHoverColor(dHover);
-                btn->setDarkPressColor(dPress);
-                btn->setDarkTextColor(dText);
+            bool changed = false;
+            if (btn->getBorderRadius() != btnRadius) {
+                btn->setBorderRadius(btnRadius);
+                changed = true;
             }
-            btn->update();
+            if (!btn->property("tbPrimaryBound").toBool() && !btn->property("tbSegBound").toBool()) {
+                if (btn->property("tbPrimaryFill").toBool()) {
+                    btn->setProperty("tbPrimaryFill", false);
+                    changed = true;
+                }
+                changed |= setButtonColorsIfChanged(btn, lBase, lHover, lPress, lText, dBase, dHover, dPress, dText);
+            }
+            if (changed) btn->update();
+        } else if (auto* iconBtn = qobject_cast<ElaIconButton*>(w)) {
+            bool changed = false;
+            if (iconBtn->getLightHoverColor() != lHoverAlpha) { iconBtn->setLightHoverColor(lHoverAlpha); changed = true; }
+            if (iconBtn->getDarkHoverColor() != dHoverAlpha) { iconBtn->setDarkHoverColor(dHoverAlpha); changed = true; }
+            if (iconBtn->getLightIconColor() != lText) { iconBtn->setLightIconColor(lText); changed = true; }
+            if (iconBtn->getDarkIconColor() != dText) { iconBtn->setDarkIconColor(dText); changed = true; }
+            if (iconBtn->getLightHoverIconColor() != lText) { iconBtn->setLightHoverIconColor(lText); changed = true; }
+            if (iconBtn->getDarkHoverIconColor() != dText) { iconBtn->setDarkHoverIconColor(dText); changed = true; }
+            if (changed) iconBtn->update();
         } else if (auto* combo = qobject_cast<ElaComboBox*>(w)) {
-            combo->setBorderRadius(inputRadius);
-            combo->update();
+            bool changed = false;
+            if (combo->getBorderRadius() != inputRadius) {
+                combo->setBorderRadius(inputRadius);
+                changed = true;
+            }
+            if (combo->isEditable() && combo->lineEdit()) {
+                changed |= setWidgetTextPalette(combo->lineEdit(), curText, curPlaceholder);
+            }
+            if (changed) combo->update();
         } else if (auto* edit = qobject_cast<ElaLineEdit*>(w)) {
-            edit->setBorderRadius(inputRadius);
-            edit->update();
+            if (edit->getBorderRadius() != inputRadius) {
+                edit->setBorderRadius(inputRadius);
+                edit->update();
+            }
+        } else if (auto* plain = qobject_cast<ElaPlainTextEdit*>(w)) {
+            if (setWidgetTextPalette(plain, curText, curPlaceholder)) {
+                plain->update();
+            }
+        } else if (auto* dspin = qobject_cast<ElaDoubleSpinBox*>(w)) {
+            if (setWidgetTextPalette(dspin, curText, curPlaceholder)) {
+                dspin->update();
+            }
+            if (dspin->findChild<QLineEdit*>()) {
+                setWidgetTextPalette(dspin->findChild<QLineEdit*>(), curText, curPlaceholder);
+            }
+        } else if (auto* spin = qobject_cast<ElaSpinBox*>(w)) {
+            if (setWidgetTextPalette(spin, curText, curPlaceholder)) {
+                spin->update();
+            }
+            if (spin->findChild<QLineEdit*>()) {
+                setWidgetTextPalette(spin->findChild<QLineEdit*>(), curText, curPlaceholder);
+            }
         }
     }
 
@@ -630,40 +719,43 @@ namespace {
 void applyPrimaryButtonColors(ElaPushButton* button)
 {
     if (!button) return;
-    button->setProperty("tbPrimaryFill", true);
-    button->setLightDefaultColor(ElaThemeColor(ElaThemeType::Light, PrimaryNormal));
-    button->setLightHoverColor(ElaThemeColor(ElaThemeType::Light, PrimaryHover));
-    button->setLightPressColor(ElaThemeColor(ElaThemeType::Light, PrimaryPress));
-    button->setLightTextColor(ElaThemeColor(ElaThemeType::Light, BasicTextInvert));
-    button->setDarkDefaultColor(ElaThemeColor(ElaThemeType::Dark, PrimaryNormal));
-    button->setDarkHoverColor(ElaThemeColor(ElaThemeType::Dark, PrimaryHover));
-    button->setDarkPressColor(ElaThemeColor(ElaThemeType::Dark, PrimaryPress));
-    button->setDarkTextColor(ElaThemeColor(ElaThemeType::Dark, BasicTextInvert));
-    button->update();
+    bool changed = false;
+    if (!button->property("tbPrimaryFill").toBool()) {
+        button->setProperty("tbPrimaryFill", true);
+        changed = true;
+    }
+    changed |= setButtonColorsIfChanged(
+        button,
+        ElaThemeColor(ElaThemeType::Light, PrimaryNormal),
+        ElaThemeColor(ElaThemeType::Light, PrimaryHover),
+        ElaThemeColor(ElaThemeType::Light, PrimaryPress),
+        ElaThemeColor(ElaThemeType::Light, BasicTextInvert),
+        ElaThemeColor(ElaThemeType::Dark, PrimaryNormal),
+        ElaThemeColor(ElaThemeType::Dark, PrimaryHover),
+        ElaThemeColor(ElaThemeType::Dark, PrimaryPress),
+        ElaThemeColor(ElaThemeType::Dark, BasicTextInvert));
+    if (changed) button->update();
 }
 
 void applySegmentedButtonColors(ElaPushButton* button, const bool selected)
 {
     if (!button) return;
-    button->setProperty("tbPrimaryFill", selected);
-    for (const auto mode : {ElaThemeType::Light, ElaThemeType::Dark}) {
-        const auto base = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryNormal : ElaThemeType::BasicBase);
-        const auto hover = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryHover : ElaThemeType::BasicHover);
-        const auto press = eTheme->getThemeColor(mode, selected ? ElaThemeType::PrimaryPress : ElaThemeType::BasicPress);
-        const auto text = eTheme->getThemeColor(mode, selected ? ElaThemeType::BasicTextInvert : ElaThemeType::BasicText);
-        if (mode == ElaThemeType::Light) {
-            button->setLightDefaultColor(base);
-            button->setLightHoverColor(hover);
-            button->setLightPressColor(press);
-            button->setLightTextColor(text);
-        } else {
-            button->setDarkDefaultColor(base);
-            button->setDarkHoverColor(hover);
-            button->setDarkPressColor(press);
-            button->setDarkTextColor(text);
-        }
+    bool changed = false;
+    if (button->property("tbPrimaryFill").toBool() != selected) {
+        button->setProperty("tbPrimaryFill", selected);
+        changed = true;
     }
-    button->update();
+    changed |= setButtonColorsIfChanged(
+        button,
+        eTheme->getThemeColor(ElaThemeType::Light, selected ? ElaThemeType::PrimaryNormal : ElaThemeType::BasicBase),
+        eTheme->getThemeColor(ElaThemeType::Light, selected ? ElaThemeType::PrimaryHover : ElaThemeType::BasicHover),
+        eTheme->getThemeColor(ElaThemeType::Light, selected ? ElaThemeType::PrimaryPress : ElaThemeType::BasicPress),
+        eTheme->getThemeColor(ElaThemeType::Light, selected ? ElaThemeType::BasicTextInvert : ElaThemeType::BasicText),
+        eTheme->getThemeColor(ElaThemeType::Dark, selected ? ElaThemeType::PrimaryNormal : ElaThemeType::BasicBase),
+        eTheme->getThemeColor(ElaThemeType::Dark, selected ? ElaThemeType::PrimaryHover : ElaThemeType::BasicHover),
+        eTheme->getThemeColor(ElaThemeType::Dark, selected ? ElaThemeType::PrimaryPress : ElaThemeType::BasicPress),
+        eTheme->getThemeColor(ElaThemeType::Dark, selected ? ElaThemeType::BasicTextInvert : ElaThemeType::BasicText));
+    if (changed) button->update();
 }
 }
 

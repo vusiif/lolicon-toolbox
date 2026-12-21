@@ -9,14 +9,18 @@
 
 #include <QAction>
 #include <QCoreApplication>
+#include <QEvent>
 #include <QFont>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QPainter>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
+#include <QShowEvent>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -32,6 +36,92 @@ QString trTool(const QString& name)
 {
     return QCoreApplication::translate("Tools", name.toUtf8().constData());
 }
+
+QString trDesc(const QString& desc)
+{
+    return desc.isEmpty() ? QString() : QCoreApplication::translate("ToolDescriptions", desc.toUtf8().constData());
+}
+
+QLabel* makePlainLabel(const QString& text, QWidget* parent)
+{
+    auto* lbl = new QLabel(text, parent);
+    lbl->setTextFormat(Qt::PlainText);
+    return lbl;
+}
+
+QIcon dualStateIcon(ElaIconType::IconName icon, int size, const QColor& offColor, const QColor& onColor)
+{
+    QIcon res;
+    const QPixmap offPx = ElaIcon::getInstance()->getElaIcon(icon, size, offColor).pixmap(size, size);
+    const QPixmap onPx = ElaIcon::getInstance()->getElaIcon(icon, size, onColor).pixmap(size, size);
+    res.addPixmap(offPx, QIcon::Normal, QIcon::Off);
+    res.addPixmap(offPx, QIcon::Active, QIcon::Off);
+    res.addPixmap(onPx, QIcon::Normal, QIcon::On);
+    res.addPixmap(onPx, QIcon::Active, QIcon::On);
+    return res;
+}
+
+class AccentDotButton : public QToolButton {
+public:
+    explicit AccentDotButton(QWidget* parent = nullptr) : QToolButton(parent)
+    {
+        setFixedSize(24, 24);
+        setCheckable(true);
+        setFocusPolicy(Qt::StrongFocus);
+        setCursor(Qt::PointingHandCursor);
+    }
+
+    void setColors(const QColor& fill, const QColor& ring, const QColor& checkFg)
+    {
+        m_fill = fill;
+        m_ring = ring;
+        m_checkFg = checkFg;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        const QPointF c(width() * 0.5, height() * 0.5);
+
+        if (hasFocus()) {
+            painter.setPen(QPen(m_ring, 1.5, Qt::SolidLine));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawEllipse(c, 10.5, 10.5);
+        }
+        if (isChecked()) {
+            painter.setPen(QPen(m_ring, 2.0));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawEllipse(c, 8.5, 8.5);
+        } else if (underMouse()) {
+            QColor hoverRing = m_ring;
+            hoverRing.setAlpha(150);
+            painter.setPen(QPen(hoverRing, 1.5));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawEllipse(c, 8.5, 8.5);
+        }
+
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(m_fill);
+        painter.drawEllipse(c, isChecked() ? 5.8 : 6.0, isChecked() ? 5.8 : 6.0);
+
+        if (isChecked()) {
+            painter.setPen(QPen(m_checkFg, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            const QPointF p1(c.x() - 2.6, c.y() + 0.2);
+            const QPointF p2(c.x() - 0.7, c.y() + 2.1);
+            const QPointF p3(c.x() + 2.8, c.y() - 1.9);
+            painter.drawLine(p1, p2);
+            painter.drawLine(p2, p3);
+        }
+    }
+
+private:
+    QColor m_fill;
+    QColor m_ring;
+    QColor m_checkFg;
+};
 
 QString menuStyleSheet(const theme::ThemePalette& p, const theme::ThemeMetrics& m)
 {
@@ -71,12 +161,12 @@ RailDrawerBar::RailDrawerBar(const ToolRegistry& tools, const NavigationManager&
     m_rail->setFixedWidth(56);
     m_rail->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     auto* railLayout = new QVBoxLayout(m_rail);
-    railLayout->setContentsMargins(6, 10, 6, 10);
-    railLayout->setSpacing(6);
+    railLayout->setContentsMargins(6, 8, 6, 8);
+    railLayout->setSpacing(4);
 
     m_homeBtn = new QToolButton(m_rail);
     m_homeBtn->setObjectName(QStringLiteral("railBtn_home"));
-    m_homeBtn->setFixedSize(42, 38);
+    m_homeBtn->setFixedSize(42, 36);
     m_homeBtn->setCheckable(true);
     m_homeBtn->setAutoRaise(false);
     m_homeBtn->setCursor(Qt::PointingHandCursor);
@@ -84,34 +174,45 @@ RailDrawerBar::RailDrawerBar(const ToolRegistry& tools, const NavigationManager&
     railLayout->addWidget(m_homeBtn, 0, Qt::AlignHCenter);
 
     m_railScroll = new QScrollArea(m_rail);
+    m_railScroll->setObjectName(QStringLiteral("shellRailScroll"));
     m_railScroll->setFrameShape(QFrame::NoFrame);
     m_railScroll->setWidgetResizable(true);
     m_railScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_railScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_railScroll->setStyleSheet(QStringLiteral("background: transparent; border: none;"));
+    m_railScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     m_railGroupsHost = new QWidget(m_railScroll);
     m_railGroupsHost->setStyleSheet(QStringLiteral("background: transparent;"));
     m_railGroupsLayout = new QVBoxLayout(m_railGroupsHost);
-    m_railGroupsLayout->setContentsMargins(0, 4, 0, 4);
-    m_railGroupsLayout->setSpacing(6);
+    m_railGroupsLayout->setContentsMargins(0, 2, 0, 2);
+    m_railGroupsLayout->setSpacing(4);
     m_railGroupsLayout->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
     m_railScroll->setWidget(m_railGroupsHost);
     railLayout->addWidget(m_railScroll, 1);
 
-    m_drawerToggleBtn = new QToolButton(m_rail);
-    m_drawerToggleBtn->setObjectName(QStringLiteral("railDrawerToggle"));
-    m_drawerToggleBtn->setFixedSize(42, 32);
-    m_drawerToggleBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_drawerToggleBtn, &QToolButton::clicked, this, [this] { setDrawerExpanded(!m_drawerExpanded); });
-    railLayout->addWidget(m_drawerToggleBtn, 0, Qt::AlignHCenter);
+    m_railFooter = new QFrame(m_rail);
+    m_railFooter->setObjectName(QStringLiteral("shellRailFooter"));
+    auto* footerLayout = new QVBoxLayout(m_railFooter);
+    footerLayout->setContentsMargins(0, 6, 0, 0);
+    footerLayout->setSpacing(4);
 
-    m_settingsBtn = new QToolButton(m_rail);
+    m_drawerToggleBtn = new QToolButton(m_railFooter);
+    m_drawerToggleBtn->setObjectName(QStringLiteral("railDrawerToggle"));
+    m_drawerToggleBtn->setFixedSize(42, 30);
+    m_drawerToggleBtn->setCursor(Qt::PointingHandCursor);
+    connect(m_drawerToggleBtn, &QToolButton::clicked, this, [this] {
+        const bool next = !m_drawerExpanded;
+        setDrawerExpanded(next);
+        emit drawerToggled(next);
+    });
+    footerLayout->addWidget(m_drawerToggleBtn, 0, Qt::AlignHCenter);
+
+    m_settingsBtn = new QToolButton(m_railFooter);
     m_settingsBtn->setObjectName(QStringLiteral("railBtn_settings"));
-    m_settingsBtn->setFixedSize(42, 38);
+    m_settingsBtn->setFixedSize(42, 36);
     m_settingsBtn->setCheckable(true);
     m_settingsBtn->setCursor(Qt::PointingHandCursor);
     connect(m_settingsBtn, &QToolButton::clicked, this, [this] { emit pageSelected(QStringLiteral("settings")); });
-    railLayout->addWidget(m_settingsBtn, 0, Qt::AlignHCenter);
+    footerLayout->addWidget(m_settingsBtn, 0, Qt::AlignHCenter);
+    railLayout->addWidget(m_railFooter, 0);
 
     root->addWidget(m_rail, 0);
 
@@ -127,13 +228,13 @@ RailDrawerBar::RailDrawerBar(const ToolRegistry& tools, const NavigationManager&
     auto* headerRow = new QHBoxLayout;
     headerRow->setContentsMargins(2, 0, 2, 4);
     headerRow->setSpacing(6);
-    m_drawerTitle = new QLabel(m_drawer);
+    m_drawerTitle = makePlainLabel(QString(), m_drawer);
     m_drawerTitle->setObjectName(QStringLiteral("shellDrawerTitle"));
     m_drawerTitle->setFont(ui::monoFont(8, true));
     m_drawerTitle->setWordWrap(false);
     headerRow->addWidget(m_drawerTitle, 1);
 
-    m_drawerCount = new QLabel(m_drawer);
+    m_drawerCount = makePlainLabel(QString(), m_drawer);
     m_drawerCount->setFont(ui::monoFont(8, true));
     m_drawerCount->setAlignment(Qt::AlignCenter);
     m_drawerCount->setFixedHeight(20);
@@ -209,7 +310,12 @@ void RailDrawerBar::setDrawerExpanded(const bool expanded)
     m_drawerExpanded = expanded;
     m_drawer->setVisible(m_drawerExpanded);
     setFixedWidth(m_drawerExpanded ? 272 : 56);
-    refreshTheme();
+    const QString tip = m_drawerExpanded ? tr("Collapse drawer") : tr("Expand drawer");
+    m_drawerToggleBtn->setToolTip(tip);
+    m_drawerToggleBtn->setAccessibleName(tip);
+    const auto p = ui::activePalette();
+    m_drawerToggleBtn->setIcon(ElaIcon::getInstance()->getElaIcon(
+        m_drawerExpanded ? ElaIconType::AnglesLeft : ElaIconType::AnglesRight, 13, p.textMuted));
 }
 
 bool RailDrawerBar::isDrawerExpanded() const
@@ -232,9 +338,12 @@ void RailDrawerBar::rebuildRailButtons()
         auto* btn = new QToolButton(m_railGroupsHost);
         const QString gid = entry.group.id;
         btn->setObjectName(QStringLiteral("railBtn_") + gid);
-        btn->setFixedSize(42, 38);
+        btn->setFixedSize(42, 36);
         btn->setCheckable(true);
         btn->setCursor(Qt::PointingHandCursor);
+        const QString label = trGroup(entry.group.name);
+        btn->setToolTip(label);
+        btn->setAccessibleName(label);
         connect(btn, &QToolButton::clicked, this, [this, gid] { selectGroup(gid, true); });
         m_railGroupsLayout->addWidget(btn, 0, Qt::AlignHCenter);
         m_groupButtons.insert(gid, btn);
@@ -268,6 +377,21 @@ void RailDrawerBar::rebuildDrawerItems()
     m_drawerTitle->setText(trGroup(active->group.name).toUpper());
     m_drawerCount->setText(QStringLiteral("%1").arg(active->tools.size(), 2, 10, QLatin1Char('0')));
 
+    const auto p = ui::activePalette();
+    const auto m = ui::activeMetrics();
+    const QColor drawerHover = theme::ThemeColorMath::blend(p.wellBg, p.textPrimary, 0.07);
+    const int bw = std::max(1, m.borderWidth);
+    const QString itemQss = QStringLiteral(
+        "QPushButton { text-align: left; padding: 6px 10px; background: transparent; color: %1; "
+        "border: %2px solid transparent; border-radius: %3px; font-size: 12px; }"
+        "QPushButton:hover { background: %4; color: %5; }"
+        "QPushButton:focus { border: %2px solid %8; }"
+        "QPushButton:checked { background: %6; color: %7; border-left: 3px solid %8; font-weight: 600; }")
+        .arg(p.textSecondary.name())
+        .arg(bw)
+        .arg(m.radiusSm)
+        .arg(drawerHover.name(), p.textPrimary.name(), p.primaryTint.name(), p.primaryTintText.name(), p.primary.name());
+
     int localIdx = 1;
     for (const auto& item : active->tools) {
         auto* btn = new QPushButton(m_drawerItemsHost);
@@ -276,8 +400,11 @@ void RailDrawerBar::rebuildDrawerItems()
         btn->setCheckable(true);
         btn->setCursor(Qt::PointingHandCursor);
         btn->setMinimumHeight(34);
-        btn->setText(QStringLiteral("%1  %2").arg(localIdx++, 2, 10, QLatin1Char('0')).arg(trTool(item.descriptor.name)));
-        btn->setToolTip(trTool(item.descriptor.name));
+        btn->setStyleSheet(itemQss);
+        const QString toolLabel = trTool(item.descriptor.name);
+        btn->setText(QStringLiteral("%1  %2").arg(localIdx++, 2, 10, QLatin1Char('0')).arg(toolLabel));
+        btn->setToolTip(toolLabel);
+        btn->setAccessibleName(toolLabel);
         connect(btn, &QPushButton::clicked, this, [this, tid] { emit pageSelected(tid); });
         m_drawerItemsLayout->addWidget(btn);
         m_toolButtons.insert(tid, btn);
@@ -294,21 +421,55 @@ void RailDrawerBar::selectGroup(const QString& groupId, const bool ensureExpande
     }
     if (ensureExpanded && !m_drawerExpanded) {
         setDrawerExpanded(true);
+        emit drawerToggled(true);
     }
     updateSelectionVisuals();
+}
+
+void RailDrawerBar::updateDrawerTexts()
+{
+    const GroupEntry* active = nullptr;
+    for (const auto& entry : m_groups) {
+        if (entry.group.id == m_activeGroupId) {
+            active = &entry;
+            break;
+        }
+    }
+    if (!active) {
+        m_drawerTitle->clear();
+        m_drawerCount->clear();
+        return;
+    }
+    m_drawerTitle->setText(trGroup(active->group.name).toUpper());
+    m_drawerCount->setText(QStringLiteral("%1").arg(active->tools.size(), 2, 10, QLatin1Char('0')));
+    int localIdx = 1;
+    for (const auto& item : active->tools) {
+        if (auto* btn = m_toolButtons.value(item.descriptor.id, nullptr)) {
+            const QString toolLabel = trTool(item.descriptor.name);
+            btn->setText(QStringLiteral("%1  %2").arg(localIdx++, 2, 10, QLatin1Char('0')).arg(toolLabel));
+            btn->setToolTip(toolLabel);
+            btn->setAccessibleName(toolLabel);
+        }
+    }
 }
 
 void RailDrawerBar::retranslate()
 {
     m_homeBtn->setToolTip(tr("Home"));
+    m_homeBtn->setAccessibleName(tr("Home"));
     m_settingsBtn->setToolTip(tr("Settings"));
-    m_drawerToggleBtn->setToolTip(m_drawerExpanded ? tr("Collapse drawer") : tr("Expand drawer"));
+    m_settingsBtn->setAccessibleName(tr("Settings"));
+    const QString toggleTip = m_drawerExpanded ? tr("Collapse drawer") : tr("Expand drawer");
+    m_drawerToggleBtn->setToolTip(toggleTip);
+    m_drawerToggleBtn->setAccessibleName(toggleTip);
     for (const auto& entry : m_groups) {
         if (auto* btn = m_groupButtons.value(entry.group.id, nullptr)) {
-            btn->setToolTip(trGroup(entry.group.name));
+            const QString label = trGroup(entry.group.name);
+            btn->setToolTip(label);
+            btn->setAccessibleName(label);
         }
     }
-    rebuildDrawerItems();
+    updateDrawerTexts();
 }
 
 void RailDrawerBar::updateSelectionVisuals()
@@ -323,7 +484,6 @@ void RailDrawerBar::updateSelectionVisuals()
     for (auto it = m_toolButtons.cbegin(); it != m_toolButtons.cend(); ++it) {
         it.value()->setChecked(it.key() == m_currentPageId);
     }
-    refreshTheme();
 }
 
 void RailDrawerBar::refreshTheme()
@@ -340,6 +500,20 @@ void RailDrawerBar::refreshTheme()
         .arg(bw)
         .arg(p.border.name()));
 
+    m_railScroll->setStyleSheet(QStringLiteral(
+        "QScrollArea#shellRailScroll { background: transparent; border: none; }"
+        "QScrollBar:vertical { background: transparent; width: 3px; margin: 2px 0; }"
+        "QScrollBar::handle:vertical { background: %1; border-radius: 1px; min-height: 20px; }"
+        "QScrollBar::handle:vertical:hover { background: %2; }"
+        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
+        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }")
+        .arg(p.borderStrong.name(), p.primary.name()));
+
+    m_railFooter->setStyleSheet(QStringLiteral(
+        "QFrame#shellRailFooter { background: transparent; border: none; border-top: %1px solid %2; }")
+        .arg(bw)
+        .arg(p.border.name()));
+
     m_drawer->setStyleSheet(QStringLiteral(
         "QFrame#shellDrawer { background: %1; border: none; border-right: %2px solid %3; }")
         .arg(p.wellBg.name())
@@ -349,18 +523,16 @@ void RailDrawerBar::refreshTheme()
     const QString railBtnQss = QStringLiteral(
         "QToolButton { background: transparent; border: %1px solid transparent; border-radius: %2px; }"
         "QToolButton:hover { background: %3; }"
+        "QToolButton:focus { border: 2px solid %5; }"
         "QToolButton:checked { background: %4; border: %1px solid %5; }")
         .arg(bw)
         .arg(m.radiusSm)
-        .arg(hoverBg.name())
-        .arg(p.primary.name())
-        .arg(p.primary.name());
+        .arg(hoverBg.name(), p.primary.name(), p.primary.name());
 
     auto styleRailBtn = [&](QToolButton* btn, ElaIconType::IconName icon) {
         if (!btn) return;
         btn->setStyleSheet(railBtnQss);
-        const QColor fg = btn->isChecked() ? p.primaryText : p.textSecondary;
-        btn->setIcon(ElaIcon::getInstance()->getElaIcon(icon, 16, fg));
+        btn->setIcon(dualStateIcon(icon, 16, p.textSecondary, p.primaryText));
         btn->setIconSize(QSize(18, 18));
     };
 
@@ -370,7 +542,9 @@ void RailDrawerBar::refreshTheme()
     m_drawerToggleBtn->setIcon(ElaIcon::getInstance()->getElaIcon(
         m_drawerExpanded ? ElaIconType::AnglesLeft : ElaIconType::AnglesRight, 13, p.textMuted));
     m_drawerToggleBtn->setIconSize(QSize(14, 14));
-    m_drawerToggleBtn->setToolTip(m_drawerExpanded ? tr("Collapse drawer") : tr("Expand drawer"));
+    const QString toggleTip = m_drawerExpanded ? tr("Collapse drawer") : tr("Expand drawer");
+    m_drawerToggleBtn->setToolTip(toggleTip);
+    m_drawerToggleBtn->setAccessibleName(toggleTip);
 
     for (const auto& entry : m_groups) {
         const auto icon = entry.group.icon == ElaIconType::None ? ElaIconType::Grid2 : entry.group.icon;
@@ -389,6 +563,7 @@ void RailDrawerBar::refreshTheme()
         "QPushButton { text-align: left; padding: 6px 10px; background: transparent; color: %1; "
         "border: %2px solid transparent; border-radius: %3px; font-size: 12px; }"
         "QPushButton:hover { background: %4; color: %5; }"
+        "QPushButton:focus { border: %2px solid %8; }"
         "QPushButton:checked { background: %6; color: %7; border-left: 3px solid %8; font-weight: 600; }")
         .arg(p.textSecondary.name())
         .arg(bw)
@@ -419,6 +594,7 @@ WorkbenchSidebar::WorkbenchSidebar(const ToolRegistry& tools, const NavigationMa
     m_filterEdit->setObjectName(QStringLiteral("workbenchFilterEdit"));
     m_filterEdit->setClearButtonEnabled(true);
     m_filterEdit->setFixedHeight(28);
+    m_filterEdit->installEventFilter(this);
     connect(m_filterEdit, &QLineEdit::textChanged, this, &WorkbenchSidebar::applyFilter);
     root->addWidget(m_filterEdit);
 
@@ -444,16 +620,46 @@ WorkbenchSidebar::WorkbenchSidebar(const ToolRegistry& tools, const NavigationMa
     m_scroll->setWidget(m_listHost);
     root->addWidget(m_scroll, 1);
 
-    m_settingsBtn = new QPushButton(this);
+    m_footer = new QFrame(this);
+    m_footer->setObjectName(QStringLiteral("workbenchFooter"));
+    auto* footerLayout = new QVBoxLayout(m_footer);
+    footerLayout->setContentsMargins(0, 6, 0, 0);
+    footerLayout->setSpacing(0);
+    m_settingsBtn = new QPushButton(m_footer);
     m_settingsBtn->setObjectName(QStringLiteral("workbenchBtn_settings"));
     m_settingsBtn->setCheckable(true);
     m_settingsBtn->setFixedHeight(30);
     m_settingsBtn->setCursor(Qt::PointingHandCursor);
     connect(m_settingsBtn, &QPushButton::clicked, this, [this] { emit pageSelected(QStringLiteral("settings")); });
-    root->addWidget(m_settingsBtn);
+    footerLayout->addWidget(m_settingsBtn);
+    root->addWidget(m_footer);
 
     ui::onThemeChanged(this, [this] { refreshTheme(); });
     reloadNavigation(tools, navigation);
+}
+
+bool WorkbenchSidebar::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_filterEdit && event->type() == QEvent::KeyPress) {
+        const auto* ke = static_cast<QKeyEvent*>(event);
+        if (ke->key() == Qt::Key_Escape) {
+            if (!m_filterEdit->text().isEmpty()) {
+                m_filterEdit->clear();
+                return true;
+            }
+        } else if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter) {
+            for (const auto& entry : m_groups) {
+                for (const auto& tool : entry.tools) {
+                    if (auto* btn = m_toolButtons.value(tool.id, nullptr); btn && btn->isVisibleTo(m_listHost)) {
+                        emit pageSelected(tool.id);
+                        return true;
+                    }
+                }
+            }
+            return true;
+        }
+    }
+    return QFrame::eventFilter(watched, event);
 }
 
 void WorkbenchSidebar::reloadNavigation(const ToolRegistry& tools, const NavigationManager& navigation)
@@ -497,13 +703,13 @@ void WorkbenchSidebar::rebuildList()
     m_toolButtons.clear();
     m_toolGroupMap.clear();
     m_toolSearchKeys.clear();
+    m_emptyLabel = nullptr;
 
     for (const auto& entry : m_groups) {
-        auto* header = new QLabel(m_listHost);
+        auto* header = makePlainLabel(trGroup(entry.group.name).toUpper(), m_listHost);
         header->setObjectName(QStringLiteral("workbenchGroup_") + entry.group.id);
         header->setFont(ui::monoFont(8, true));
         header->setProperty("groupNameRaw", entry.group.name);
-        header->setText(trGroup(entry.group.name).toUpper());
         header->setContentsMargins(6, 10, 4, 3);
         m_listLayout->addWidget(header);
         m_groupHeaders.append(header);
@@ -517,16 +723,28 @@ void WorkbenchSidebar::rebuildList()
             btn->setFixedHeight(28);
             btn->setCursor(Qt::PointingHandCursor);
             const QString tName = trTool(tool.name);
+            const QString tDesc = trDesc(tool.description);
             btn->setText(tName);
             btn->setToolTip(tName);
+            btn->setAccessibleName(tName);
             btn->setProperty("toolIcon", static_cast<int>(tool.icon == ElaIconType::None ? ElaIconType::Grid2 : tool.icon));
             connect(btn, &QPushButton::clicked, this, [this, tid] { emit pageSelected(tid); });
             m_listLayout->addWidget(btn);
             m_toolButtons.insert(tid, btn);
             m_toolGroupMap.insert(tid, entry.group.id);
-            m_toolSearchKeys.insert(tid, (tName + u' ' + tool.name + u' ' + tid + u' ' + trGroup(entry.group.name)).toLower());
+            m_toolSearchKeys.insert(tid, (tName + u' ' + tool.name + u' ' + tDesc + u' ' + tool.description
+                                          + u' ' + tid + u' ' + trGroup(entry.group.name) + u' ' + entry.group.name).toLower());
         }
     }
+
+    m_emptyLabel = makePlainLabel(tr("No matching tools"), m_listHost);
+    m_emptyLabel->setObjectName(QStringLiteral("workbenchEmptyLabel"));
+    m_emptyLabel->setAlignment(Qt::AlignCenter);
+    m_emptyLabel->setWordWrap(true);
+    m_emptyLabel->setContentsMargins(8, 16, 8, 16);
+    m_emptyLabel->hide();
+    m_listLayout->addWidget(m_emptyLabel);
+
     m_listLayout->addStretch(1);
     applyFilter();
     updateSelectionVisuals();
@@ -536,26 +754,52 @@ void WorkbenchSidebar::applyFilter()
 {
     const QString query = m_filterEdit ? m_filterEdit->text().trimmed().toLower() : QString();
     QMap<QString, int> visiblePerGroup;
+    int totalVisible = 0;
     for (auto it = m_toolButtons.cbegin(); it != m_toolButtons.cend(); ++it) {
         const QString& tid = it.key();
         const bool match = query.isEmpty() || m_toolSearchKeys.value(tid).contains(query);
         it.value()->setVisible(match);
         if (match) {
             visiblePerGroup[m_toolGroupMap.value(tid)]++;
+            ++totalVisible;
         }
     }
     for (auto it = m_groupHeaderMap.cbegin(); it != m_groupHeaderMap.cend(); ++it) {
         it.value()->setVisible(visiblePerGroup.value(it.key(), 0) > 0);
+    }
+    if (m_emptyLabel) {
+        m_emptyLabel->setVisible(!query.isEmpty() && totalVisible == 0);
     }
 }
 
 void WorkbenchSidebar::retranslate()
 {
     m_filterEdit->setPlaceholderText(tr("Filter tools…"));
+    m_filterEdit->setAccessibleName(tr("Filter tools"));
     m_homeBtn->setText(tr("Home"));
+    m_homeBtn->setAccessibleName(tr("Home"));
     m_settingsBtn->setText(tr("Settings"));
-    rebuildList();
-    refreshTheme();
+    m_settingsBtn->setAccessibleName(tr("Settings"));
+    if (m_emptyLabel) m_emptyLabel->setText(tr("No matching tools"));
+
+    for (const auto& entry : m_groups) {
+        if (auto* hdr = qobject_cast<QLabel*>(m_groupHeaderMap.value(entry.group.id, nullptr))) {
+            hdr->setText(trGroup(entry.group.name).toUpper());
+        }
+        const QString gTitle = trGroup(entry.group.name);
+        for (const auto& tool : entry.tools) {
+            const QString tName = trTool(tool.name);
+            const QString tDesc = trDesc(tool.description);
+            if (auto* btn = m_toolButtons.value(tool.id, nullptr)) {
+                btn->setText(tName);
+                btn->setToolTip(tName);
+                btn->setAccessibleName(tName);
+            }
+            m_toolSearchKeys.insert(tool.id, (tName + u' ' + tool.name + u' ' + tDesc + u' ' + tool.description
+                                              + u' ' + tool.id + u' ' + gTitle + u' ' + entry.group.name).toLower());
+        }
+    }
+    applyFilter();
 }
 
 void WorkbenchSidebar::updateSelectionVisuals()
@@ -565,7 +809,6 @@ void WorkbenchSidebar::updateSelectionVisuals()
     for (auto it = m_toolButtons.cbegin(); it != m_toolButtons.cend(); ++it) {
         it.value()->setChecked(it.key() == m_currentPageId);
     }
-    refreshTheme();
 }
 
 void WorkbenchSidebar::refreshTheme()
@@ -581,6 +824,13 @@ void WorkbenchSidebar::refreshTheme()
         .arg(bw)
         .arg(p.border.name()));
 
+    if (m_footer) {
+        m_footer->setStyleSheet(QStringLiteral(
+            "QFrame#workbenchFooter { background: transparent; border: none; border-top: %1px solid %2; }")
+            .arg(bw)
+            .arg(p.border.name()));
+    }
+
     m_filterEdit->setStyleSheet(QStringLiteral(
         "QLineEdit { background: %1; color: %2; border: %3px solid %4; border-radius: %5px; "
         "padding: 2px 8px; font-size: 12px; }"
@@ -593,21 +843,20 @@ void WorkbenchSidebar::refreshTheme()
 
     const QString rowQss = QStringLiteral(
         "QPushButton { text-align: left; padding: 3px 8px; background: transparent; color: %1; "
-        "border: none; border-left: 2px solid transparent; border-radius: %2px; font-size: 12px; }"
+        "border: 1px solid transparent; border-left: 2px solid transparent; border-radius: %2px; font-size: 12px; }"
         "QPushButton:hover { background: %3; color: %4; }"
+        "QPushButton:focus { border: 1px solid %7; }"
         "QPushButton:checked { background: %5; color: %6; border-left: 2px solid %7; font-weight: 600; }")
         .arg(p.textSecondary.name())
         .arg(m.radiusSm)
         .arg(hoverBg.name(), p.textPrimary.name(), p.primaryTint.name(), p.primaryTintText.name(), p.primary.name());
 
     m_homeBtn->setStyleSheet(rowQss);
-    m_homeBtn->setIcon(ElaIcon::getInstance()->getElaIcon(
-        ElaIconType::House, 13, m_homeBtn->isChecked() ? p.primary : p.textSecondary));
+    m_homeBtn->setIcon(dualStateIcon(ElaIconType::House, 13, p.textSecondary, p.primary));
     m_homeBtn->setIconSize(QSize(14, 14));
 
     m_settingsBtn->setStyleSheet(rowQss);
-    m_settingsBtn->setIcon(ElaIcon::getInstance()->getElaIcon(
-        ElaIconType::Gear, 13, m_settingsBtn->isChecked() ? p.primary : p.textSecondary));
+    m_settingsBtn->setIcon(dualStateIcon(ElaIconType::Gear, 13, p.textSecondary, p.primary));
     m_settingsBtn->setIconSize(QSize(14, 14));
 
     const QString headerQss = QStringLiteral("background: transparent; color: %1; letter-spacing: 0.8px;").arg(p.textMuted.name());
@@ -615,11 +864,15 @@ void WorkbenchSidebar::refreshTheme()
         if (hdr) hdr->setStyleSheet(headerQss);
     }
 
+    if (m_emptyLabel) {
+        m_emptyLabel->setStyleSheet(QStringLiteral("background: transparent; color: %1; font-size: 12px;").arg(p.textMuted.name()));
+    }
+
     for (auto it = m_toolButtons.cbegin(); it != m_toolButtons.cend(); ++it) {
         auto* btn = it.value();
         btn->setStyleSheet(rowQss);
         const auto icon = static_cast<ElaIconType::IconName>(btn->property("toolIcon").toInt());
-        btn->setIcon(ElaIcon::getInstance()->getElaIcon(icon, 12, btn->isChecked() ? p.primary : p.textMuted));
+        btn->setIcon(dualStateIcon(icon, 12, p.textMuted, p.primary));
         btn->setIconSize(QSize(13, 13));
     }
 }
@@ -657,9 +910,13 @@ TopNavBar::TopNavBar(const ToolRegistry& tools, const NavigationManager& navigat
 
     m_moreBtn = new QToolButton(this);
     m_moreBtn->setObjectName(QStringLiteral("topNavMoreBtn"));
+    m_moreBtn->setCheckable(true);
     m_moreBtn->setFixedHeight(30);
     m_moreBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_moreBtn, &QToolButton::clicked, this, &TopNavBar::openOverflowMenu);
+    connect(m_moreBtn, &QToolButton::clicked, this, [this] {
+        m_moreBtn->setChecked(m_overflowGroupIds.contains(m_activeGroupId));
+        openOverflowMenu();
+    });
     m_moreBtn->hide();
     root->addWidget(m_moreBtn, 0);
 
@@ -703,7 +960,6 @@ void TopNavBar::reloadNavigation(const ToolRegistry& tools, const NavigationMana
     rebuildGroupButtons();
     retranslate();
     refreshTheme();
-    updateResponsiveOverflow();
 }
 
 void TopNavBar::setCurrentPage(const QString& pageId)
@@ -752,28 +1008,37 @@ void TopNavBar::openGroupMenu(const QString& groupId, QWidget* anchor)
     }
     if (!target || !anchor) return;
 
-    QMenu menu(this);
-    menu.setStyleSheet(menuStyleSheet(ui::activePalette(), ui::activeMetrics()));
+    if (m_activeMenu) {
+        m_activeMenu->close();
+    }
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->setStyleSheet(menuStyleSheet(ui::activePalette(), ui::activeMetrics()));
     for (const auto& tool : target->tools) {
         const QString tid = tool.id;
-        QAction* act = menu.addAction(trTool(tool.name));
+        QAction* act = menu->addAction(trTool(tool.name));
         act->setCheckable(true);
         act->setChecked(tid == m_currentPageId);
         connect(act, &QAction::triggered, this, [this, tid] { emit pageSelected(tid); });
     }
-    menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height() + 4)));
+    m_activeMenu = menu;
+    menu->popup(anchor->mapToGlobal(QPoint(0, anchor->height() + 4)));
 }
 
 void TopNavBar::openOverflowMenu()
 {
     if (m_overflowGroupIds.isEmpty()) return;
-    QMenu menu(this);
-    menu.setStyleSheet(menuStyleSheet(ui::activePalette(), ui::activeMetrics()));
+    if (m_activeMenu) {
+        m_activeMenu->close();
+    }
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->setStyleSheet(menuStyleSheet(ui::activePalette(), ui::activeMetrics()));
     for (const QString& gid : m_overflowGroupIds) {
         for (const auto& g : m_groups) {
             if (g.group.id != gid) continue;
-            QMenu* sub = menu.addMenu(trGroup(g.group.name));
-            sub->setStyleSheet(menu.styleSheet());
+            QMenu* sub = menu->addMenu(trGroup(g.group.name));
+            sub->setStyleSheet(menu->styleSheet());
             for (const auto& tool : g.tools) {
                 const QString tid = tool.id;
                 QAction* act = sub->addAction(trTool(tool.name));
@@ -784,42 +1049,57 @@ void TopNavBar::openOverflowMenu()
             break;
         }
     }
-    menu.exec(m_moreBtn->mapToGlobal(QPoint(0, m_moreBtn->height() + 4)));
+    m_activeMenu = menu;
+    menu->popup(m_moreBtn->mapToGlobal(QPoint(0, m_moreBtn->height() + 4)));
 }
 
 void TopNavBar::updateResponsiveOverflow()
 {
+    if (width() <= 0) return;
+
     m_overflowGroupIds.clear();
     if (m_groupButtons.isEmpty()) {
+        m_moreBtn->setChecked(false);
         m_moreBtn->hide();
         return;
     }
 
-    const int fixedOverhead = 36 + m_homeBtn->sizeHint().width() + m_cmdBtn->sizeHint().width()
-        + m_settingsBtn->width() + 48;
-    const int moreReserve = m_moreBtn->sizeHint().width() + 14;
+    const auto* root = qobject_cast<QHBoxLayout*>(layout());
+    const QMargins rm = root ? root->contentsMargins() : QMargins(18, 6, 18, 6);
+    const int rSpacing = root ? root->spacing() : 8;
+    const QMargins tm = m_tabsLayout ? m_tabsLayout->contentsMargins() : QMargins(4, 0, 4, 0);
+    const int tSpacing = m_tabsLayout ? m_tabsLayout->spacing() : 4;
+
+    const int fixedOverhead = rm.left() + rm.right() + tm.left() + tm.right()
+        + m_homeBtn->sizeHint().width() + m_cmdBtn->sizeHint().width() + m_settingsBtn->sizeHint().width()
+        + rSpacing * 3;
+    const int moreReserve = m_moreBtn->sizeHint().width() + rSpacing;
     const int availTotal = std::max(0, width() - fixedOverhead);
 
     int totalNeeded = 0;
-    for (auto* btn : m_groupButtons) {
-        totalNeeded += btn->sizeHint().width() + 4;
+    for (int i = 0; i < m_groupButtons.size(); ++i) {
+        totalNeeded += m_groupButtons.at(i)->sizeHint().width() + (i > 0 ? tSpacing : 0);
     }
 
     const bool needOverflow = (totalNeeded > availTotal);
     const int budget = needOverflow ? std::max(0, availTotal - moreReserve) : availTotal;
 
     int used = 0;
-    for (auto* btn : m_groupButtons) {
-        const int w = btn->sizeHint().width() + 4;
-        if (used + w <= budget) {
+    bool overflowed = false;
+    for (int i = 0; i < m_groupButtons.size(); ++i) {
+        auto* btn = m_groupButtons.at(i);
+        const int w = btn->sizeHint().width() + (used > 0 ? tSpacing : 0);
+        if (!overflowed && used + w <= budget) {
             btn->show();
             used += w;
         } else {
+            overflowed = true;
             btn->hide();
             m_overflowGroupIds.append(btn->property("groupId").toString());
         }
     }
     m_moreBtn->setVisible(!m_overflowGroupIds.isEmpty());
+    m_moreBtn->setChecked(m_overflowGroupIds.contains(m_activeGroupId));
 }
 
 void TopNavBar::resizeEvent(QResizeEvent* event)
@@ -828,16 +1108,28 @@ void TopNavBar::resizeEvent(QResizeEvent* event)
     updateResponsiveOverflow();
 }
 
+void TopNavBar::showEvent(QShowEvent* event)
+{
+    QFrame::showEvent(event);
+    updateResponsiveOverflow();
+}
+
 void TopNavBar::retranslate()
 {
     m_homeBtn->setText(tr("Home"));
+    m_homeBtn->setAccessibleName(tr("Home"));
     m_moreBtn->setText(tr("More ▾"));
     m_moreBtn->setToolTip(tr("More categories"));
+    m_moreBtn->setAccessibleName(tr("More categories"));
     m_cmdBtn->setText(tr("Ctrl+K"));
     m_cmdBtn->setToolTip(tr("Open Command Palette (Ctrl+K)"));
+    m_cmdBtn->setAccessibleName(tr("Open Command Palette (Ctrl+K)"));
     m_settingsBtn->setToolTip(tr("Settings"));
+    m_settingsBtn->setAccessibleName(tr("Settings"));
     for (int i = 0; i < m_groupButtons.size() && i < m_groups.size(); ++i) {
-        m_groupButtons.at(i)->setText(trGroup(m_groups.at(i).group.name));
+        const QString title = trGroup(m_groups.at(i).group.name);
+        m_groupButtons.at(i)->setText(title);
+        m_groupButtons.at(i)->setAccessibleName(title);
     }
     updateResponsiveOverflow();
 }
@@ -849,7 +1141,7 @@ void TopNavBar::updateSelectionVisuals()
     for (auto* btn : m_groupButtons) {
         btn->setChecked(!m_activeGroupId.isEmpty() && btn->property("groupId").toString() == m_activeGroupId);
     }
-    refreshTheme();
+    m_moreBtn->setChecked(m_overflowGroupIds.contains(m_activeGroupId));
 }
 
 void TopNavBar::refreshTheme()
@@ -867,21 +1159,22 @@ void TopNavBar::refreshTheme()
 
     m_homeBtn->setFont(ui::headingFont(10, true));
     m_homeBtn->setStyleSheet(QStringLiteral(
-        "QPushButton { background: transparent; color: %1; border: none; border-bottom: 2px solid transparent; "
+        "QPushButton { background: transparent; color: %1; border: 1px solid transparent; border-bottom: 2px solid transparent; "
         "padding: 4px 10px; border-radius: %2px; }"
         "QPushButton:hover { background: %3; }"
+        "QPushButton:focus { border: 1px solid %4; }"
         "QPushButton:checked { color: %4; border-bottom: 2px solid %4; }")
         .arg(p.textPrimary.name())
         .arg(m.radiusSm)
         .arg(hoverBg.name(), p.primary.name()));
-    m_homeBtn->setIcon(ElaIcon::getInstance()->getElaIcon(
-        ElaIconType::House, 13, m_homeBtn->isChecked() ? p.primary : p.textSecondary));
+    m_homeBtn->setIcon(dualStateIcon(ElaIconType::House, 13, p.textSecondary, p.primary));
     m_homeBtn->setIconSize(QSize(14, 14));
 
     const QString tabQss = QStringLiteral(
-        "QPushButton { background: transparent; color: %1; border: none; border-bottom: 2px solid transparent; "
+        "QPushButton { background: transparent; color: %1; border: 1px solid transparent; border-bottom: 2px solid transparent; "
         "padding: 4px 9px; font-size: 12px; }"
         "QPushButton:hover { background: %2; color: %3; border-radius: %4px; }"
+        "QPushButton:focus { border: 1px solid %5; border-radius: %4px; }"
         "QPushButton:checked { color: %5; border-bottom: 2px solid %5; font-weight: 600; }")
         .arg(p.textSecondary.name(), hoverBg.name(), p.textPrimary.name())
         .arg(m.radiusSm)
@@ -892,16 +1185,19 @@ void TopNavBar::refreshTheme()
 
     m_moreBtn->setStyleSheet(QStringLiteral(
         "QToolButton { background: %1; color: %2; border: %3px solid %4; border-radius: %5px; padding: 3px 9px; font-size: 12px; }"
-        "QToolButton:hover { background: %6; border-color: %7; color: %8; }")
+        "QToolButton:hover { background: %6; border-color: %7; color: %8; }"
+        "QToolButton:focus { border: 2px solid %7; }"
+        "QToolButton:checked { background: %9; color: %10; border-color: %7; font-weight: 600; }")
         .arg(p.surfaceBg.name(), p.textSecondary.name())
         .arg(bw)
         .arg(p.border.name())
         .arg(m.radiusSm)
-        .arg(hoverBg.name(), p.primary.name(), p.textPrimary.name()));
+        .arg(hoverBg.name(), p.primary.name(), p.textPrimary.name(), p.primaryTint.name(), p.primaryTintText.name()));
 
     m_cmdBtn->setStyleSheet(QStringLiteral(
         "QPushButton { background: %1; color: %2; border: %3px solid %4; border-radius: %5px; padding: 0 10px; font-size: 12px; }"
-        "QPushButton:hover { background: %6; color: %7; border-color: %8; }")
+        "QPushButton:hover { background: %6; color: %7; border-color: %8; }"
+        "QPushButton:focus { border: 2px solid %8; }")
         .arg(p.surfaceBg.name(), p.textSecondary.name())
         .arg(bw)
         .arg(p.border.name())
@@ -913,14 +1209,13 @@ void TopNavBar::refreshTheme()
     m_settingsBtn->setStyleSheet(QStringLiteral(
         "QToolButton { background: transparent; border: %1px solid transparent; border-radius: %2px; }"
         "QToolButton:hover { background: %3; }"
+        "QToolButton:focus { border: 2px solid %5; }"
         "QToolButton:checked { background: %4; border-color: %5; }")
         .arg(bw)
         .arg(m.radiusSm)
         .arg(hoverBg.name(), p.primaryTint.name(), p.primary.name()));
-    m_settingsBtn->setIcon(ElaIcon::getInstance()->getElaIcon(
-        ElaIconType::Gear, 15, m_settingsBtn->isChecked() ? p.primary : p.textSecondary));
+    m_settingsBtn->setIcon(dualStateIcon(ElaIconType::Gear, 15, p.textSecondary, p.primary));
     m_settingsBtn->setIconSize(QSize(16, 16));
-    updateResponsiveOverflow();
 }
 
 // ============================================================================
@@ -938,40 +1233,33 @@ ShellStatusBar::ShellStatusBar(QWidget* parent)
     layout->setContentsMargins(12, 0, 10, 0);
     layout->setSpacing(10);
 
-    m_dot = new QLabel(QStringLiteral("●"), this);
+    m_dot = makePlainLabel(QStringLiteral("●"), this);
     m_dot->setFont(ui::monoFont(8, true));
     layout->addWidget(m_dot);
 
-    m_routeLabel = new QLabel(this);
+    m_routeLabel = makePlainLabel(QString(), this);
     m_routeLabel->setObjectName(QStringLiteral("statusBarRoute"));
     m_routeLabel->setFont(ui::monoFont(8, true));
     layout->addWidget(m_routeLabel);
 
-    m_pageLabel = new QLabel(this);
+    m_pageLabel = makePlainLabel(QString(), this);
     m_pageLabel->setFont(ui::monoFont(8, false));
+    m_pageLabel->hide();
     layout->addWidget(m_pageLabel);
 
     layout->addStretch(1);
 
-    m_offlineBadge = new QLabel(this);
+    m_offlineBadge = makePlainLabel(QString(), this);
     m_offlineBadge->setFont(ui::monoFont(8, true));
     layout->addWidget(m_offlineBadge);
 
-    m_modulesLabel = new QLabel(this);
+    m_modulesLabel = makePlainLabel(QString(), this);
     m_modulesLabel->setFont(ui::monoFont(8, false));
     layout->addWidget(m_modulesLabel);
 
-    m_themeLabel = new QLabel(this);
+    m_themeLabel = makePlainLabel(QString(), this);
     m_themeLabel->setFont(ui::monoFont(8, false));
     layout->addWidget(m_themeLabel);
-
-    m_cmdBtn = new QPushButton(this);
-    m_cmdBtn->setObjectName(QStringLiteral("statusBarCmdBtn"));
-    m_cmdBtn->setFont(ui::monoFont(8, true));
-    m_cmdBtn->setFixedHeight(18);
-    m_cmdBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_cmdBtn, &QPushButton::clicked, this, &ShellStatusBar::commandPaletteRequested);
-    layout->addWidget(m_cmdBtn);
 
     ui::onThemeChanged(this, [this] { refreshTheme(); });
     retranslate();
@@ -984,9 +1272,9 @@ void ShellStatusBar::setContext(const QString& pageId, const QString& pageTitle,
     m_pageTitle = pageTitle;
     m_toolCount = toolCount;
     m_themeName = themeName;
-    m_routeLabel->setText(m_pageId);
-    m_pageLabel->setText(m_pageTitle.isEmpty() ? QString() : QStringLiteral("· %1").arg(m_pageTitle));
-    m_modulesLabel->setText(QStringLiteral("%1 MOD").arg(m_toolCount, 2, 10, QLatin1Char('0')));
+    m_routeLabel->setText(m_pageTitle.isEmpty() ? tr("Home") : m_pageTitle);
+    m_pageLabel->clear();
+    m_modulesLabel->setText(tr("%1 MOD").arg(m_toolCount, 2, 10, QLatin1Char('0')));
     m_themeLabel->setText(m_themeName);
     updateResponsiveItems();
 }
@@ -1002,14 +1290,12 @@ void ShellStatusBar::updateResponsiveItems()
     const int w = width();
     if (m_themeLabel) m_themeLabel->setVisible(w >= 560 && !m_themeName.isEmpty());
     if (m_offlineBadge) m_offlineBadge->setVisible(w >= 470);
-    if (m_pageLabel) m_pageLabel->setVisible(w >= 390 && !m_pageTitle.isEmpty());
+    if (m_pageLabel) m_pageLabel->setVisible(false);
 }
 
 void ShellStatusBar::retranslate()
 {
-    m_offlineBadge->setText(QStringLiteral("LOCAL · OFFLINE"));
-    m_cmdBtn->setText(QStringLiteral("Ctrl+K"));
-    m_cmdBtn->setToolTip(tr("Open Command Palette (Ctrl+K)"));
+    m_offlineBadge->setText(tr("LOCAL · OFFLINE"));
     setContext(m_pageId, m_pageTitle, m_toolCount, m_themeName);
 }
 
@@ -1031,12 +1317,6 @@ void ShellStatusBar::refreshTheme()
     m_offlineBadge->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.success.name()));
     m_modulesLabel->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.textMuted.name()));
     m_themeLabel->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.textMuted.name()));
-    m_cmdBtn->setStyleSheet(QStringLiteral(
-        "QPushButton { background: %1; color: %2; border: 1px solid %3; border-radius: %4px; padding: 0 7px; }"
-        "QPushButton:hover { background: %5; color: %6; border-color: %5; }")
-        .arg(p.surfaceBg.name(), p.textSecondary.name(), p.border.name())
-        .arg(m.radiusSm)
-        .arg(p.primary.name(), p.primaryText.name()));
 }
 
 // ============================================================================
@@ -1054,7 +1334,7 @@ ShellTopBar::ShellTopBar(QWidget* parent)
     layout->setContentsMargins(16, 4, 16, 4);
     layout->setSpacing(6);
 
-    m_industrialTag = new QLabel(this);
+    m_industrialTag = makePlainLabel(QString(), this);
     m_industrialTag->setObjectName(QStringLiteral("shellIndustrialTag"));
     m_industrialTag->setFont(ui::monoFont(8, true));
     m_industrialTag->hide();
@@ -1067,16 +1347,16 @@ ShellTopBar::ShellTopBar(QWidget* parent)
     connect(m_crumbHomeBtn, &QToolButton::clicked, this, &ShellTopBar::homeRequested);
     layout->addWidget(m_crumbHomeBtn);
 
-    m_crumbSep1 = new QLabel(QStringLiteral("/"), this);
+    m_crumbSep1 = makePlainLabel(QStringLiteral("/"), this);
     layout->addWidget(m_crumbSep1);
 
-    m_crumbGroupLabel = new QLabel(this);
+    m_crumbGroupLabel = makePlainLabel(QString(), this);
     layout->addWidget(m_crumbGroupLabel);
 
-    m_crumbSep2 = new QLabel(QStringLiteral("/"), this);
+    m_crumbSep2 = makePlainLabel(QStringLiteral("/"), this);
     layout->addWidget(m_crumbSep2);
 
-    m_crumbPageLabel = new QLabel(this);
+    m_crumbPageLabel = makePlainLabel(QString(), this);
     m_crumbPageLabel->setObjectName(QStringLiteral("shellCrumbCurrent"));
     QFont pageFont = m_crumbPageLabel->font();
     pageFont.setBold(true);
@@ -1145,18 +1425,16 @@ void ShellTopBar::rebuildAccentDots()
     m_accentContainer->setVisible(showDots);
     if (!showDots) return;
 
-    const bool isDark = eTheme->getThemeMode() == ElaThemeType::Dark;
     const QString effectiveAccent = m_activeAccentId.isEmpty() ? m_manifest.accents.first().id : m_activeAccentId;
 
     for (const auto& preset : m_manifest.accents) {
-        auto* dot = new QToolButton(m_accentContainer);
+        auto* dot = new AccentDotButton(m_accentContainer);
         dot->setObjectName(QStringLiteral("shellAccentDot_") + preset.id);
-        dot->setFixedSize(16, 16);
-        dot->setCursor(Qt::PointingHandCursor);
-        dot->setToolTip(preset.name.isEmpty() ? preset.id : preset.name);
+        const QString tip = preset.name.isEmpty() ? preset.id : preset.name;
+        dot->setToolTip(tip);
+        dot->setAccessibleName(tip);
+        dot->setChecked(preset.id == effectiveAccent);
         dot->setProperty("accentId", preset.id);
-        dot->setProperty("accentColor", (isDark ? preset.dark : preset.light).name());
-        dot->setProperty("accentActive", preset.id == effectiveAccent);
         const QString aid = preset.id;
         connect(dot, &QToolButton::clicked, this, [this, aid] { emit accentSelected(aid); });
         m_accentLayout->addWidget(dot);
@@ -1177,11 +1455,11 @@ void ShellTopBar::updateBreadcrumbVisuals()
     const bool showTag = isRail && (w == 0 || w >= 520);
     m_industrialTag->setVisible(showTag);
     if (isRail) {
-        m_industrialTag->setText(QStringLiteral("TOOLBOX // LOCAL · %1 MODULES")
+        m_industrialTag->setText(tr("TOOLBOX // LOCAL · %1 MODULES")
             .arg(m_toolCount, 2, 10, QLatin1Char('0')));
     }
     if (m_cmdBtn) {
-        m_cmdBtn->setText((w > 0 && w < 460) ? QStringLiteral("Ctrl+K") : tr("Search…  Ctrl+K"));
+        m_cmdBtn->setText((w > 0 && w < 460) ? tr("Ctrl+K") : tr("Search…  Ctrl+K"));
     }
 
     const bool onHome = (m_pageId == QLatin1String("home") || m_pageId.isEmpty());
@@ -1200,8 +1478,10 @@ void ShellTopBar::updateBreadcrumbVisuals()
 void ShellTopBar::retranslate()
 {
     m_crumbHomeBtn->setText(tr("Home"));
+    m_crumbHomeBtn->setAccessibleName(tr("Home"));
     m_cmdBtn->setText(tr("Search…  Ctrl+K"));
     m_cmdBtn->setToolTip(tr("Open Command Palette (Ctrl+K)"));
+    m_cmdBtn->setAccessibleName(tr("Open Command Palette (Ctrl+K)"));
     updateBreadcrumbVisuals();
 }
 
@@ -1228,11 +1508,12 @@ void ShellTopBar::refreshTheme()
         .arg(m.radiusSm));
 
     m_crumbHomeBtn->setStyleSheet(QStringLiteral(
-        "QToolButton { background: transparent; color: %1; border: none; border-radius: %2px; padding: 3px 6px; font-weight: 500; }"
-        "QToolButton:hover { background: %3; color: %4; }")
+        "QToolButton { background: transparent; color: %1; border: 1px solid transparent; border-radius: %2px; padding: 3px 6px; font-weight: 500; }"
+        "QToolButton:hover { background: %3; color: %4; }"
+        "QToolButton:focus { border: 1px solid %5; }")
         .arg(p.textSecondary.name())
         .arg(m.radiusSm)
-        .arg(hoverBg.name(), p.textPrimary.name()));
+        .arg(hoverBg.name(), p.textPrimary.name(), p.primary.name()));
 
     const QString sepStyle = QStringLiteral("background: transparent; color: %1;").arg(p.textMuted.name());
     m_crumbSep1->setStyleSheet(sepStyle);
@@ -1242,7 +1523,8 @@ void ShellTopBar::refreshTheme()
 
     m_cmdBtn->setStyleSheet(QStringLiteral(
         "QPushButton { background: %1; color: %2; border: %3px solid %4; border-radius: %5px; padding: 0 10px; font-size: 12px; }"
-        "QPushButton:hover { background: %6; color: %7; border-color: %8; }")
+        "QPushButton:hover { background: %6; color: %7; border-color: %8; }"
+        "QPushButton:focus { border: 2px solid %8; }")
         .arg(p.wellBg.name(), p.textSecondary.name())
         .arg(bw)
         .arg(p.border.name())
@@ -1255,15 +1537,14 @@ void ShellTopBar::refreshTheme()
         ? m_manifest.accents.first().id
         : m_activeAccentId;
     for (int i = 0; i < m_accentButtons.size() && i < m_manifest.accents.size(); ++i) {
-        auto* dot = m_accentButtons.at(i);
+        auto* dot = static_cast<AccentDotButton*>(m_accentButtons.at(i));
         const auto& preset = m_manifest.accents.at(i);
         const QColor fill = isDark ? preset.dark : preset.light;
-        const bool active = (preset.id == effectiveAccent);
-        dot->setStyleSheet(QStringLiteral(
-            "QToolButton { background: %1; border: %2px solid %3; border-radius: 8px; }"
-            "QToolButton:hover { border: 2px solid %4; }")
-            .arg(fill.name())
-            .arg(active ? 2 : 1)
-            .arg(active ? p.textPrimary.name() : p.border.name(), p.textPrimary.name()));
+        const QColor checkFg = theme::ThemeColorMath::contrastRatio(Qt::white, fill)
+                >= theme::ThemeColorMath::contrastRatio(QColor(0x14, 0x14, 0x18), fill)
+            ? QColor(Qt::white)
+            : QColor(0x14, 0x14, 0x18);
+        dot->setChecked(preset.id == effectiveAccent);
+        dot->setColors(fill, p.textPrimary, checkFg);
     }
 }

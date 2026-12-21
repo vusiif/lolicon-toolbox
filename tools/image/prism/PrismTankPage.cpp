@@ -1,5 +1,6 @@
 #include "PrismTankPage.h"
 #include "ImageIoHelpers.h"
+#include "ImagePreviewHelpers.h"
 #include "PrismTank.h"
 #include "UiTheme.h"
 
@@ -40,6 +41,7 @@ public:
     explicit PrismPreviewCanvas(QWidget* parent = nullptr) : QWidget(parent) {
         setMinimumHeight(240);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        ui::onThemeChanged(this, [this] { update(); });
     }
 
     void setImage(const QImage& img) {
@@ -72,7 +74,9 @@ protected:
         p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
         const QRect r = rect();
-        p.fillRect(r, QColor(30, 30, 35));
+        p.save();
+        p.setClipPath(image_common::previewFramePath(r));
+        p.fillRect(r, ui::activePalette().wellBg);
 
         ensureCache();
         if (!m_cachedDisplay.isNull()) {
@@ -86,13 +90,13 @@ protected:
 
             p.drawImage(imgRect, m_cachedDisplay);
         } else {
-            p.setPen(QColor(195, 195, 205));
+            p.setPen(ui::activePalette().textSecondary);
             p.drawText(r.adjusted(16, 16, -16, -16), Qt::AlignCenter | Qt::TextWordWrap,
                        accessibleDescription());
         }
+        p.restore();
 
-        p.setPen(QColor(128, 128, 128, 60));
-        p.drawRect(r.adjusted(0, 0, -1, -1));
+        image_common::paintPreviewFrame(p, r, /*fillWell=*/false, /*useStrongBorder=*/false);
     }
 
 private:
@@ -166,7 +170,7 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     m_previewA = new QLabel(inputCard);
     m_previewA->setFixedSize(128, 96);
     m_previewA->setAlignment(Qt::AlignCenter);
-    m_previewA->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    image_common::styleThumbnailPreview(m_previewA);
     m_infoA = ui::label({}, 9, ui::Tone::Secondary, inputCard);
     m_browseBtnA = new ElaPushButton({}, inputCard);
     sourcesRow->addWidget(m_titleA, 0, 0);
@@ -180,7 +184,7 @@ PrismTankPage::PrismTankPage(QWidget* parent) : ToolPage(parent) {
     m_previewB = new QLabel(inputCard);
     m_previewB->setFixedSize(128, 96);
     m_previewB->setAlignment(Qt::AlignCenter);
-    m_previewB->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    image_common::styleThumbnailPreview(m_previewB);
     m_infoB = ui::label({}, 9, ui::Tone::Secondary, inputCard);
     m_browseBtnB = new ElaPushButton({}, inputCard);
     sourcesRow->addWidget(m_titleB, 0, 1);

@@ -57,6 +57,12 @@
 #include "ObfuscationPage.h"
 #include "CasePage.h"
 #include "DelimiterPage.h"
+#include "Base64Page.h"
+#include "MojibakePage.h"
+#include "TextStylePage.h"
+#include "VoiceDesignerPage.h"
+#include "CharacterArtPage.h"
+#include "ThemeStudioPage.h"
 #ifdef Q_OS_WIN
 #include "VaultPage.h"
 #endif
@@ -95,6 +101,12 @@ constexpr struct {
     {"obfuscation", createToolPage<obfuscation::ObfuscationPage>, 0, true},
     {"case", createToolPage<case_converter::CasePage>, 0},
     {"delimiter", createToolPage<delimiter_tool::DelimiterPage>, 2},
+    {"base64", createToolPage<Base64Page>, 0},
+    {"mojibake", createToolPage<MojibakePage>, 0},
+    {"text.style_converter", createToolPage<TextStylePage>, 0},
+    {"voice_designer", createToolPage<VoiceDesignerPage>, 0},
+    {"character_art", createToolPage<CharacterArtPage>, 0},
+    {"theme_studio", createToolPage<theme_studio::ThemeStudioPage>, 0},
 #ifdef Q_OS_WIN
     {"vault", createToolPage<vault::VaultPage>, 2},
 #endif
@@ -134,6 +146,10 @@ void TestUi::compactToolPages()
     QVERIFY(wrapper && wrapper->page());
     auto* page = wrapper->page();
     auto* scroll = page->findChild<ElaScrollArea*>(QString(), Qt::FindDirectChildrenOnly);
+    if (!scroll && QByteArrayView(spec.id) == "mojibake") {
+        auto* sources = page->findChild<QStackedWidget*>("mojibakeSources");
+        scroll = sources ? sources->findChild<ElaScrollArea*>(QString(), Qt::FindDirectChildrenOnly) : nullptr;
+    }
     QVERIFY(scroll);
     QCOMPARE(scroll->verticalScrollBarPolicy(), Qt::ScrollBarAsNeeded);
     QCOMPARE(window.size(), QSize(640, 480));

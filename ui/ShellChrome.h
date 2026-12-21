@@ -7,13 +7,16 @@
 #include <QFrame>
 #include <QList>
 #include <QMap>
+#include <QPointer>
 #include <QString>
 #include <QWidget>
 
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QPushButton;
 class QScrollArea;
+class QShowEvent;
 class QToolButton;
 class QHBoxLayout;
 class QVBoxLayout;
@@ -34,6 +37,7 @@ public:
 
 signals:
     void pageSelected(const QString& pageId);
+    void drawerToggled(bool expanded);
 
 private:
     struct ToolItem {
@@ -50,6 +54,7 @@ private:
     void rebuildDrawerItems();
     void selectGroup(const QString& groupId, bool ensureExpanded);
     void updateSelectionVisuals();
+    void updateDrawerTexts();
 
     QList<GroupEntry> m_groups;
     QMap<QString, QString> m_toolToGroup;
@@ -65,6 +70,7 @@ private:
     QMap<QString, QToolButton*> m_groupButtons;
     QToolButton* m_drawerToggleBtn = nullptr;
     QToolButton* m_settingsBtn = nullptr;
+    QFrame* m_railFooter = nullptr;
 
     QFrame* m_drawer = nullptr;
     QLabel* m_drawerTitle = nullptr;
@@ -89,6 +95,9 @@ public:
 signals:
     void pageSelected(const QString& pageId);
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
     struct GroupEntry {
         NavigationGroup group;
@@ -112,7 +121,9 @@ private:
     QMap<QString, QPushButton*> m_toolButtons;
     QMap<QString, QString> m_toolGroupMap;
     QMap<QString, QString> m_toolSearchKeys;
+    QLabel* m_emptyLabel = nullptr;
     QPushButton* m_settingsBtn = nullptr;
+    QFrame* m_footer = nullptr;
 };
 
 class TopNavBar : public QFrame {
@@ -132,6 +143,7 @@ signals:
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 private:
     struct GroupEntry {
@@ -158,6 +170,7 @@ private:
     QToolButton* m_moreBtn = nullptr;
     QPushButton* m_cmdBtn = nullptr;
     QToolButton* m_settingsBtn = nullptr;
+    QPointer<QMenu> m_activeMenu;
 };
 
 class ShellStatusBar : public QFrame {
@@ -189,7 +202,6 @@ private:
     QLabel* m_offlineBadge = nullptr;
     QLabel* m_modulesLabel = nullptr;
     QLabel* m_themeLabel = nullptr;
-    QPushButton* m_cmdBtn = nullptr;
 };
 
 class ShellTopBar : public QFrame {

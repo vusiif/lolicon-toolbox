@@ -264,14 +264,15 @@ void ElaCentralStackedWidget::paintEvent(QPaintEvent* event)
     {
         painter.setPen(QPen(ElaThemeColor(_themeMode, BasicBaseLine), insetCanvas ? 1.0 : 1.5));
         painter.setBrush(ElaThemeColor(_themeMode, WindowCentralStackBase));
+        const QVariant rProp = property("tbInsetRadius");
+        const int dynamicRadius = rProp.isValid() ? qBound(0, rProp.toInt(), 24) : 10;
         if (insetCanvas)
         {
-            const int r = qBound(4, property("tbInsetRadius").toInt() > 0 ? property("tbInsetRadius").toInt() : 12, 24);
-            painter.drawRoundedRect(targetRect, r, r);
+            painter.drawRoundedRect(targetRect, dynamicRadius, dynamicRadius);
         }
         else if (_isHasRadius)
         {
-            painter.drawRoundedRect(targetRect, 10, 10);
+            painter.drawRoundedRect(targetRect, dynamicRadius, dynamicRadius);
         }
         else
         {
@@ -283,8 +284,10 @@ void ElaCentralStackedWidget::paintEvent(QPaintEvent* event)
     {
         QPoint centralStackPos = _containerStackedWidget->mapToParent(QPoint(0, 0));
         QRect centralStackRect = QRect(centralStackPos.x(), centralStackPos.y(), _containerStackedWidget->width(), _containerStackedWidget->height());
+        const QVariant rProp = property("tbInsetRadius");
+        const int clipRadius = rProp.isValid() ? qBound(0, rProp.toInt(), 24) : 10;
         QPainterPath clipPath;
-        clipPath.addRoundedRect(centralStackRect, 10, 10);
+        clipPath.addRoundedRect(centralStackRect, clipRadius, clipRadius);
         painter.setClipPath(clipPath);
         switch (_stackSwitchMode)
         {

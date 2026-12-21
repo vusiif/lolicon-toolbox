@@ -114,7 +114,11 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     statusCardLayout->addWidget(m_formattedNumberLabel);
 
     m_statusBadge = ui::label("-", 11, ui::Tone::Secondary, statusCard);
-    m_statusBadge->setStyleSheet("font-weight: bold;");
+    {
+        QFont f = m_statusBadge->font();
+        f.setBold(true);
+        m_statusBadge->setFont(f);
+    }
     m_statusBadge->setWordWrap(true);
     statusCardLayout->addWidget(m_statusBadge);
 
@@ -147,7 +151,7 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     m_factorsView = new ElaPlainTextEdit(factorCard);
     m_factorsView->setObjectName("primeFactors");
     m_factorsView->setReadOnly(true);
-    m_factorsView->setFont(QFont("Consolas", 11));
+    m_factorsView->setFont(ui::monoFont(11));
     m_factorsView->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     m_factorsView->setMinimumHeight(58);
     m_factorsView->setMaximumHeight(104);
@@ -178,7 +182,7 @@ PrimePage::PrimePage(QWidget* parent) : ToolPage(parent) {
     m_divisorsView = new ElaPlainTextEdit(divisorCard);
     m_divisorsView->setObjectName("primeDivisors");
     m_divisorsView->setReadOnly(true);
-    m_divisorsView->setFont(QFont("Consolas", 10));
+    m_divisorsView->setFont(ui::monoFont(10));
     m_divisorsView->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     m_divisorsView->setMinimumHeight(110);
     m_divisorsView->setMaximumHeight(160);

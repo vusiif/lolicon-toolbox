@@ -35,10 +35,16 @@ void ElaLineEditStyle::drawPrimitive(PrimitiveElement element, const QStyleOptio
                 const QVariant globalR = qApp->property("tbInputRadius");
                 if (globalR.isValid()) editRadius = std::clamp(globalR.toInt(), 0, 12);
             }
+            int borderWidth = 1;
+            if (qApp)
+            {
+                const QVariant globalBw = qApp->property("tbBorderWidth");
+                if (globalBw.isValid()) borderWidth = std::clamp(globalBw.toInt(), 1, 4);
+            }
             painter->save();
             painter->setRenderHints(QPainter::Antialiasing);
             // 边框绘制
-            painter->setPen(ElaThemeColor(_themeMode, BasicBorder));
+            painter->setPen(QPen(ElaThemeColor(_themeMode, BasicBorder), borderWidth));
             painter->setBrush(Qt::NoBrush);
             painter->drawRoundedRect(lineEditRect.adjusted(1, 1, -1, -1), editRadius, editRadius);
             painter->setPen(Qt::NoPen);
@@ -58,15 +64,19 @@ void ElaLineEditStyle::drawPrimitive(PrimitiveElement element, const QStyleOptio
             painter->drawRoundedRect(QRectF(lineEditRect.x() + 1.5, lineEditRect.y() + 1.5, lineEditRect.width() - 3, lineEditRect.height() - 3), editRadius, editRadius);
 
             // 底边线绘制
-            if (!(qApp && qApp->property("tbNoShadow").toBool()) && editRadius >= 4)
+            if (!(qApp && qApp->property("tbNoShadow").toBool()) && editRadius >= 4 && lineEditRect.width() > editRadius * 2)
             {
+                const qreal x = lineEditRect.x();
+                const qreal r = lineEditRect.x() + lineEditRect.width();
+                const qreal b = lineEditRect.y() + lineEditRect.height();
+                const qreal er = editRadius;
                 painter->setBrush(ElaThemeColor(_themeMode, BasicHemline));
                 QPainterPath path;
-                path.moveTo(editRadius, lineEditRect.height());
-                path.lineTo(lineEditRect.width() - editRadius, lineEditRect.height());
-                path.arcTo(QRectF(lineEditRect.width() - editRadius * 2, lineEditRect.height() - editRadius * 2, editRadius * 2, editRadius * 2), -90, 45);
-                path.lineTo(editRadius - (editRadius / 2.0) * std::sqrt(2), lineEditRect.height() - (editRadius - (editRadius / 2.0) * std::sqrt(2)));
-                path.arcTo(QRectF(0, lineEditRect.height() - editRadius * 2, editRadius * 2, editRadius * 2), 225, 45);
+                path.moveTo(x + er, b);
+                path.lineTo(r - er, b);
+                path.arcTo(QRectF(r - er * 2, b - er * 2, er * 2, er * 2), -90, 45);
+                path.lineTo(x + er - (er / 2.0) * std::sqrt(2), b - (er - (er / 2.0) * std::sqrt(2)));
+                path.arcTo(QRectF(x, b - er * 2, er * 2, er * 2), 225, 45);
                 path.closeSubpath();
                 painter->drawPath(path);
             }

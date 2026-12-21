@@ -2,10 +2,12 @@
 
 #include "ElaApplication.h"
 #include "ElaTheme.h"
+#include <QApplication>
 #include <QDebug>
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleOptionSpinBox>
+#include <algorithm>
 #include <cmath>
 ElaSpinBoxStyle::ElaSpinBoxStyle(QStyle* style)
 {
@@ -35,7 +37,18 @@ void ElaSpinBoxStyle::drawComplexControl(ComplexControl control, const QStyleOpt
         painter->setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
         //背景
         QRect spinBoxRect = sopt->rect.adjusted(1, 1, -1, -1);
-        painter->setPen(ElaThemeColor(_themeMode, BasicBorder));
+        int inputRadius = 4;
+        int borderWidth = 1;
+        bool noShadow = false;
+        if (qApp)
+        {
+            const QVariant globalR = qApp->property("tbInputRadius");
+            if (globalR.isValid()) inputRadius = std::clamp(globalR.toInt(), 0, 12);
+            const QVariant globalBw = qApp->property("tbBorderWidth");
+            if (globalBw.isValid()) borderWidth = std::clamp(globalBw.toInt(), 1, 4);
+            noShadow = qApp->property("tbNoShadow").toBool();
+        }
+        painter->setPen(QPen(ElaThemeColor(_themeMode, BasicBorder), borderWidth));
         bool isEnable = sopt->state.testFlag(QStyle::State_Enabled);
         if (isEnable)
         {
@@ -52,13 +65,14 @@ void ElaSpinBoxStyle::drawComplexControl(ComplexControl control, const QStyleOpt
         {
             painter->setBrush(ElaThemeColor(_themeMode, BasicDisable));
         }
-        painter->drawRoundedRect(spinBoxRect, 4, 4);
+        painter->drawRoundedRect(spinBoxRect, inputRadius, inputRadius);
         //添加按钮
         QRect addLineRect = subControlRect(control, sopt, SC_ScrollBarAddLine, widget);
         //减少按钮
         QRect subLineRect = subControlRect(control, sopt, SC_ScrollBarSubLine, widget);
         if (isEnable)
         {
+            const int btnR = std::min(inputRadius, 4);
             //添加按钮
             if (sopt->activeSubControls == SC_ScrollBarAddLine)
             {
@@ -74,7 +88,7 @@ void ElaSpinBoxStyle::drawComplexControl(ComplexControl control, const QStyleOpt
                         painter->setBrush(ElaThemeColor(_themeMode, BasicHoverAlpha));
                     }
                 }
-                painter->drawRoundedRect(addLineRect, 4, 4);
+                painter->drawRoundedRect(addLineRect, btnR, btnR);
             }
             //减少按钮
             if (sopt->activeSubControls == SC_ScrollBarSubLine)
@@ -91,20 +105,27 @@ void ElaSpinBoxStyle::drawComplexControl(ComplexControl control, const QStyleOpt
                         painter->setBrush(ElaThemeColor(_themeMode, BasicHoverAlpha));
                     }
                 }
-                painter->drawRoundedRect(subLineRect, 4, 4);
+                painter->drawRoundedRect(subLineRect, btnR, btnR);
             }
         }
         //底边线
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(ElaThemeColor(_themeMode, BasicHemline));
-        QPainterPath path;
-        path.moveTo(4, spinBoxRect.y() + spinBoxRect.height());
-        path.lineTo(spinBoxRect.width() - 4, spinBoxRect.y() + spinBoxRect.height());
-        path.arcTo(QRectF(spinBoxRect.width() - 8, spinBoxRect.y() + spinBoxRect.height() - 8, 8, 8), -90, 45);
-        path.lineTo(4 - 2 * std::sqrt(2), spinBoxRect.y() + spinBoxRect.height() - (4 - 2 * std::sqrt(2)));
-        path.arcTo(QRectF(0, spinBoxRect.y() + spinBoxRect.height() - 8, 8, 8), 225, 45);
-        path.closeSubpath();
-        painter->drawPath(path);
+        if (!noShadow && inputRadius >= 4 && spinBoxRect.width() > inputRadius * 2)
+        {
+            const qreal x = spinBoxRect.x();
+            const qreal r = spinBoxRect.x() + spinBoxRect.width();
+            const qreal b = spinBoxRect.y() + spinBoxRect.height();
+            const qreal er = std::min(inputRadius, 4);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(ElaThemeColor(_themeMode, BasicHemline));
+            QPainterPath path;
+            path.moveTo(x + er, b);
+            path.lineTo(r - er, b);
+            path.arcTo(QRectF(r - er * 2, b - er * 2, er * 2, er * 2), -90, 45);
+            path.lineTo(x + er - (er / 2.0) * std::sqrt(2), b - (er - (er / 2.0) * std::sqrt(2)));
+            path.arcTo(QRectF(x, b - er * 2, er * 2, er * 2), 225, 45);
+            path.closeSubpath();
+            painter->drawPath(path);
+        }
 
         //添加图标
         QFont iconFont = QFont("ElaAwesome");

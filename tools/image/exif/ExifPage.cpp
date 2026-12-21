@@ -1,6 +1,7 @@
 #include "ExifPage.h"
 #include "ExifEngine.h"
 #include "ImageIoHelpers.h"
+#include "ImagePreviewHelpers.h"
 #include "UiTheme.h"
 
 #include <QTabWidget>
@@ -160,7 +161,7 @@ void ExifPage::setupSingleTab()
     m_previewImage->setAlignment(Qt::AlignCenter);
     m_previewImage->setFixedHeight(184);
     m_previewImage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    m_previewImage->setStyleSheet("background: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+    image_common::styleThumbnailPreview(m_previewImage);
     previewLayout->addWidget(m_previewImage);
 
     m_fileInfoLabel = ui::label({}, 9, ui::Tone::Secondary, previewCard);
@@ -443,7 +444,7 @@ void ExifPage::onFilterRawTags(const QString& keyword)
         int r = m_rawTable->rowCount();
         m_rawTable->insertRow(r);
         auto* kItem = new QTableWidgetItem(it.key());
-        kItem->setFont(QFont("Consolas", 9, QFont::Bold));
+        kItem->setFont(ui::monoFont(9, true));
         m_rawTable->setItem(r, 0, kItem);
         m_rawTable->setItem(r, 1, new QTableWidgetItem(it.value()));
     }

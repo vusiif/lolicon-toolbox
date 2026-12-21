@@ -98,20 +98,20 @@ void TestUi::mojibakeWorkflow()
     analyze->click();
     QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000);
     QCOMPARE(output->toPlainText(), QString("normal text"));
-    QVERIFY(window.grab().save("mojibake-normal.png"));
+    QVERIFY(testui::saveUiShot(&window, "mojibake-normal.png"));
     input->setPlainText(QString::fromUtf8("浣犲ソ"));
     analyze->click();
     QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000);
     QCOMPARE(output->toPlainText(), QString::fromUtf8("你好"));
     window.findChild<ElaPushButton*>("mojibakeDetails")->click();
     QCoreApplication::processEvents();
-    QVERIFY(window.grab().save("mojibake-repair.png"));
+    QVERIFY(testui::saveUiShot(&window, "mojibake-repair.png"));
     input->setPlainText(QString::fromUtf8("璇峰皬缁勮礋璐ｄ汉鍦ㄧ兢鍐呮眹鎶ュ綋鍓嶉」鐩繘搴︿互鍙婇亣鍒扮殑闂锛屾柟渚挎寚瀵艰�佸笀鎺屾彙椤圭洰鎯呭喌銆佸強鏃剁粰鍑烘寚瀵煎缓璁�傜鍚勪綅椤圭洰鎺ㄨ繘椤哄埄"));
     analyze->click();
     QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000);
     QCOMPARE(output->toPlainText(), QString::fromUtf8("请小组负责人在群内汇报当前项目进度以及遇到的问题，方便指导老师掌握项目情况、及时给出指导建议。祝各位项目推进顺利"));
     QVERIFY(process->toPlainText().contains("丢失的字节区域以 � 标记"));
-    QVERIFY(window.grab().save("mojibake-partial-repair.png"));
+    QVERIFY(testui::saveUiShot(&window, "mojibake-partial-repair.png"));
     input->setPlainText(QString::fromUtf8("ä½ å¥½ ").repeated(16000));
     analyze->click();
     input->setPlainText("changed during analysis");
@@ -140,7 +140,7 @@ void TestUi::aiWorkflow()
     QCOMPARE(settings.aiConfiguration().model, QString("test-model"));
     QCOMPARE(server.requests, 0);
     config.resize(850, 750); config.setAttribute(Qt::WA_DontShowOnScreen); config.show();
-    QVERIFY(config.grab().save("ai-settings.png"));
+    QVERIFY(testui::saveUiShot(&config, "ai-settings.png"));
     MojibakePage page(nullptr, &settings);
     page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(900, 1100); page.show();
     auto* input = page.findChild<ElaPlainTextEdit*>("mojibakeInput");
@@ -160,7 +160,7 @@ void TestUi::aiWorkflow()
     QString copied; page.setClipboardWriter([&copied](const QString& text) { copied = text; return true; });
     page.findChild<ElaPushButton*>("mojibakeCopy")->click();
     QCOMPARE(copied, QString::fromUtf8("你好！"));
-    QVERIFY(page.grab().save("mojibake-ai.png"));
+    QVERIFY(testui::saveUiShot(&page, "mojibake-ai.png"));
     auto* received = page.findChild<ElaPushButton*>("mojibakeAiReceived");
     QVERIFY(received && received->isVisible());
     bool inspected = false;
@@ -219,7 +219,7 @@ void TestUi::lossyRecoveryWorkflow()
         QVERIFY(MojibakeAi::heavyDamageWarning(light).contains("50%"));
         QVERIFY(MojibakeAi::heavyDamageWarning(mojibake::LossyRecovery{}).isEmpty());
     }
-    QVERIFY(page.grab().save("mojibake-lossy.png"));
+    QVERIFY(testui::saveUiShot(&page, "mojibake-lossy.png"));
     // Default mode is WholeSection (Route A): sends raw damaged sections and realigns replies.
     auto* aiMode = page.findChild<ElaComboBox*>("mojibakeAiMode");
     auto* aiReasoning = page.findChild<ElaComboBox*>("mojibakeAiReasoning");
@@ -347,7 +347,7 @@ void TestUi::lossyRecoveryWorkflow()
         QCOMPARE(request.value("glossary").toArray().first().toString(), QString::fromUtf8("石板路"));
         QCOMPARE(request.value("chunk").toInt(), 2);
     }
-    QVERIFY(page.grab().save("mojibake-lossy-ai.png"));
+    QVERIFY(testui::saveUiShot(&page, "mojibake-lossy-ai.png"));
     // The file mode offers the same refinement and saves the AI text as a copy. This reply
     // rewrites the whole chunk instead of filling spans, as a model ignoring the protocol does:
     // it is still used, as a guide for the whole chunk.
@@ -371,7 +371,7 @@ void TestUi::lossyRecoveryWorkflow()
     QCOMPARE(page.findChild<ElaPlainTextEdit*>("fileRecoveryPreview")->toPlainText(), truth);
     filePage->exportCopy(copy); QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("fileRecoverySave")->isEnabled(), 5000);
     { QFile file(copy); QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(QString::fromUtf8(file.readAll()), truth); }
-    QVERIFY(page.grab().save("file-recovery-lossy-ai.png"));
+    QVERIFY(testui::saveUiShot(&page, "file-recovery-lossy-ai.png"));
     // Verified model enables per-page reasoning selector, updates hint, and sends thinking on the wire.
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "mimo-v2.6-flash", .apiKey = "test-only-key", .thinking = false, .reasoningEffort = "off"}));
     page.findChild<ElaPushButton*>("mojibakeTextMode")->click();
@@ -438,7 +438,7 @@ void TestUi::modelListingWorkflow()
     QTRY_COMPARE_WITH_TIMEOUT(fetch->text(), QString("Fetch models"), 3000);
     QCOMPARE(models->currentText(), QString("model-b"));
     page.resize(850, 750); page.setAttribute(Qt::WA_DontShowOnScreen); page.show();
-    QVERIFY(page.grab().save("ai-model-list.png"));
+    QVERIFY(testui::saveUiShot(&page, "ai-model-list.png"));
     key->setText("changed-test-key"); QCOMPARE(models->count(), 0);
     QCOMPARE(models->currentText(), QString("model-b"));
     server.hold = true; fetch->click(); QTRY_COMPARE_WITH_TIMEOUT(server.requests, 3, 3000);
@@ -447,7 +447,7 @@ void TestUi::modelListingWorkflow()
     QCOMPARE(models->count(), 0);
     models->setEditText("manual-model");
     QCOMPARE(models->currentText(), QString("manual-model"));
-    // Voice API: a separate form that finds the voice design model in the listing.
+    // Voice API: an independent form that never inherits Text AI credentials.
     auto* voiceUrl = page.findChild<ElaLineEdit*>("voiceApiUrl");
     auto* voiceKey = page.findChild<ElaLineEdit*>("voiceApiKey");
     auto* voiceModels = page.findChild<ElaComboBox*>("voiceApiModel");
@@ -457,19 +457,24 @@ void TestUi::modelListingWorkflow()
     QVERIFY(voiceUrl && voiceKey && voiceModels && voiceFetch && voiceSave && voiceStatus && voiceUrl != url);
     QVERIFY(!settings.hasVoiceConfiguration());
     QCOMPARE(voiceModels->currentText(), AppSettings::defaultVoiceModel()); // Never the text model.
-    QCOMPARE(voiceUrl->text(), server.url());
-    QCOMPARE(voiceKey->text(), QString("test-only-key"));
-    // Editing only the path on the same origin keeps the inherited key; changing host/port clears it.
-    voiceUrl->setText(server.url() + "/alt");
-    QCOMPARE(voiceKey->text(), QString("test-only-key"));
+    QCOMPARE(voiceUrl->text(), AppSettings::defaultVoiceBaseUrl());
+    QVERIFY(voiceKey->text().isEmpty()); // Never prefills Text AI's key.
+    QVERIFY(settings.voiceConfiguration().apiKey.isEmpty());
+    // Editing Voice URL clears any unsaved key (including path-only changes).
+    voiceKey->setText("unsaved-voice-key");
+    voiceUrl->setText(AppSettings::defaultVoiceBaseUrl() + "/alt");
+    QVERIFY(voiceKey->text().isEmpty());
+    QVERIFY(!voiceStatus->text().isEmpty());
     TestHttpServer voiceServer;
     voiceServer.response = R"({"data":[{"id":"mimo-v2.6-flash"},{"id":"mimo-v2.5-tts"},{"id":"mimo-v2.5-tts-voicedesign"}]})";
+    voiceKey->setText("another-unsaved-key");
     voiceUrl->setText(voiceServer.url());
     QVERIFY(voiceKey->text().isEmpty());
     QVERIFY(!voiceStatus->text().isEmpty());
-    // Re-saving text API after voice URL was edited must not re-inject the text key into the new host.
+    // Re-saving text API after voice URL was edited must not inject the text key into the voice form or config.
     QVERIFY(settings.setAiConfiguration(settings.aiConfiguration()));
     QVERIFY(voiceKey->text().isEmpty());
+    QVERIFY(settings.voiceConfiguration().apiKey.isEmpty());
     voiceKey->setText("voice-test-key");
     voiceFetch->click(); QTRY_COMPARE_WITH_TIMEOUT(voiceModels->count(), 3, 3000);
     QCOMPARE(voiceModels->itemText(0), QString("mimo-v2.5-tts-voicedesign")); // Voice design models are listed first.
@@ -485,7 +490,7 @@ void TestUi::modelListingWorkflow()
     QCOMPARE(settings.voiceConfiguration().model, QString("Acme-Voice_Design-2"));
     QCOMPARE(settings.voiceConfiguration().apiKey, QString("voice-test-key"));
     QCOMPARE(settings.aiConfiguration().model, QString("model-b")); // The text API is untouched.
-    QVERIFY(page.grab().save("settings-voice-api.png"));
+    QVERIFY(testui::saveUiShot(&page, "settings-voice-api.png"));
 }
 void TestUi::fileRecoveryWorkflow()
 {
@@ -506,7 +511,7 @@ void TestUi::fileRecoveryWorkflow()
     filePage->openFile(source); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000);
     QVERIFY(preview->toPlainText().startsWith(QString::fromUtf8("你好"))); QVERIFY(save->isEnabled());
     QVERIFY(details->toPlainText().contains("UTF-16LE")); QVERIFY(details->toPlainText().contains("CRLF 1"));
-    QVERIFY(page.grab().save("file-recovery-preview.png"));
+    QVERIFY(testui::saveUiShot(&page, "file-recovery-preview.png"));
     filePage->exportCopy(destination); QTRY_VERIFY_WITH_TIMEOUT(save->isEnabled(), 5000);
     QVERIFY(status->text().contains("Created copy"));
     { QFile file(destination); QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(file.readAll(), mojibake::ByteEncodingAnalyzer::bom(mojibake::Encoding::Utf8) + text.toUtf8()); }
@@ -568,7 +573,7 @@ void TestUi::filenameRecoveryWorkflow()
     QVERIFY(!exportButton->isEnabled()); QVERIFY(details->toPlainText().contains("名称冲突"));
     field->setText("../escape"); page.findChild<ElaPushButton*>("filenameApplyName")->click(); QVERIFY(!exportButton->isEnabled());
     QVERIFY(choose("你好.txt")); QVERIFY(exportButton->isEnabled());
-    QVERIFY(page.grab().save("filename-recovery-preview.png"));
+    QVERIFY(testui::saveUiShot(&page, "filename-recovery-preview.png"));
     names->exportCopy(output); QTRY_VERIFY_WITH_TIMEOUT(rescan->isEnabled(), 5000);
     QVERIFY2(status->text().contains("已创建目录副本"), qPrintable(status->text()));
     { QFile f(output + "/你好/你好.txt"); QVERIFY(f.open(QIODevice::ReadOnly)); QCOMPARE(f.readAll(), QByteArray("bytes stay unchanged\r\n")); }
@@ -596,7 +601,7 @@ void TestUi::clipboardSourceWorkflow()
     QVERIFY(use->isEnabled()); QVERIFY(plain->isChecked()); QVERIFY(!html->isChecked());
     QVERIFY(status->text().contains("内容不同")); QVERIFY(details->toPlainText().contains("暂不解析")); QCOMPARE(input->toPlainText(), QString("keep current input"));
     html->click(); QVERIFY(html->isChecked()); QVERIFY(!plain->isChecked());
-    QVERIFY(page.grab().save("clipboard-source-preview.png"));
+    QVERIFY(testui::saveUiShot(&page, "clipboard-source-preview.png"));
     use->click(); QCOMPARE(input->toPlainText(), QString("你好")); QCOMPARE(page.findChild<QStackedWidget*>("mojibakeSources")->currentIndex(), 0);
     QVERIFY(!page.findChild<ElaPushButton*>("mojibakeCandidate1")->isEnabled()); // Reading/importing does not start analysis.
     auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze"); analyze->click(); QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 5000);
@@ -615,7 +620,7 @@ void TestUi::clipboardSourceWorkflow()
     use->click(); QCOMPARE(input->toPlainText().size(), 100 * 1024);
     mode->click(); page.findChild<ElaPushButton*>("clipboardClear")->click(); QVERIFY(!use->isEnabled()); QCOMPARE(input->toPlainText().size(), 100 * 1024);
     QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents(); QCOMPARE(mode->text(), QString("Clipboard")); QCOMPARE(read->text(), QString("Read clipboard"));
-    page.resize(640, 480); QCoreApplication::processEvents(); QVERIFY(page.grab().save("clipboard-source-small.png"));
+    page.resize(640, 480); QCoreApplication::processEvents(); QVERIFY(testui::saveUiShot(&page, "clipboard-source-small.png"));
     // A worker only owns captured values; destroying a page during extraction is safe.
     auto* closing = new ClipboardSourcePage(); mime.setHtml("<p>" + QString(200 * 1024, 'x') + "</p>"); closing->inspect(mime); delete closing;
 }
@@ -651,7 +656,7 @@ void TestUi::diagnosticReportWorkflow()
     auto* nameReport = page.findChild<DiagnosticReportWidget*>("nameDiagnosticReport"); QVERIFY(nameReport->exportReport(dir.filePath("names.json")));
     auto* field = page.findChild<ElaLineEdit*>("filenameProposedName"); field->setText("CON.txt"); page.findChild<ElaPushButton*>("filenameApplyName")->click();
     QVERIFY(nameReport->findChild<QLabel*>("diagnosticSummary")->text().contains("操作受阻"));
-    QVERIFY(page.grab().save("diagnostic-report-preview.png"));
+    QVERIFY(testui::saveUiShot(&page, "diagnostic-report-preview.png"));
     QVERIFY(settings.setLocale("en")); QCoreApplication::processEvents(); QCOMPARE(nameReport->findChild<ElaPushButton*>("diagnosticExport")->text(), QString("Export diagnostic report…"));
     QVERIFY(nameReport->findChild<QLabel*>("diagnosticSummary")->text().contains("Blocked"));
 }

@@ -98,18 +98,23 @@ double CutoutEngine::colorDistance(const QColor& c1, const QColor& c2, ColorMetr
     return 0.0;
 }
 
-void CutoutEngine::applyFeather(std::vector<uint8_t>& alphaMask, int width, int height, int radius) {
-    if (radius <= 0 || width <= 0 || height <= 0) return;
+bool CutoutEngine::applyFeather(std::vector<uint8_t>& alphaMask,
+                                int width,
+                                int height,
+                                int radius,
+                                const std::atomic_bool* cancel) {
+    if (radius <= 0 || width <= 0 || height <= 0) return true;
 
     const size_t w = static_cast<size_t>(width);
     const size_t h = static_cast<size_t>(height);
-    if (alphaMask.size() < w * h) return;
+    if (alphaMask.size() < w * h) return true;
 
     std::vector<uint8_t> temp(alphaMask.size());
     int kernelSize = 2 * radius + 1;
 
     // Horizontal pass
     for (int y = 0; y < height; ++y) {
+        if (cancel && cancel->load(std::memory_order_relaxed)) return false;
         int sum = 0;
         const size_t rowOffset = static_cast<size_t>(y) * w;
         // Prime window
@@ -127,6 +132,7 @@ void CutoutEngine::applyFeather(std::vector<uint8_t>& alphaMask, int width, int 
 
     // Vertical pass
     for (int x = 0; x < width; ++x) {
+        if (cancel && cancel->load(std::memory_order_relaxed)) return false;
         int sum = 0;
         const size_t ux = static_cast<size_t>(x);
         for (int k = -radius; k <= radius; ++k) {
@@ -140,10 +146,20 @@ void CutoutEngine::applyFeather(std::vector<uint8_t>& alphaMask, int width, int 
             sum += temp[static_cast<size_t>(nextY) * w + ux] - temp[static_cast<size_t>(prevY) * w + ux];
         }
     }
+    return true;
 }
 
-CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOptions& options) {
+CutoutResult CutoutEngine::process(const QImage& sourceImage,
+                                   const CutoutOptions& options,
+                                   const std::atomic_bool* cancel) {
     CutoutResult result;
+    auto isCancelled = [cancel] {
+        return cancel && cancel->load(std::memory_order_relaxed);
+    };
+    if (isCancelled()) {
+        result.summary = "Cancelled";
+        return result;
+    }
     if (sourceImage.isNull() || sourceImage.width() <= 0 || sourceImage.height() <= 0) {
         result.summary = "Empty image";
         return result;
@@ -218,6 +234,10 @@ CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOption
 
     if (options.mode == CutoutMode::GlobalChroma) {
         for (int y = 0; y < h; ++y) {
+            if (isCancelled()) {
+                result.summary = "Cancelled";
+                return result;
+            }
             const QRgb* line = scanLines[static_cast<size_t>(y)];
             const size_t rowOffset = static_cast<size_t>(y) * uw;
             for (int x = 0; x < w; ++x) {
@@ -254,7 +274,12 @@ CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOption
         const int dx[] = {1, -1, 0, 0};
         const int dy[] = {0, 0, 1, -1};
 
+        size_t iterCount = 0;
         while (!q.empty()) {
+            if ((++iterCount & 0x3FFu) == 0 && isCancelled()) {
+                result.summary = "Cancelled";
+                return result;
+            }
             QPoint cur = q.front();
             q.pop();
 
@@ -300,7 +325,10 @@ CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOption
 
     // Apply edge feathering if requested
     if (options.featherRadius > 0) {
-        applyFeather(alphaMask, w, h, options.featherRadius);
+        if (!applyFeather(alphaMask, w, h, options.featherRadius, cancel)) {
+            result.summary = "Cancelled";
+            return result;
+        }
     }
 
     // Build destination image
@@ -313,6 +341,10 @@ CutoutResult CutoutEngine::process(const QImage& sourceImage, const CutoutOption
     int bgB = qBlue(bgRgb);
 
     for (int y = 0; y < h; ++y) {
+        if (isCancelled()) {
+            result.summary = "Cancelled";
+            return result;
+        }
         const QRgb* srcLine = scanLines[static_cast<size_t>(y)];
         QRgb* dstLine = reinterpret_cast<QRgb*>(dst.scanLine(y));
         const size_t rowOffset = static_cast<size_t>(y) * uw;

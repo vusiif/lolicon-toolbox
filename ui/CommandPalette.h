@@ -1,6 +1,7 @@
 #pragma once
 #include <QFrame>
 #include <QList>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 
@@ -18,6 +19,7 @@ public:
     CommandPalette(const ToolRegistry& tools, const NavigationManager& navigation, QWidget* parent = nullptr);
 
     void openWithRecent(const QStringList& recentToolIds);
+    void closePalette(bool restoreFocus);
 
 signals:
     void pageActivated(const QString& pageId);
@@ -25,6 +27,9 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 
 private:
     struct Entry {
@@ -40,10 +45,14 @@ private:
     void activateCurrent();
     void repositionInParent();
     void applyPaletteStyle();
+    void retranslate();
 
     const ToolRegistry& m_tools;
     const NavigationManager& m_navigation;
     QList<Entry> m_entries;
+    QStringList m_lastRecentToolIds;
+    QPointer<QWidget> m_prevFocus;
+    bool m_appFilterInstalled = false;
     ElaLineEdit* m_input = nullptr;
     QListWidget* m_list = nullptr;
     QLabel* m_hint = nullptr;

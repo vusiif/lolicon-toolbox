@@ -197,7 +197,7 @@ void MatrixPage::setupSingleMatrixTab(QWidget* tab) {
     inputLayout->addLayout(headerRow);
 
     m_matrixAEdit = new ElaPlainTextEdit(inputCard);
-    m_matrixAEdit->setFont(QFont("Consolas", 10));
+    m_matrixAEdit->setFont(ui::monoFont(10));
     m_matrixAEdit->setPlainText("1  2  3\n0  1  4\n5  6  0");
     m_matrixAEdit->setMinimumHeight(80);
     m_matrixAEdit->setMaximumHeight(120);
@@ -253,7 +253,11 @@ void MatrixPage::setupSingleMatrixTab(QWidget* tab) {
 
     m_detHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
     m_detLabel = ui::label("-", 12, ui::Tone::Primary, resCard);
-    m_detLabel->setStyleSheet("font-weight: bold;");
+    {
+        QFont f = m_detLabel->font();
+        f.setBold(true);
+        m_detLabel->setFont(f);
+    }
     metrics->addRow(m_detHeaderLabel, m_detLabel);
 
     m_traceHeaderLabel = ui::label({}, 10, ui::Tone::Secondary, resCard);
@@ -291,7 +295,7 @@ void MatrixPage::setupSingleMatrixTab(QWidget* tab) {
         box->addLayout(header);
 
         edit = new ElaPlainTextEdit(resCard);
-        edit->setFont(QFont("Consolas", 9));
+        edit->setFont(ui::monoFont(9));
         edit->setReadOnly(true);
         edit->setMinimumHeight(100);
         edit->setMaximumHeight(130);
@@ -333,7 +337,7 @@ void MatrixPage::setupArithmeticTab(QWidget* tab) {
     boxA->addWidget(m_arithALabel);
     m_arithAEdit = new ElaPlainTextEdit(inputCard);
     m_arithAEdit->setObjectName("matrixArithmeticA");
-    m_arithAEdit->setFont(QFont("Consolas", 10));
+    m_arithAEdit->setFont(ui::monoFont(10));
     m_arithAEdit->setPlainText("1  2\n3  4");
     m_arithAEdit->setMinimumHeight(80);
     boxA->addWidget(m_arithAEdit);
@@ -344,7 +348,7 @@ void MatrixPage::setupArithmeticTab(QWidget* tab) {
     boxB->addWidget(m_arithBLabel);
     m_arithBEdit = new ElaPlainTextEdit(inputCard);
     m_arithBEdit->setObjectName("matrixArithmeticB");
-    m_arithBEdit->setFont(QFont("Consolas", 10));
+    m_arithBEdit->setFont(ui::monoFont(10));
     m_arithBEdit->setPlainText("5  6\n7  8");
     m_arithBEdit->setMinimumHeight(80);
     boxB->addWidget(m_arithBEdit);
@@ -402,7 +406,7 @@ void MatrixPage::setupArithmeticTab(QWidget* tab) {
     resLayout->addLayout(resHeader);
 
     m_arithResultEdit = new ElaPlainTextEdit(resCard);
-    m_arithResultEdit->setFont(QFont("Consolas", 10));
+    m_arithResultEdit->setFont(ui::monoFont(10));
     m_arithResultEdit->setReadOnly(true);
     m_arithResultEdit->setMinimumHeight(100);
     resLayout->addWidget(m_arithResultEdit);
@@ -430,7 +434,7 @@ void MatrixPage::setupSolverTab(QWidget* tab) {
     m_solverALabel->setWordWrap(true);
     boxA->addWidget(m_solverALabel);
     m_solverAEdit = new ElaPlainTextEdit(inputCard);
-    m_solverAEdit->setFont(QFont("Consolas", 10));
+    m_solverAEdit->setFont(ui::monoFont(10));
     m_solverAEdit->setPlainText("2  1  -1\n-3 -1  2\n-2  1  2");
     m_solverAEdit->setMinimumHeight(80);
     boxA->addWidget(m_solverAEdit);
@@ -441,7 +445,7 @@ void MatrixPage::setupSolverTab(QWidget* tab) {
     m_solverBLabel->setWordWrap(true);
     boxB->addWidget(m_solverBLabel);
     m_solverBEdit = new ElaPlainTextEdit(inputCard);
-    m_solverBEdit->setFont(QFont("Consolas", 10));
+    m_solverBEdit->setFont(ui::monoFont(10));
     m_solverBEdit->setPlainText("8\n-11\n-3");
     m_solverBEdit->setMinimumHeight(80);
     boxB->addWidget(m_solverBEdit);
@@ -512,7 +516,11 @@ void MatrixPage::setupSolverTab(QWidget* tab) {
     resLayout->addWidget(m_solverStatusLabel);
 
     m_solverResultLabel = ui::label("-", 14, ui::Tone::Primary, resCard);
-    m_solverResultLabel->setStyleSheet("font-weight: bold;");
+    {
+        QFont f = m_solverResultLabel->font();
+        f.setBold(true);
+        m_solverResultLabel->setFont(f);
+    }
     m_solverResultLabel->setWordWrap(true);
     resLayout->addWidget(m_solverResultLabel);
 

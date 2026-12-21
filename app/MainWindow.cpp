@@ -20,8 +20,10 @@
 #include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QKeySequence>
+#include <QResizeEvent>
 #include <QShortcut>
 #include <QShowEvent>
+#include <QStackedWidget>
 #include <QStyle>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -38,6 +40,8 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     if (m_settings.hasNavigationConfig()) {
         m_navigation.applyJson(m_settings.navigationConfigJson());
     }
+    m_workbenchSidebarVisible = m_settings.workbenchSidebarVisible();
+    m_railDrawerUserExpanded = m_settings.railDrawerExpanded();
 
     setObjectName("toolboxWindow");
     setWindowTitle("Toolbox");
@@ -66,10 +70,18 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     if (bar) {
         connect(bar, &ElaAppBar::navigationButtonClicked, this, [this] {
             if (m_activeShell == QLatin1String("rail-drawer") && m_railDrawer) {
-                m_railDrawer->setDrawerExpanded(!m_railDrawer->isDrawerExpanded());
+                const bool next = !m_railDrawer->isDrawerExpanded();
+                m_railDrawer->setDrawerExpanded(next);
+                if (width() >= 900) {
+                    m_railDrawerUserExpanded = next;
+                    m_settings.setRailDrawerExpanded(next);
+                }
             } else if (m_activeShell == QLatin1String("workbench") && m_workbenchSidebar) {
-                m_workbenchSidebar->setVisible(!m_workbenchSidebar->isVisible());
+                m_workbenchSidebarVisible = !m_workbenchSidebarVisible;
+                m_workbenchSidebar->setVisible(m_workbenchSidebarVisible);
+                m_settings.setWorkbenchSidebarVisible(m_workbenchSidebarVisible);
             }
+            updateSidebarToggleState();
         });
     }
 
@@ -151,6 +163,10 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
             }
             if (hbox->count() > 0) {
                 if (auto* centralStack = qobject_cast<ElaCentralStackedWidget*>(hbox->itemAt(hbox->count() - 1)->widget())) {
+                    centralStack->setMinimumWidth(0);
+                    if (auto* inner = centralStack->getContainerStackedWidget()) {
+                        inner->setMinimumWidth(0);
+                    }
                     hbox->setStretchFactor(centralStack, 1);
                     if (auto* centralLayout = qobject_cast<QVBoxLayout*>(centralStack->layout())) {
                         centralLayout->setStretchFactor(m_topChromeHost, 0);
@@ -162,6 +178,13 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
         }
     }
     connect(m_railDrawer, &RailDrawerBar::pageSelected, this, &MainWindow::navigateToPageId);
+    connect(m_railDrawer, &RailDrawerBar::drawerToggled, this, [this](const bool expanded) {
+        if (width() >= 900) {
+            m_railDrawerUserExpanded = expanded;
+            m_settings.setRailDrawerExpanded(expanded);
+        }
+        updateSidebarToggleState();
+    });
     connect(m_workbenchSidebar, &WorkbenchSidebar::pageSelected, this, &MainWindow::navigateToPageId);
     connect(m_shellStatusBar, &ShellStatusBar::commandPaletteRequested, this, &MainWindow::openCommandPalette);
 
@@ -260,11 +283,21 @@ void MainWindow::rebuildNavigationTree()
         m_navigation = m_defaultNavigation;
     }
 
+    // Park on the persistent Home page and suppress Ela's auto-redirect while tearing down
+    // groups so removing the active page never instantiates unopened LazyToolPage widgets.
+    const QString homeKey = m_pageKeys.value(QStringLiteral("home"));
+    const QString settingsKey = m_pageKeys.value(QStringLiteral("settings"));
+    if (!homeKey.isEmpty()) {
+        navigation(homeKey);
+    }
+
     // Remove existing tool groups cleanly; Ela detaches LazyToolPages without deleting them.
+    setProperty("tbSuppressNavRemoveRedirect", true);
     const auto oldGroupKeys = m_groupKeys.values();
     for (const auto& gKey : oldGroupKeys) {
         if (!gKey.isEmpty()) removeNavigationNode(gKey);
     }
+    setProperty("tbSuppressNavRemoveRedirect", false);
     for (auto* page : m_toolPages) {
         if (page) page->hide();
     }
@@ -272,8 +305,6 @@ void MainWindow::rebuildNavigationTree()
     m_groupNames.clear();
     m_toolNames.clear();
     m_toolGroupIds.clear();
-    const QString homeKey = m_pageKeys.value(QStringLiteral("home"));
-    const QString settingsKey = m_pageKeys.value(QStringLiteral("settings"));
     m_pageKeys.clear();
     if (!homeKey.isEmpty()) m_pageKeys.insert(QStringLiteral("home"), homeKey);
     if (!settingsKey.isEmpty()) m_pageKeys.insert(QStringLiteral("settings"), settingsKey);
@@ -354,6 +385,7 @@ void MainWindow::applyActiveThemeLayout()
     const bool isRailDrawer = (shell == QLatin1String("rail-drawer"));
     const bool isInset = (shell == QLatin1String("inset-canvas"));
     const bool usesElaNav = !isWorkbench && !isTopNav && !isRailDrawer;
+    m_activeInsetRadius = qMax(0, active.metrics.radiusLg);
 
     if (usesElaNav && active.layout.sidebarWidth >= 180 && active.layout.sidebarWidth <= 320) {
         setNavigationBarWidth(active.layout.sidebarWidth);
@@ -361,33 +393,11 @@ void MainWindow::applyActiveThemeLayout()
 
     setIsNavigationBarEnable(usesElaNav);
     if (m_railDrawer) m_railDrawer->setVisible(isRailDrawer);
-    if (m_workbenchSidebar) m_workbenchSidebar->setVisible(isWorkbench);
+    if (m_workbenchSidebar) m_workbenchSidebar->setVisible(isWorkbench && m_workbenchSidebarVisible);
     if (m_shellStatusBar) m_shellStatusBar->setVisible(isWorkbench);
     if (m_sidebarToggle) m_sidebarToggle->setVisible(!isTopNav);
 
-    if (auto* navCentral = findChild<QWidget*>(QStringLiteral("ElaWindowNavigationCentralWidget"))) {
-        if (auto* hbox = qobject_cast<QHBoxLayout*>(navCentral->layout())) {
-            if (isInset) {
-                hbox->setContentsMargins(12, 8, 12, 12);
-                hbox->setSpacing(10);
-            } else if (isRailDrawer || isWorkbench || isTopNav) {
-                hbox->setContentsMargins(0, 0, 0, 0);
-                hbox->setSpacing(0);
-            } else {
-                hbox->setContentsMargins(5, 0, 0, 0);
-                hbox->setSpacing(5);
-            }
-            if (hbox->count() > 0) {
-                if (auto* centralStack = qobject_cast<ElaCentralStackedWidget*>(hbox->itemAt(hbox->count() - 1)->widget())) {
-                    hbox->setStretchFactor(centralStack, 1);
-                    centralStack->setProperty("tbInsetCanvas", isInset);
-                    centralStack->setProperty("tbInsetRadius", qMax(14, active.metrics.radiusLg));
-                    centralStack->setIsHasRadius(usesElaNav);
-                    centralStack->update();
-                }
-            }
-        }
-    }
+    updateResponsiveShellLayout();
 
     if (m_shellTopBar) {
         m_shellTopBar->setToolCount(m_toolNames.size());
@@ -406,12 +416,83 @@ void MainWindow::applyActiveThemeLayout()
         m_homePage->setLayoutMode(active.layout.homeLayout);
     }
 
+    updateSidebarToggleState();
     syncChromeCurrentPage(m_pageKeys.key(getCurrentNavigationPageKey()));
+}
+
+void MainWindow::updateResponsiveShellLayout()
+{
+    const bool isWorkbench = (m_activeShell == QLatin1String("workbench"));
+    const bool isTopNav = (m_activeShell == QLatin1String("top-nav"));
+    const bool isRailDrawer = (m_activeShell == QLatin1String("rail-drawer"));
+    const bool isInset = (m_activeShell == QLatin1String("inset-canvas"));
+    const bool usesElaNav = !isWorkbench && !isTopNav && !isRailDrawer;
+
+    if (isRailDrawer && m_railDrawer) {
+        const bool shouldExpand = (width() >= 900) ? m_railDrawerUserExpanded : false;
+        if (m_railDrawer->isDrawerExpanded() != shouldExpand) {
+            m_railDrawer->setDrawerExpanded(shouldExpand);
+        }
+    }
+
+    if (auto* navCentral = findChild<QWidget*>(QStringLiteral("ElaWindowNavigationCentralWidget"))) {
+        if (auto* hbox = qobject_cast<QHBoxLayout*>(navCentral->layout())) {
+            if (isInset) {
+                if (width() < 760) {
+                    hbox->setContentsMargins(4, 4, 4, 4);
+                    hbox->setSpacing(6);
+                } else {
+                    hbox->setContentsMargins(12, 8, 12, 12);
+                    hbox->setSpacing(10);
+                }
+            } else if (isRailDrawer || isWorkbench || isTopNav) {
+                hbox->setContentsMargins(0, 0, 0, 0);
+                hbox->setSpacing(0);
+            } else {
+                hbox->setContentsMargins(5, 0, 0, 0);
+                hbox->setSpacing(5);
+            }
+            if (hbox->count() > 0) {
+                if (auto* centralStack = qobject_cast<ElaCentralStackedWidget*>(hbox->itemAt(hbox->count() - 1)->widget())) {
+                    centralStack->setMinimumWidth(0);
+                    if (auto* inner = centralStack->getContainerStackedWidget()) {
+                        inner->setMinimumWidth(0);
+                    }
+                    hbox->setStretchFactor(centralStack, 1);
+                    centralStack->setProperty("tbInsetCanvas", isInset);
+                    centralStack->setProperty("tbInsetRadius", m_activeInsetRadius);
+                    centralStack->setIsHasRadius(usesElaNav);
+                    centralStack->update();
+                }
+            }
+        }
+    }
+    updateSidebarToggleState();
+}
+
+void MainWindow::updateSidebarToggleState()
+{
+    if (!m_sidebarToggle) return;
+    bool expanded = false;
+    if (m_activeShell == QLatin1String("rail-drawer") && m_railDrawer) {
+        expanded = m_railDrawer->isDrawerExpanded();
+    } else if (m_activeShell == QLatin1String("workbench")) {
+        expanded = m_workbenchSidebarVisible;
+    } else if (const auto* nav = findChild<ElaNavigationBar*>()) {
+        expanded = (nav->getDisplayMode() == ElaNavigationType::Maximal);
+    }
+    const QString label = expanded ? tr("Collapse navigation sidebar") : tr("Expand navigation sidebar");
+    m_sidebarToggle->setToolTip(label);
+    m_sidebarToggle->setAccessibleName(label);
 }
 
 void MainWindow::openCommandPalette()
 {
     if (!m_commandPalette) return;
+    if (m_commandPalette->isVisible()) {
+        m_commandPalette->closePalette(true);
+        return;
+    }
     m_commandPalette->openWithRecent(m_settings.recentTools());
 }
 
@@ -431,6 +512,7 @@ void MainWindow::retranslate()
     if (m_topNavBar) m_topNavBar->retranslate();
     if (m_shellTopBar) m_shellTopBar->retranslate();
     if (m_shellStatusBar) m_shellStatusBar->retranslate();
+    updateSidebarToggleState();
     syncChromeCurrentPage(m_pageKeys.key(getCurrentNavigationPageKey()));
 }
 
@@ -443,6 +525,12 @@ void MainWindow::showEvent(QShowEvent* event)
 #endif
 }
 
+void MainWindow::resizeEvent(QResizeEvent* event)
+{
+    ElaWindow::resizeEvent(event);
+    updateResponsiveShellLayout();
+}
+
 void MainWindow::changeEvent(QEvent* event)
 {
     ElaWindow::changeEvent(event);
@@ -453,6 +541,8 @@ void MainWindow::closeEvent(QCloseEvent* event)
 {
     m_settings.setWindowGeometry(saveGeometry());
     if (const auto* nav = findChild<ElaNavigationBar*>()) m_settings.setNavigationExpanded(nav->getDisplayMode() == ElaNavigationType::Maximal);
+    m_settings.setWorkbenchSidebarVisible(m_workbenchSidebarVisible);
+    m_settings.setRailDrawerExpanded(m_railDrawerUserExpanded);
     m_settings.sync();
     ElaWindow::closeEvent(event);
 }

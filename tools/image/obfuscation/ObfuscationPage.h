@@ -4,6 +4,8 @@
 #include "ObfuscationTypes.h"
 #include <QFutureWatcher>
 #include <QImage>
+#include <atomic>
+#include <memory>
 
 class ElaPushButton;
 class ElaDoubleSpinBox;
@@ -93,6 +95,7 @@ private:
     QImage m_resultImg;
 
     QFutureWatcher<ObfuscationResult>* m_processWatcher{nullptr};
+    std::shared_ptr<std::atomic_bool> m_cancelToken;
     quint64 m_processRevision{0};
     quint64 m_pendingRevision{0};
     bool m_pendingIsRestore{false};

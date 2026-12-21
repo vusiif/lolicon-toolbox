@@ -1,5 +1,6 @@
 #include "HomePage.h"
 
+#include "HomeHeaderChrome.h"
 #include "UiTheme.h"
 #include "services/AppSettings.h"
 #include "theme/ThemeColorMath.h"
@@ -10,39 +11,24 @@
 #include <ElaLineEdit.h>
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
-#include <ElaTheme.h>
 
-#include <QApplication>
+#include <QBoxLayout>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QMouseEvent>
-#include <QPointer>
-#include <QPushButton>
 #include <QResizeEvent>
 #include <QSignalBlocker>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
 
 namespace {
 
-void clearGridLayout(QGridLayout* grid)
-{
-    if (!grid) return;
-    while (QLayoutItem* item = grid->takeAt(0)) {
-        if (QWidget* widget = item->widget()) {
-            widget->hide();
-            widget->setParent(nullptr);
-            widget->deleteLater();
-        }
-        delete item;
-    }
-    for (int col = 0; col < 6; ++col) grid->setColumnStretch(col, 0);
-}
+constexpr int kCompactBreakpoint = 760;
 
 QString translatedGroup(const QString& name)
 {
@@ -56,273 +42,15 @@ QString translatedToolName(const QString& name)
 
 QString translatedToolDescription(const QString& description)
 {
-    return description.isEmpty() ? QString() : QCoreApplication::translate("ToolDescriptions", description.toUtf8().constData());
-}
-
-QColor themeColor(const ElaThemeType::ThemeColor role)
-{
-    return eTheme->getThemeColor(eTheme->getThemeMode(), role);
+    return description.isEmpty()
+        ? QString()
+        : QCoreApplication::translate("ToolDescriptions", description.toUtf8().constData());
 }
 
 }  // namespace
 
-class HomePage::ToolCard : public QFrame {
-public:
-    ToolCard(const ToolEntry& entry, const bool pinned, const QString& objectNamePrefix,
-             const QString& viewMode, QWidget* parent = nullptr)
-        : QFrame(parent), m_entry(entry), m_pinned(pinned), m_viewMode(viewMode)
-    {
-        setObjectName(objectNamePrefix + entry.descriptor.id);
-        setProperty("cardKind", QStringLiteral("homeToolCard"));
-        setCursor(Qt::PointingHandCursor);
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        setMinimumWidth(0);
-
-        m_layout = new QVBoxLayout(this);
-        m_layout->setContentsMargins(14, 14, 14, 14);
-        m_layout->setSpacing(8);
-
-        auto* header = new QHBoxLayout;
-        header->setSpacing(10);
-
-        m_iconBadge = new QLabel(this);
-        m_iconBadge->setFixedSize(34, 34);
-        m_iconBadge->setAlignment(Qt::AlignCenter);
-        m_iconBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
-        header->addWidget(m_iconBadge, 0, Qt::AlignTop);
-
-        m_indexBadge = new QLabel(this);
-        m_indexBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
-        m_indexBadge->setAlignment(Qt::AlignCenter);
-        m_indexBadge->setFont(ui::monoFont(8, true));
-        m_indexBadge->setText(QStringLiteral("%1").arg(m_entry.globalIndex, 2, 10, QLatin1Char('0')));
-        m_indexBadge->setFixedHeight(22);
-        header->addWidget(m_indexBadge, 0, Qt::AlignVCenter);
-
-        m_titleLabel = new QLabel(this);
-        m_titleLabel->setTextFormat(Qt::PlainText);
-        m_titleLabel->setWordWrap(true);
-        m_titleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
-        header->addWidget(m_titleLabel, 1, Qt::AlignVCenter);
-
-        m_pinButton = new QToolButton(this);
-        if (objectNamePrefix == QLatin1String("homeCard_")) {
-            m_pinButton->setObjectName(QStringLiteral("homePin_") + entry.descriptor.id);
-        }
-        m_pinButton->setFixedSize(26, 26);
-        m_pinButton->setAutoRaise(true);
-        m_pinButton->setCursor(Qt::PointingHandCursor);
-        header->addWidget(m_pinButton, 0, Qt::AlignTop);
-
-        m_layout->addLayout(header);
-
-        m_descLabel = ui::label({}, 9, ui::Tone::Secondary, this);
-        m_descLabel->setTextFormat(Qt::PlainText);
-        m_descLabel->setWordWrap(true);
-        m_descLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
-        m_layout->addWidget(m_descLabel);
-        m_layout->addStretch(1);
-
-        retranslate();
-        applyViewModeLayout();
-        refreshTheme();
-    }
-
-    QToolButton* pinButton() const { return m_pinButton; }
-    const QString& toolId() const { return m_entry.descriptor.id; }
-
-    void setViewMode(const QString& mode)
-    {
-        if (m_viewMode == mode) return;
-        m_viewMode = mode;
-        applyViewModeLayout();
-        refreshTheme();
-    }
-
-    void setPinned(const bool pinned)
-    {
-        if (m_pinned == pinned) return;
-        m_pinned = pinned;
-        updatePinVisuals();
-    }
-
-    void retranslate()
-    {
-        m_titleLabel->setText(translatedToolName(m_entry.descriptor.name));
-        const QString desc = translatedToolDescription(m_entry.descriptor.description);
-        m_descLabel->setText(desc);
-        m_descLabel->setVisible(!desc.isEmpty());
-        updatePinVisuals();
-    }
-
-    void refreshTheme()
-    {
-        const auto p = ui::activePalette();
-        const auto m = ui::activeMetrics();
-        const bool isDark = eTheme->getThemeMode() == ElaThemeType::Dark;
-        const bool isMatrix = (m_viewMode == QLatin1String("matrix"));
-        const bool isChapters = (m_viewMode == QLatin1String("chapters"));
-        const bool isWorkbench = (m_viewMode == QLatin1String("workbench"));
-        const bool isBento = (m_viewMode == QLatin1String("bento"));
-
-        const QColor bg = p.surfaceBg;
-        const QColor hoverBg = theme::ThemeColorMath::blend(p.surfaceBg, p.textPrimary, isDark ? 0.06 : 0.03);
-        const QColor border = isMatrix ? p.borderStrong : p.border;
-        const QColor accent = p.primary;
-        const QColor textPrimary = p.textPrimary;
-        const QColor badgeBg = isDark ? QColor(accent.red(), accent.green(), accent.blue(), 38)
-                                      : QColor(accent.red(), accent.green(), accent.blue(), 24);
-        const int bw = std::max(1, m.borderWidth);
-        const int radius = isMatrix ? std::min(m.radiusSm, 2)
-            : (isBento ? std::max(12, m.radiusLg)
-            : (isWorkbench ? std::min(m.radiusMd, 5) : m.radiusLg));
-        const int iconRadius = isMatrix ? std::min(m.radiusSm, 2)
-            : (isBento ? std::max(9, m.radiusMd) : m.radiusMd);
-
-        if (isChapters) {
-            setStyleSheet(QStringLiteral(
-                "QFrame[cardKind=\"homeToolCard\"] { background: %1; border: %5px solid %2; "
-                "border-left: 3px solid %6; border-radius: %7px; }"
-                "QFrame[cardKind=\"homeToolCard\"]:hover { background: %3; border: %5px solid %4; border-left: 3px solid %4; }")
-                .arg(bg.name(), border.name(), hoverBg.name(), accent.name())
-                .arg(bw)
-                .arg(p.borderStrong.name())
-                .arg(radius));
-        } else {
-            setStyleSheet(QStringLiteral(
-                "QFrame[cardKind=\"homeToolCard\"] { background: %1; border: %5px solid %2; border-radius: %6px; }"
-                "QFrame[cardKind=\"homeToolCard\"]:hover { background: %3; border: %5px solid %4; }")
-                .arg(bg.name(), border.name(), hoverBg.name(), accent.name())
-                .arg(bw)
-                .arg(radius));
-        }
-
-        m_iconBadge->setStyleSheet(QStringLiteral("background: rgba(%1, %2, %3, %4); border: none; border-radius: %5px;")
-            .arg(badgeBg.red()).arg(badgeBg.green()).arg(badgeBg.blue()).arg(badgeBg.alpha()).arg(iconRadius));
-        const auto iconName = m_entry.descriptor.icon == ElaIconType::None ? ElaIconType::Grid2 : m_entry.descriptor.icon;
-        const int iconPx = (m_viewMode == QLatin1String("list") || isWorkbench) ? 14 : 16;
-        m_iconBadge->setPixmap(ElaIcon::getInstance()->getElaIcon(iconName, iconPx, accent).pixmap(iconPx + 2, iconPx + 2));
-
-        if (isMatrix) {
-            m_indexBadge->setText(QStringLiteral("%1").arg(m_entry.globalIndex, 2, 10, QLatin1Char('0')));
-            m_indexBadge->setStyleSheet(QStringLiteral(
-                "background: %1; color: %2; border: %3px solid %4; border-radius: %5px; padding: 0 5px;")
-                .arg(p.primaryTint.name(), p.primaryTintText.name())
-                .arg(bw)
-                .arg(p.primary.name())
-                .arg(std::min(m.radiusSm, 2)));
-        } else if (isWorkbench) {
-            m_indexBadge->setText(QStringLiteral("#%1").arg(m_entry.globalIndex, 2, 10, QLatin1Char('0')));
-            m_indexBadge->setStyleSheet(QStringLiteral(
-                "background: %1; color: %2; border: %3px solid %4; border-radius: %5px; padding: 0 4px;")
-                .arg(p.wellBg.name(), p.textMuted.name())
-                .arg(bw)
-                .arg(p.border.name())
-                .arg(std::min(m.radiusSm, 3)));
-        }
-
-        if (isChapters) {
-            m_titleLabel->setFont(ui::headingFont(11, true));
-        } else if (isWorkbench) {
-            m_titleLabel->setFont(ui::monoFont(10, true));
-        } else {
-            QFont tf = qApp ? qApp->font() : QFont();
-            tf.setPointSize(isBento ? 11 : 10);
-            tf.setBold(true);
-            m_titleLabel->setFont(tf);
-        }
-        m_titleLabel->setStyleSheet(QStringLiteral("background: transparent; border: none; color: %1;").arg(textPrimary.name()));
-        ui::setTone(m_descLabel, ui::Tone::Secondary);
-        m_descLabel->setStyleSheet(QStringLiteral("background: transparent; border: none;"));
-        updatePinVisuals();
-    }
-
-    std::function<void()> onActivated;
-
-protected:
-    void mousePressEvent(QMouseEvent* event) override
-    {
-        if (event->button() == Qt::LeftButton) m_pressed = true;
-        QFrame::mousePressEvent(event);
-    }
-
-    void mouseReleaseEvent(QMouseEvent* event) override
-    {
-        const bool trigger = m_pressed && event->button() == Qt::LeftButton && rect().contains(event->pos());
-        m_pressed = false;
-        QFrame::mouseReleaseEvent(event);
-        if (trigger && onActivated) {
-            const auto callback = onActivated;
-            const QPointer<ToolCard> guard(this);
-            callback();
-            Q_UNUSED(guard);
-        }
-    }
-
-private:
-    void applyViewModeLayout()
-    {
-        const bool isList = (m_viewMode == QLatin1String("list"));
-        const bool isMatrix = (m_viewMode == QLatin1String("matrix"));
-        const bool isChapters = (m_viewMode == QLatin1String("chapters"));
-        const bool isWorkbench = (m_viewMode == QLatin1String("workbench"));
-        const bool isBento = (m_viewMode == QLatin1String("bento"));
-
-        if (isList) {
-            m_layout->setContentsMargins(12, 8, 12, 8);
-            m_layout->setSpacing(3);
-            m_iconBadge->setFixedSize(26, 26);
-        } else if (isWorkbench) {
-            m_layout->setContentsMargins(11, 10, 11, 10);
-            m_layout->setSpacing(5);
-            m_iconBadge->setFixedSize(28, 28);
-        } else if (isChapters) {
-            m_layout->setContentsMargins(18, 16, 18, 16);
-            m_layout->setSpacing(9);
-            m_iconBadge->setFixedSize(34, 34);
-        } else if (isBento) {
-            m_layout->setContentsMargins(16, 16, 16, 16);
-            m_layout->setSpacing(9);
-            m_iconBadge->setFixedSize(36, 36);
-        } else if (isMatrix) {
-            m_layout->setContentsMargins(11, 11, 11, 11);
-            m_layout->setSpacing(6);
-            m_iconBadge->setFixedSize(28, 28);
-        } else {
-            m_layout->setContentsMargins(14, 14, 14, 14);
-            m_layout->setSpacing(8);
-            m_iconBadge->setFixedSize(34, 34);
-        }
-        m_indexBadge->setVisible((isMatrix || isWorkbench) && m_entry.globalIndex > 0);
-    }
-
-    void updatePinVisuals()
-    {
-        const QColor pinColor = m_pinned ? themeColor(ElaThemeType::PrimaryNormal) : themeColor(ElaThemeType::BasicDetailsText);
-        m_pinButton->setIcon(ElaIcon::getInstance()->getElaIcon(ElaIconType::Thumbtack, 13, pinColor));
-        m_pinButton->setIconSize(QSize(14, 14));
-        m_pinButton->setToolTip(m_pinned ? HomePage::tr("Unpin") : HomePage::tr("Pin to top"));
-        m_pinButton->setStyleSheet(m_pinned
-            ? QStringLiteral("QToolButton { background: rgba(%1, %2, %3, 36); border: none; border-radius: 6px; }"
-                             "QToolButton:hover { background: rgba(%1, %2, %3, 56); }")
-                  .arg(pinColor.red()).arg(pinColor.green()).arg(pinColor.blue())
-            : QStringLiteral("QToolButton { background: transparent; border: none; border-radius: 6px; }"
-                             "QToolButton:hover { background: rgba(128, 128, 128, 36); }"));
-    }
-
-    ToolEntry m_entry;
-    bool m_pinned = false;
-    bool m_pressed = false;
-    QString m_viewMode = QStringLiteral("cards");
-    QVBoxLayout* m_layout = nullptr;
-    QLabel* m_iconBadge = nullptr;
-    QLabel* m_indexBadge = nullptr;
-    QLabel* m_titleLabel = nullptr;
-    QLabel* m_descLabel = nullptr;
-    QToolButton* m_pinButton = nullptr;
-};
-
-HomePage::HomePage(AppSettings& settings, const ToolRegistry& tools, const NavigationManager& navigationConfig, QWidget* parent)
+HomePage::HomePage(AppSettings& settings, const ToolRegistry& tools,
+                   const NavigationManager& navigationConfig, QWidget* parent)
     : QWidget(parent), m_settings(settings), m_cardPool(std::make_unique<QWidget>())
 {
     setObjectName(QStringLiteral("homePage"));
@@ -335,7 +63,12 @@ HomePage::HomePage(AppSettings& settings, const ToolRegistry& tools, const Navig
             if (!item.visible) continue;
             const auto tool = tools.findTool(item.toolId);
             if (!tool) continue;
-            ToolEntry entry{.descriptor = *tool, .groupId = section.group.id, .groupName = section.group.name, .globalIndex = globalIdx++};
+            HomeToolEntry entry{
+                .descriptor = *tool,
+                .groupId = section.group.id,
+                .groupName = section.group.name,
+                .globalIndex = globalIdx++
+            };
             data.tools.append(entry);
             m_allTools.append(entry);
         }
@@ -346,129 +79,55 @@ HomePage::HomePage(AppSettings& settings, const ToolRegistry& tools, const Navig
     m_scroll = scroll;
     m_content = content;
     m_contentLayout = layout;
+    m_content->setMinimumWidth(0);
     m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_scroll->viewport()->installEventFilter(this);
 
-    // 1. Bento Hero Banner (shown in "bento" home layout)
-    m_bentoHero = new QFrame(m_content);
-    m_bentoHero->setObjectName(QStringLiteral("homeBentoHero"));
-    auto* heroOuter = new QVBoxLayout(m_bentoHero);
-    heroOuter->setContentsMargins(20, 18, 20, 18);
-    heroOuter->setSpacing(12);
+    m_headerChrome = new HomeHeaderChrome(m_content);
+    connect(m_headerChrome, &HomeHeaderChrome::openThemeStudioRequested,
+            this, &HomePage::openThemeStudioRequested);
+    layout->addWidget(m_headerChrome);
 
-    auto* heroTop = new QHBoxLayout;
-    heroTop->setSpacing(14);
-    m_heroIcon = new QLabel(m_bentoHero);
-    m_heroIcon->setFixedSize(44, 44);
-    m_heroIcon->setAlignment(Qt::AlignCenter);
-    heroTop->addWidget(m_heroIcon, 0, Qt::AlignVCenter);
-
-    auto* heroTextCol = new QVBoxLayout;
-    heroTextCol->setSpacing(3);
-    m_heroTitle = new QLabel(m_bentoHero);
-    m_heroTitle->setWordWrap(true);
-    m_heroSubtitle = new QLabel(m_bentoHero);
-    m_heroSubtitle->setWordWrap(true);
-    heroTextCol->addWidget(m_heroTitle);
-    heroTextCol->addWidget(m_heroSubtitle);
-    heroTop->addLayout(heroTextCol, 1);
-
-    m_heroBadge = new QLabel(m_bentoHero);
-    m_heroBadge->setFont(ui::monoFont(8, true));
-    m_heroBadge->setFixedHeight(24);
-    m_heroBadge->setAlignment(Qt::AlignCenter);
-    heroTop->addWidget(m_heroBadge, 0, Qt::AlignTop);
-    heroOuter->addLayout(heroTop);
-
-    auto* heroActionHost = new QWidget(m_bentoHero);
-    heroActionHost->setStyleSheet(QStringLiteral("background: transparent;"));
-    auto* heroActions = new ElaFlowLayout(heroActionHost, 0, 8, 8);
-    heroActions->setContentsMargins(0, 0, 0, 0);
-    m_heroCmdBtn = new QPushButton(heroActionHost);
-    m_heroCmdBtn->setObjectName(QStringLiteral("homeHeroCmdBtn"));
-    m_heroCmdBtn->setFixedHeight(30);
-    m_heroCmdBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_heroCmdBtn, &QPushButton::clicked, this, &HomePage::commandPaletteRequested);
-    m_heroStudioBtn = new QPushButton(heroActionHost);
-    m_heroStudioBtn->setObjectName(QStringLiteral("homeHeroStudioBtn"));
-    m_heroStudioBtn->setFixedHeight(30);
-    m_heroStudioBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_heroStudioBtn, &QPushButton::clicked, this, &HomePage::openThemeStudioRequested);
-    heroActions->addWidget(m_heroCmdBtn);
-    heroActions->addWidget(m_heroStudioBtn);
-    heroOuter->addWidget(heroActionHost);
-    m_bentoHero->hide();
-    layout->addWidget(m_bentoHero);
-
-    // 2. Workbench Telemetry Strip (shown in "workbench" home layout)
-    m_workbenchStrip = new QFrame(m_content);
-    m_workbenchStrip->setObjectName(QStringLiteral("homeWorkbenchStrip"));
-    auto* wbRow = new QHBoxLayout(m_workbenchStrip);
-    wbRow->setContentsMargins(12, 8, 12, 8);
-    wbRow->setSpacing(10);
-    m_wbDot = new QLabel(QStringLiteral("●"), m_workbenchStrip);
-    m_wbDot->setFont(ui::monoFont(9, true));
-    wbRow->addWidget(m_wbDot, 0);
-    m_wbTitle = new QLabel(m_workbenchStrip);
-    m_wbTitle->setFont(ui::monoFont(9, true));
-    wbRow->addWidget(m_wbTitle, 0);
-    m_wbStats = new QLabel(m_workbenchStrip);
-    m_wbStats->setFont(ui::monoFont(8, false));
-    m_wbStats->setWordWrap(true);
-    wbRow->addWidget(m_wbStats, 1);
-    m_wbCmdBtn = new QPushButton(m_workbenchStrip);
-    m_wbCmdBtn->setObjectName(QStringLiteral("homeWbCmdBtn"));
-    m_wbCmdBtn->setFont(ui::monoFont(8, true));
-    m_wbCmdBtn->setFixedHeight(24);
-    m_wbCmdBtn->setCursor(Qt::PointingHandCursor);
-    connect(m_wbCmdBtn, &QPushButton::clicked, this, &HomePage::commandPaletteRequested);
-    wbRow->addWidget(m_wbCmdBtn, 0);
-    m_workbenchStrip->hide();
-    layout->addWidget(m_workbenchStrip);
-
-    // 3. Standard / Editorial Masthead Title + Subtitle
-    m_titleLabel = ui::label({}, 20, ui::Tone::Primary, m_content);
-    m_titleLabel->setWordWrap(true);
-    layout->addWidget(m_titleLabel);
-
-    m_subtitleLabel = ui::label({}, 10, ui::Tone::Secondary, m_content);
-    m_subtitleLabel->setWordWrap(true);
-    layout->addWidget(m_subtitleLabel);
-
-    m_editorialRule = new QFrame(m_content);
-    m_editorialRule->setFixedHeight(1);
-    m_editorialRule->hide();
-    layout->addWidget(m_editorialRule);
-
-    auto* searchRow = new QHBoxLayout;
-    searchRow->setContentsMargins(0, 0, 0, 0);
-    searchRow->setSpacing(6);
+    // Responsive search bar + view switcher row (wraps cleanly below search on < 760px)
+    m_searchRow = new QBoxLayout(QBoxLayout::LeftToRight);
+    m_searchRow->setContentsMargins(0, 0, 0, 0);
+    m_searchRow->setSpacing(6);
 
     m_searchEdit = new ElaLineEdit(m_content);
     m_searchEdit->setObjectName(QStringLiteral("homeSearchEdit"));
     m_searchEdit->setClearButtonEnabled(true);
+    m_searchEdit->setMinimumWidth(0);
     m_searchEdit->setFixedHeight(38);
-    searchRow->addWidget(m_searchEdit, 1);
+    m_searchEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_searchRow->addWidget(m_searchEdit, 1);
 
+    m_viewBtnHost = new QWidget(m_content);
+    m_viewBtnHost->setStyleSheet(QStringLiteral("background: transparent;"));
+    auto* viewBtnRow = new QHBoxLayout(m_viewBtnHost);
+    viewBtnRow->setContentsMargins(0, 0, 0, 0);
+    viewBtnRow->setSpacing(6);
     auto makeViewBtn = [this](const QString& mode, const QString& objName, ElaIconType::IconName icon) {
-        auto* btn = new QToolButton(m_content);
+        auto* btn = new QToolButton(m_viewBtnHost);
         btn->setObjectName(objName);
         btn->setProperty("viewMode", mode);
         btn->setProperty("viewIcon", static_cast<int>(icon));
         btn->setCheckable(true);
         btn->setFixedSize(32, 32);
+        btn->setFocusPolicy(Qt::StrongFocus);
         btn->setCursor(Qt::PointingHandCursor);
         connect(btn, &QToolButton::clicked, this, [this, mode] { setLayoutMode(mode); });
         m_viewButtons.append(btn);
         return btn;
     };
-    searchRow->addWidget(makeViewBtn(QStringLiteral("cards"), QStringLiteral("homeViewCards"), ElaIconType::Grid2));
-    searchRow->addWidget(makeViewBtn(QStringLiteral("workbench"), QStringLiteral("homeViewWorkbench"), ElaIconType::Terminal));
-    searchRow->addWidget(makeViewBtn(QStringLiteral("chapters"), QStringLiteral("homeViewChapters"), ElaIconType::BookOpen));
-    searchRow->addWidget(makeViewBtn(QStringLiteral("matrix"), QStringLiteral("homeViewMatrix"), ElaIconType::TableCells));
-    searchRow->addWidget(makeViewBtn(QStringLiteral("bento"), QStringLiteral("homeViewBento"), ElaIconType::WindowRestore));
-    searchRow->addWidget(makeViewBtn(QStringLiteral("list"), QStringLiteral("homeViewList"), ElaIconType::List));
-    layout->addLayout(searchRow);
+    viewBtnRow->addWidget(makeViewBtn(QStringLiteral("cards"), QStringLiteral("homeViewCards"), ElaIconType::Grid2));
+    viewBtnRow->addWidget(makeViewBtn(QStringLiteral("workbench"), QStringLiteral("homeViewWorkbench"), ElaIconType::Terminal));
+    viewBtnRow->addWidget(makeViewBtn(QStringLiteral("chapters"), QStringLiteral("homeViewChapters"), ElaIconType::BookOpen));
+    viewBtnRow->addWidget(makeViewBtn(QStringLiteral("matrix"), QStringLiteral("homeViewMatrix"), ElaIconType::TableCells));
+    viewBtnRow->addWidget(makeViewBtn(QStringLiteral("bento"), QStringLiteral("homeViewBento"), ElaIconType::WindowRestore));
+    viewBtnRow->addWidget(makeViewBtn(QStringLiteral("list"), QStringLiteral("homeViewList"), ElaIconType::List));
+    viewBtnRow->addStretch(1);
+    m_searchRow->addWidget(m_viewBtnHost, 0);
+    layout->addLayout(m_searchRow);
 
     m_pillContainer = new QWidget(m_content);
     m_pillLayout = new ElaFlowLayout(m_pillContainer, 0, 8, 8);
@@ -538,6 +197,7 @@ HomePage::HomePage(AppSettings& settings, const ToolRegistry& tools, const Navig
         updateCategoryPillSelection();
         rebuildQuickAccess();
         rebuildCatalog();
+        m_searchEdit->setFocus(Qt::OtherFocusReason);
     });
     connect(&m_settings, &AppSettings::recentToolsChanged, this, [this] { rebuildQuickAccess(); });
     connect(&m_settings, &AppSettings::pinnedToolsChanged, this, [this] {
@@ -548,20 +208,42 @@ HomePage::HomePage(AppSettings& settings, const ToolRegistry& tools, const Navig
             card->setPinned(pinnedSet.contains(card->toolId()));
         }
     });
-    connect(eTheme, &ElaTheme::themeModeChanged, this, &HomePage::refreshThemeStyles);
     ui::onThemeChanged(this, [this] { refreshThemeStyles(); });
 
-    m_columns = columnCountForWidth(m_scroll->viewport()->width());
+    const int initWidth = m_scroll->viewport()->width();
+    updateResponsiveLayout(initWidth);
+    m_columns = columnCountForWidth(initWidth);
     initCatalogSections();
-    updateModeHeaderChrome();
+    m_headerChrome->setLayoutMode(m_layoutMode);
     retranslate();
     refreshThemeStyles();
 }
 
-HomePage::~HomePage() = default;
+HomePage::~HomePage()
+{
+    qDeleteAll(m_pinnedCards);
+    m_pinnedCards.clear();
+    qDeleteAll(m_recentCards);
+    m_recentCards.clear();
+}
 
 void HomePage::reloadNavigation(const ToolRegistry& tools, const NavigationManager& navigationConfig)
 {
+    while (QLayoutItem* item = m_pinnedGrid->takeAt(0)) delete item;
+    while (QLayoutItem* item = m_recentGrid->takeAt(0)) delete item;
+    for (auto* card : m_pinnedCards) {
+        card->hide();
+        card->setParent(nullptr);
+        card->deleteLater();
+    }
+    m_pinnedCards.clear();
+    for (auto* card : m_recentCards) {
+        card->hide();
+        card->setParent(nullptr);
+        card->deleteLater();
+    }
+    m_recentCards.clear();
+
     for (auto& sec : m_catalogSections) {
         if (sec.grid) {
             while (QLayoutItem* item = sec.grid->takeAt(0)) delete item;
@@ -591,7 +273,12 @@ void HomePage::reloadNavigation(const ToolRegistry& tools, const NavigationManag
             if (!item.visible) continue;
             const auto tool = tools.findTool(item.toolId);
             if (!tool) continue;
-            ToolEntry entry{.descriptor = *tool, .groupId = section.group.id, .groupName = section.group.name, .globalIndex = globalIdx++};
+            HomeToolEntry entry{
+                .descriptor = *tool,
+                .groupId = section.group.id,
+                .groupName = section.group.name,
+                .globalIndex = globalIdx++
+            };
             data.tools.append(entry);
             m_allTools.append(entry);
         }
@@ -607,6 +294,7 @@ void HomePage::reloadNavigation(const ToolRegistry& tools, const NavigationManag
 
     initCatalogSections();
     retranslate();
+    refreshThemeStyles();
 }
 
 void HomePage::setLayoutMode(const QString& mode)
@@ -620,13 +308,14 @@ void HomePage::setLayoutMode(const QString& mode)
     const bool changed = (m_layoutMode != normalized);
     m_layoutMode = normalized;
     updateViewButtons();
-    updateModeHeaderChrome();
+    m_headerChrome->setLayoutMode(m_layoutMode);
     updateContentMarginsForMode();
     if (!changed) return;
 
-    for (auto* card : m_catalogCards) {
-        card->setViewMode(m_layoutMode);
-    }
+    for (auto* card : m_catalogCards) card->setViewMode(m_layoutMode);
+    for (auto* card : m_pinnedCards) card->setViewMode(m_layoutMode);
+    for (auto* card : m_recentCards) card->setViewMode(m_layoutMode);
+
     const int gridSpacing = (m_layoutMode == QLatin1String("list")) ? 6
         : (m_layoutMode == QLatin1String("workbench") || m_layoutMode == QLatin1String("matrix")) ? 9
         : (m_layoutMode == QLatin1String("chapters") || m_layoutMode == QLatin1String("bento")) ? 16 : 12;
@@ -648,48 +337,48 @@ QString HomePage::layoutMode() const
     return m_layoutMode;
 }
 
+void HomePage::updateResponsiveLayout(const int viewportWidth)
+{
+    m_compactViewport = (viewportWidth > 0 && viewportWidth < kCompactBreakpoint);
+    if (m_searchRow) {
+        m_searchRow->setDirection(m_compactViewport ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    }
+    updateContentMarginsForMode();
+    updateSubtitle(m_lastVisibleCount);
+}
+
 void HomePage::updateContentMarginsForMode()
 {
     if (!m_contentLayout || !m_scroll) return;
     const int vpW = m_scroll->viewport()->width();
+    const bool compact = (vpW > 0 && vpW < kCompactBreakpoint);
     if (m_layoutMode == QLatin1String("chapters")) {
-        // Editorial reading measure: center content cleanly up to ~1040px on wide screens.
         const int maxMeasure = 1040;
-        const int side = (vpW > maxMeasure + 56) ? (vpW - maxMeasure) / 2 : (vpW < 680 ? 18 : 32);
-        m_contentLayout->setContentsMargins(side, 24, side, 32);
+        const int side = (vpW > maxMeasure + 56) ? (vpW - maxMeasure) / 2 : (compact ? 16 : 32);
+        m_contentLayout->setContentsMargins(side, 22, side, 28);
         m_contentLayout->setSpacing(18);
     } else if (m_layoutMode == QLatin1String("workbench")) {
-        m_contentLayout->setContentsMargins(20, 16, 20, 20);
+        const int side = compact ? 14 : 20;
+        m_contentLayout->setContentsMargins(side, 16, side, 20);
         m_contentLayout->setSpacing(12);
     } else if (m_layoutMode == QLatin1String("bento")) {
-        m_contentLayout->setContentsMargins(26, 20, 26, 28);
-        m_contentLayout->setSpacing(16);
+        const int side = compact ? 14 : 26;
+        m_contentLayout->setContentsMargins(side, 18, side, 24);
+        m_contentLayout->setSpacing(14);
     } else {
-        m_contentLayout->setContentsMargins(28, 24, 28, 28);
+        const int side = compact ? 14 : 28;
+        m_contentLayout->setContentsMargins(side, 20, side, 24);
         m_contentLayout->setSpacing(16);
     }
-}
-
-void HomePage::updateModeHeaderChrome()
-{
-    const bool isBento = (m_layoutMode == QLatin1String("bento"));
-    const bool isWorkbench = (m_layoutMode == QLatin1String("workbench"));
-    const bool isChapters = (m_layoutMode == QLatin1String("chapters"));
-
-    if (m_bentoHero) m_bentoHero->setVisible(isBento);
-    if (m_workbenchStrip) m_workbenchStrip->setVisible(isWorkbench);
-    if (m_titleLabel) m_titleLabel->setVisible(!isBento && !isWorkbench);
-    if (m_subtitleLabel) m_subtitleLabel->setVisible(!isBento && !isWorkbench);
-    if (m_editorialRule) m_editorialRule->setVisible(isChapters);
 }
 
 int HomePage::columnCountForWidth(const int width) const
 {
     if (m_layoutMode == QLatin1String("list")) return 1;
     if (m_layoutMode == QLatin1String("chapters")) {
-        const int effective = std::min(width, 1040);
-        if (effective >= 740) return 2;
-        return 1;
+        const int side = (width > 1096) ? (width - 1040) / 2 : (width < kCompactBreakpoint ? 16 : 32);
+        const int effective = std::min(width - side * 2, 1040);
+        return effective >= 700 ? 2 : 1;
     }
     if (m_layoutMode == QLatin1String("workbench")) {
         if (width >= 1060) return 3;
@@ -713,24 +402,57 @@ int HomePage::columnCountForWidth(const int width) const
     return 1;
 }
 
-HomePage::ToolCard* HomePage::createCard(const ToolEntry& entry, const bool pinned, const QString& objectNamePrefix, QWidget* parent)
+HomeToolCard* HomePage::createCard(const HomeToolEntry& entry, const bool pinned,
+                                   const QString& objectNamePrefix, QWidget* parent)
 {
-    auto* card = new ToolCard(entry, pinned, objectNamePrefix, m_layoutMode, parent);
+    auto* card = new HomeToolCard(entry, pinned, objectNamePrefix, m_layoutMode, parent);
     const QString id = entry.descriptor.id;
     card->onActivated = [this, id] { emit toolSelected(id); };
     connect(card->pinButton(), &QToolButton::clicked, this, [this, id] { m_settings.toggleToolPinned(id); });
     return card;
 }
 
-void HomePage::populateGrid(QGridLayout* grid, const QList<ToolEntry>& entries, const QString& prefix, const QSet<QString>& pinnedSet)
+void HomePage::syncQuickAccessGrid(QGridLayout* grid, QList<HomeToolCard*>& pool,
+                                   const QList<HomeToolEntry>& entries, const QString& prefix,
+                                   const QSet<QString>& pinnedSet)
 {
-    clearGridLayout(grid);
+    while (QLayoutItem* item = grid->takeAt(0)) delete item;
+    for (int col = 0; col < 6; ++col) grid->setColumnStretch(col, 0);
+
     const int cols = std::max(1, m_columns);
     for (int col = 0; col < cols; ++col) grid->setColumnStretch(col, 1);
+
+    QList<HomeToolCard*> nextPool;
+    nextPool.reserve(entries.size());
+
     for (int idx = 0; idx < entries.size(); ++idx) {
         const auto& entry = entries.at(idx);
-        grid->addWidget(createCard(entry, pinnedSet.contains(entry.descriptor.id), prefix, m_content), idx / cols, idx % cols);
+        HomeToolCard* reused = nullptr;
+        for (int pIdx = 0; pIdx < pool.size(); ++pIdx) {
+            if (pool[pIdx]->toolId() == entry.descriptor.id) {
+                reused = pool.takeAt(pIdx);
+                break;
+            }
+        }
+        if (!reused) {
+            reused = createCard(entry, pinnedSet.contains(entry.descriptor.id), prefix, m_content);
+        } else {
+            reused->setPinned(pinnedSet.contains(entry.descriptor.id));
+            reused->setViewMode(m_layoutMode);
+            if (reused->parentWidget() != m_content) reused->setParent(m_content);
+        }
+        grid->addWidget(reused, idx / cols, idx % cols);
+        reused->show();
+        nextPool.append(reused);
     }
+
+    // Defer deletion so a clicked pin button is never destroyed mid-handler.
+    for (auto* stale : pool) {
+        stale->hide();
+        stale->setParent(m_cardPool.get());
+        QTimer::singleShot(0, stale, [stale] { stale->deleteLater(); });
+    }
+    pool = std::move(nextPool);
 }
 
 void HomePage::initCatalogSections()
@@ -762,7 +484,8 @@ void HomePage::initCatalogSections()
 
         uiSection.cards.reserve(section.tools.size());
         for (const auto& entry : section.tools) {
-            auto* card = createCard(entry, pinnedSet.contains(entry.descriptor.id), QStringLiteral("homeCard_"), m_cardPool.get());
+            auto* card = createCard(entry, pinnedSet.contains(entry.descriptor.id),
+                                    QStringLiteral("homeCard_"), m_cardPool.get());
             card->hide();
             uiSection.cards.append(card);
             m_catalogCards.append(card);
@@ -835,15 +558,15 @@ void HomePage::rebuildQuickAccess(const QStringList& pinnedIds, const QSet<QStri
 {
     const bool showQuickAccess = m_searchEdit->text().trimmed().isEmpty() && m_selectedCategory == QLatin1String("all");
     if (!showQuickAccess) {
-        clearGridLayout(m_pinnedGrid);
-        clearGridLayout(m_recentGrid);
+        syncQuickAccessGrid(m_pinnedGrid, m_pinnedCards, {}, QStringLiteral("homePinnedCard_"), pinnedSet);
+        syncQuickAccessGrid(m_recentGrid, m_recentCards, {}, QStringLiteral("homeRecentCard_"), pinnedSet);
         m_pinnedSection->hide();
         m_recentSection->hide();
         return;
     }
 
     auto resolveEntries = [this](const QStringList& ids) {
-        QList<ToolEntry> out;
+        QList<HomeToolEntry> out;
         for (const auto& id : ids) {
             for (const auto& entry : m_allTools) {
                 if (entry.descriptor.id == id) {
@@ -855,23 +578,13 @@ void HomePage::rebuildQuickAccess(const QStringList& pinnedIds, const QSet<QStri
         return out;
     };
 
-    const QList<ToolEntry> pinned = resolveEntries(pinnedIds);
-    if (pinned.isEmpty()) {
-        clearGridLayout(m_pinnedGrid);
-        m_pinnedSection->hide();
-    } else {
-        populateGrid(m_pinnedGrid, pinned, QStringLiteral("homePinnedCard_"), pinnedSet);
-        m_pinnedSection->show();
-    }
+    const QList<HomeToolEntry> pinned = resolveEntries(pinnedIds);
+    syncQuickAccessGrid(m_pinnedGrid, m_pinnedCards, pinned, QStringLiteral("homePinnedCard_"), pinnedSet);
+    m_pinnedSection->setVisible(!pinned.isEmpty());
 
-    const QList<ToolEntry> recent = resolveEntries(m_settings.recentTools());
-    if (recent.isEmpty()) {
-        clearGridLayout(m_recentGrid);
-        m_recentSection->hide();
-    } else {
-        populateGrid(m_recentGrid, recent, QStringLiteral("homeRecentCard_"), pinnedSet);
-        m_recentSection->show();
-    }
+    const QList<HomeToolEntry> recent = resolveEntries(m_settings.recentTools());
+    syncQuickAccessGrid(m_recentGrid, m_recentCards, recent, QStringLiteral("homeRecentCard_"), pinnedSet);
+    m_recentSection->setVisible(!recent.isEmpty());
 }
 
 void HomePage::rebuildCatalog()
@@ -888,7 +601,7 @@ void HomePage::rebuildCatalog()
         const auto& section = m_sections.at(i);
         auto& uiSection = m_catalogSections[i];
 
-        QList<ToolCard*> visibleCards;
+        QList<HomeToolCard*> visibleCards;
         if (m_selectedCategory == QLatin1String("all") || section.group.id == m_selectedCategory) {
             if (query.isEmpty()) {
                 visibleCards = uiSection.cards;
@@ -959,7 +672,7 @@ void HomePage::rebuildCatalog()
             while (QLayoutItem* item = uiSection.grid->takeAt(0)) delete item;
             for (int col = 0; col < 6; ++col) uiSection.grid->setColumnStretch(col, col < cols ? 1 : 0);
 
-            const QSet<ToolCard*> visibleSet(visibleCards.cbegin(), visibleCards.cend());
+            const QSet<HomeToolCard*> visibleSet(visibleCards.cbegin(), visibleCards.cend());
             for (auto* card : uiSection.cards) {
                 if (!visibleSet.contains(card) && card->parentWidget() != m_cardPool.get()) {
                     card->hide();
@@ -980,6 +693,7 @@ void HomePage::rebuildCatalog()
 
     m_catalogWidget->setVisible(visibleTotal > 0);
     m_emptyWidget->setVisible(visibleTotal == 0);
+    m_lastVisibleCount = visibleTotal;
     updateSubtitle(visibleTotal);
 }
 
@@ -989,16 +703,18 @@ void HomePage::updateViewButtons()
     const auto m = ui::activeMetrics();
     const QColor hoverBg = theme::ThemeColorMath::blend(p.surfaceBg, p.textPrimary, 0.06);
     const int bw = std::max(1, m.borderWidth);
+    const qreal dpr = std::max<qreal>(1.0, devicePixelRatioF());
     for (auto* btn : m_viewButtons) {
         const QString mode = btn->property("viewMode").toString();
         const bool active = (mode == m_layoutMode);
         btn->setChecked(active);
         const auto icon = static_cast<ElaIconType::IconName>(btn->property("viewIcon").toInt());
-        btn->setIcon(ElaIcon::getInstance()->getElaIcon(icon, 13, active ? p.primaryText : p.textSecondary));
+        btn->setIcon(ElaIcon::getInstance()->getElaIcon(icon, 13, active ? p.primaryText : p.textSecondary).pixmap(QSize(14, 14), dpr));
         btn->setIconSize(QSize(14, 14));
         btn->setStyleSheet(QStringLiteral(
             "QToolButton { background: %1; border: %2px solid %3; border-radius: %4px; }"
-            "QToolButton:hover { background: %5; border-color: %6; }")
+            "QToolButton:hover { background: %5; border-color: %6; }"
+            "QToolButton:focus { border: 2px solid %6; }")
             .arg(active ? p.primary.name() : p.surfaceBg.name())
             .arg(bw)
             .arg(active ? p.primary.name() : p.border.name())
@@ -1010,106 +726,28 @@ void HomePage::updateViewButtons()
 void HomePage::refreshThemeStyles()
 {
     const auto p = ui::activePalette();
-    const auto m = ui::activeMetrics();
-    const int bw = std::max(1, m.borderWidth);
-
-    // Bento Hero styling
-    if (m_bentoHero) {
-        const QColor heroBg = theme::ThemeColorMath::blend(p.surfaceBg, p.primaryTint, 0.72);
-        const QColor heroBorder = theme::ThemeColorMath::blend(p.border, p.primary, 0.35);
-        const int heroR = std::max(12, m.radiusLg);
-        m_bentoHero->setStyleSheet(QStringLiteral(
-            "QFrame#homeBentoHero { background: %1; border: %2px solid %3; border-radius: %4px; }")
-            .arg(heroBg.name()).arg(bw).arg(heroBorder.name()).arg(heroR));
-        m_heroIcon->setPixmap(ui::appIcon().pixmap(40, 40));
-        m_heroTitle->setFont(ui::headingFont(18, true));
-        m_heroTitle->setStyleSheet(QStringLiteral("background: transparent; border: none; color: %1;").arg(p.textPrimary.name()));
-        m_heroSubtitle->setStyleSheet(QStringLiteral("background: transparent; border: none; color: %1;").arg(p.textSecondary.name()));
-        m_heroBadge->setStyleSheet(QStringLiteral(
-            "background: %1; color: %2; border: 1px solid %3; border-radius: 12px; padding: 0 10px;")
-            .arg(p.surfaceBg.name(), p.primaryTintText.name(), heroBorder.name()));
-
-        const int pillR = (m.buttonStyle == QLatin1String("pill")) ? 15 : m.radiusMd;
-        m_heroCmdBtn->setStyleSheet(QStringLiteral(
-            "QPushButton { background: %1; color: %2; border: none; border-radius: %3px; padding: 0 14px; font-weight: 600; }"
-            "QPushButton:hover { background: %4; }")
-            .arg(p.primary.name(), p.primaryText.name()).arg(pillR).arg(p.primaryHover.name()));
-        m_heroStudioBtn->setStyleSheet(QStringLiteral(
-            "QPushButton { background: %1; color: %2; border: 1px solid %3; border-radius: %4px; padding: 0 14px; }"
-            "QPushButton:hover { border-color: %5; color: %5; }")
-            .arg(p.surfaceBg.name(), p.textPrimary.name(), p.borderStrong.name()).arg(pillR).arg(p.primary.name()));
-    }
-
-    // Workbench telemetry strip styling
-    if (m_workbenchStrip) {
-        m_workbenchStrip->setStyleSheet(QStringLiteral(
-            "QFrame#homeWorkbenchStrip { background: %1; border: %2px solid %3; border-radius: %4px; }")
-            .arg(p.wellBg.name()).arg(bw).arg(p.border.name()).arg(m.radiusSm));
-        m_wbDot->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.primary.name()));
-        m_wbTitle->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.textPrimary.name()));
-        m_wbStats->setStyleSheet(QStringLiteral("background: transparent; color: %1;").arg(p.textMuted.name()));
-        m_wbCmdBtn->setStyleSheet(QStringLiteral(
-            "QPushButton { background: %1; color: %2; border: 1px solid %3; border-radius: %4px; padding: 0 9px; }"
-            "QPushButton:hover { background: %5; color: %6; border-color: %5; }")
-            .arg(p.surfaceBg.name(), p.textSecondary.name(), p.borderStrong.name()).arg(m.radiusSm)
-            .arg(p.primary.name(), p.primaryText.name()));
-    }
-
-    // Editorial masthead + rules
-    if (m_titleLabel) {
-        const bool isChapters = (m_layoutMode == QLatin1String("chapters"));
-        m_titleLabel->setFont(ui::headingFont(isChapters ? 24 : 20, true));
-    }
-    if (m_editorialRule) {
-        m_editorialRule->setStyleSheet(QStringLiteral("background: %1; border: none;").arg(p.borderStrong.name()));
-    }
+    m_headerChrome->refreshThemeStyles();
     for (const auto& sec : m_catalogSections) {
         if (sec.rule) {
             sec.rule->setStyleSheet(QStringLiteral("background: %1; border: none;").arg(p.border.name()));
         }
     }
-
     updateViewButtons();
-    for (auto* btn : m_categoryButtons) {
-        ui::styleSegmentedButton(btn, btn->isChecked());
-    }
-    for (auto* card : m_catalogCards) {
-        card->refreshTheme();
-    }
-    for (auto* section : {m_pinnedSection, m_recentSection}) {
-        for (auto* frame : section->findChildren<QFrame*>()) {
-            if (auto* card = dynamic_cast<ToolCard*>(frame)) {
-                card->refreshTheme();
-            }
-        }
-    }
+    for (auto* btn : m_categoryButtons) ui::styleSegmentedButton(btn, btn->isChecked());
+    for (auto* card : m_catalogCards) card->refreshTheme();
+    for (auto* card : m_pinnedCards) card->refreshTheme();
+    for (auto* card : m_recentCards) card->refreshTheme();
 }
 
 void HomePage::updateSubtitle(const int visibleCount)
 {
-    const int total = m_allTools.size();
     const bool filtered = !m_searchEdit->text().trimmed().isEmpty() || m_selectedCategory != QLatin1String("all");
-    const QString text = filtered
-        ? tr("Showing %1 of %2 tools").arg(visibleCount).arg(total)
-        : tr("Search, filter, and launch all %1 local tools.").arg(total);
-    m_subtitleLabel->setText(text);
-    if (m_heroSubtitle) m_heroSubtitle->setText(text);
-    if (m_heroBadge) m_heroBadge->setText(tr("%1 TOOLS · %2 GROUPS").arg(total).arg(m_sections.size()));
-    if (m_wbStats) {
-        m_wbStats->setText(QStringLiteral("%1 MODULES · %2 CATEGORIES · LOCAL OFFLINE")
-            .arg(total, 2, 10, QLatin1Char('0')).arg(m_sections.size()));
-    }
+    m_headerChrome->setSubtitleCounts(visibleCount, m_allTools.size(), m_sections.size(), filtered, m_compactViewport);
 }
 
 void HomePage::retranslate()
 {
-    m_titleLabel->setText(tr("Toolbox"));
-    if (m_heroTitle) m_heroTitle->setText(tr("Toolbox"));
-    if (m_heroCmdBtn) m_heroCmdBtn->setText(tr("Quick Search (Ctrl+K)"));
-    if (m_heroStudioBtn) m_heroStudioBtn->setText(tr("Theme Studio"));
-    if (m_wbTitle) m_wbTitle->setText(QStringLiteral("TOOLBOX // WORKBENCH"));
-    if (m_wbCmdBtn) m_wbCmdBtn->setText(QStringLiteral("Ctrl+K"));
-
+    m_headerChrome->retranslate();
     m_searchEdit->setPlaceholderText(tr("Search tools by name, category, or function…"));
     m_pinnedHeading->setText(tr("Pinned"));
     m_recentHeading->setText(tr("Recently Used"));
@@ -1118,18 +756,21 @@ void HomePage::retranslate()
 
     for (auto* btn : m_viewButtons) {
         const QString mode = btn->property("viewMode").toString();
-        if (mode == QLatin1String("cards")) btn->setToolTip(tr("Cards view"));
-        else if (mode == QLatin1String("workbench")) btn->setToolTip(tr("Workbench view"));
-        else if (mode == QLatin1String("chapters")) btn->setToolTip(tr("Chapters view"));
-        else if (mode == QLatin1String("matrix")) btn->setToolTip(tr("Numbered matrix view"));
-        else if (mode == QLatin1String("bento")) btn->setToolTip(tr("Bento dashboard view"));
-        else if (mode == QLatin1String("list")) btn->setToolTip(tr("Compact list view"));
+        QString tip;
+        if (mode == QLatin1String("cards")) tip = tr("Cards view");
+        else if (mode == QLatin1String("workbench")) tip = tr("Workbench view");
+        else if (mode == QLatin1String("chapters")) tip = tr("Chapters view");
+        else if (mode == QLatin1String("matrix")) tip = tr("Numbered matrix view");
+        else if (mode == QLatin1String("bento")) tip = tr("Bento dashboard view");
+        else if (mode == QLatin1String("list")) tip = tr("Compact list view");
+        btn->setToolTip(tip);
+        btn->setAccessibleName(tip);
     }
     updateViewButtons();
 
-    for (auto* card : m_catalogCards) {
-        card->retranslate();
-    }
+    for (auto* card : m_catalogCards) card->retranslate();
+    for (auto* card : m_pinnedCards) card->retranslate();
+    for (auto* card : m_recentCards) card->retranslate();
     rebuildCategoryPills();
     rebuildQuickAccess();
     rebuildCatalog();
@@ -1145,8 +786,9 @@ bool HomePage::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == m_scroll->viewport() && event->type() == QEvent::Resize) {
         const auto* resizeEvent = static_cast<QResizeEvent*>(event);
-        updateContentMarginsForMode();
-        const int nextCols = columnCountForWidth(resizeEvent->size().width());
+        const int w = resizeEvent->size().width();
+        updateResponsiveLayout(w);
+        const int nextCols = columnCountForWidth(w);
         if (nextCols != m_columns) {
             m_columns = nextCols;
             rebuildQuickAccess();

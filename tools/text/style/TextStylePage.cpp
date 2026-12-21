@@ -108,8 +108,15 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     m_encodeMode->setCheckable(true); m_restoreMode->setCheckable(true); m_encodeMode->setChecked(true);
     m_liveConvert = new QCheckBox(content); m_liveConvert->setObjectName("textStyleLiveConvert");
     m_useCustomRules = new QCheckBox(content); m_useCustomRules->setObjectName("textStyleUseCustomRules");
-    auto* modes=new ElaFlowLayout(0, 8, 6); modes->setIsAnimation(false);
-    modes->addWidget(m_encodeMode); modes->addWidget(m_restoreMode); modes->addWidget(m_liveConvert); modes->addWidget(m_useCustomRules);
+    auto* modes = new ElaFlowLayout(0, 8, 6);
+    modes->setIsAnimation(false);
+    const int modeRowHeight = std::max(m_encodeMode->sizeHint().height(), m_liveConvert->sizeHint().height());
+    m_liveConvert->setMinimumHeight(modeRowHeight);
+    m_useCustomRules->setMinimumHeight(modeRowHeight);
+    modes->addWidget(m_encodeMode);
+    modes->addWidget(m_restoreMode);
+    modes->addWidget(m_liveConvert);
+    modes->addWidget(m_useCustomRules);
     m_convert = button("textStyleConvert"); ui::primaryButton(m_convert); m_randomConvert = button("textStyleRandomConvert"); m_cancel = button("textStyleCancel"); m_clear = button("textStyleClear"); m_copy = button("textStyleCopy");
     // Wraps in a narrow window; four buttons in one row were wider than the page at the minimum size.
     auto* actions = new ElaFlowLayout(0, 8, 6); actions->setIsAnimation(false);
@@ -175,11 +182,29 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     variantBox->addWidget(m_variantLabel); variantBox->addLayout(m_variantLayout);
     m_variantArea->setVisible(false);
 
-    auto* views=new QHBoxLayout; m_localView=button("textStyleLocalView"); m_aiView=button("textStyleAiView");
-    views->addWidget(m_localView); views->addWidget(m_aiView); views->addStretch(); right->insertLayout(1,views);
-    m_localView->setCheckable(true); m_aiView->setCheckable(true);
-    // Keep the editor headers equal in height so both action rows stay aligned.
-    auto* leftHeader=new QWidget(content); leftHeader->setFixedHeight(m_localView->height()); left->insertWidget(1,leftHeader);
+    auto* views = new QHBoxLayout;
+    views->setSpacing(8);
+    m_localView = button("textStyleLocalView");
+    m_aiView = button("textStyleAiView");
+    m_localView->setCheckable(true);
+    m_aiView->setCheckable(true);
+    const int headerRowHeight = std::max({m_inputLabel->sizeHint().height(),
+                                          m_outputLabel->sizeHint().height(),
+                                          m_localView->sizeHint().height()});
+    m_inputLabel->setMinimumHeight(headerRowHeight);
+    m_outputLabel->setMinimumHeight(headerRowHeight);
+    left->removeWidget(m_inputLabel);
+    auto* leftHeaderRow = new QHBoxLayout;
+    leftHeaderRow->setContentsMargins(0, 0, 0, 0);
+    leftHeaderRow->addWidget(m_inputLabel, 0, Qt::AlignVCenter);
+    leftHeaderRow->addStretch();
+    left->insertLayout(0, leftHeaderRow);
+    right->removeWidget(m_outputLabel);
+    views->addWidget(m_outputLabel, 0, Qt::AlignVCenter);
+    views->addStretch();
+    views->addWidget(m_localView, 0, Qt::AlignVCenter);
+    views->addWidget(m_aiView, 0, Qt::AlignVCenter);
+    right->insertLayout(0, views);
     m_aiRun=button("textStyleAiRun"); m_aiCancel=button("textStyleAiCancel");
     auto* aiActions=new QHBoxLayout; aiActions->addWidget(m_aiRun); aiActions->addWidget(m_aiCancel); aiActions->addStretch();
     m_aiHint=ui::label({},9,ui::Tone::Secondary,content); m_aiStatus=ui::label({},9,ui::Tone::Secondary,content);

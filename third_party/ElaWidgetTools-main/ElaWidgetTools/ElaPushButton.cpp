@@ -148,6 +148,16 @@ void ElaPushButton::paintEvent(QPaintEvent* event)
                : (d->_isPressed ? d->_pDarkPressColor : (underMouse() ? d->_pDarkHoverColor : d->_pDarkDefaultColor)))
         : ElaThemeColor(d->_themeMode, BasicDisable);
 
+    int borderWidth = 1;
+    if (qApp)
+    {
+        const QVariant globalBw = qApp->property("tbBorderWidth");
+        if (globalBw.isValid())
+        {
+            borderWidth = std::clamp(globalBw.toInt(), 1, 4);
+        }
+    }
+
     if (noShadow)
     {
         if (primaryFill)
@@ -159,21 +169,21 @@ void ElaPushButton::paintEvent(QPaintEvent* event)
             const QColor borderColor = underMouse()
                 ? ElaThemeColor(d->_themeMode, PrimaryNormal)
                 : ElaThemeColor(d->_themeMode, BasicBorderDeep);
-            painter.setPen(QPen(borderColor, 1));
+            painter.setPen(QPen(borderColor, borderWidth));
         }
         else
         {
             const QColor borderColor = underMouse()
                 ? ElaThemeColor(d->_themeMode, BasicBorderHover)
                 : ElaThemeColor(d->_themeMode, BasicBorder);
-            painter.setPen(QPen(borderColor, 1));
+            painter.setPen(QPen(borderColor, borderWidth));
         }
     }
     else
     {
         if (d->_themeMode == ElaThemeType::Light)
         {
-            painter.setPen(primaryFill ? QPen(Qt::NoPen) : QPen(ElaThemeColor(ElaThemeType::Light, BasicBorder)));
+            painter.setPen(primaryFill ? QPen(Qt::NoPen) : QPen(ElaThemeColor(ElaThemeType::Light, BasicBorder), borderWidth));
         }
         else
         {
@@ -186,9 +196,14 @@ void ElaPushButton::paintEvent(QPaintEvent* event)
     // 底边线绘制 (仅 Fluent 默认风格绘制)
     if (!noShadow && !d->_isPressed)
     {
-        painter.setPen(ElaThemeColor(d->_themeMode, BasicBaseLine));
-        painter.drawLine(foregroundRect.x() + radius, height() - d->_shadowBorderWidth,
-                         foregroundRect.width(), height() - d->_shadowBorderWidth);
+        const int lineLeft = foregroundRect.x() + radius;
+        const int lineRight = foregroundRect.right() - radius;
+        if (lineLeft < lineRight)
+        {
+            painter.setPen(ElaThemeColor(d->_themeMode, BasicBaseLine));
+            painter.drawLine(lineLeft, height() - d->_shadowBorderWidth,
+                             lineRight, height() - d->_shadowBorderWidth);
+        }
     }
     // 文字绘制
     painter.setPen(isEnabled() ? (d->_themeMode == ElaThemeType::Light ? d->_lightTextColor : d->_darkTextColor)

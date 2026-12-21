@@ -3,19 +3,22 @@
 #include "theme/ThemeManifest.h"
 #include "tool/ToolPage.h"
 
-#include <QMap>
+#include <QList>
 #include <QString>
 
 class AppSettings;
 class ElaComboBox;
 class ElaLineEdit;
 class ElaPushButton;
+class ElaScrollArea;
 class QColor;
+class QGridLayout;
 class QLabel;
 class QListWidget;
 class QPlainTextEdit;
 class QSpinBox;
 class QStackedWidget;
+class QTimer;
 class QToolButton;
 
 namespace theme {
@@ -47,12 +50,16 @@ public:
 protected:
     void hideEvent(QHideEvent* event) override;
     void changeEvent(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     struct TokenRow {
         QString key;
+        const char* labelSource = nullptr;
+        QLabel* label = nullptr;
         QToolButton* swatch = nullptr;
         ElaLineEdit* hexEdit = nullptr;
+        QWidget* cellWidget = nullptr;
     };
 
     QWidget* buildIdentityTab();
@@ -62,14 +69,17 @@ private:
     void populateTemplateCombo();
     void loadTemplateById(const QString& templateId);
     void selectTab(int index);
+    void applyStudioTabStyles();
+    void updateResponsiveGrids(int viewportWidth);
     void syncUiFromDraft();
     void syncTokenEditorsFromDraft();
     void syncAccentListFromDraft();
+    void scheduleAuditRefresh();
     void updatePreviewsAndAudits();
     void updateTryOnPreview();
     void stopTryOnPreview();
+    void refreshSwatches();
     void setTokenColor(const QString& key, const QColor& color);
-    QColor tokenColor(const theme::ThemePalette& pal, const QString& key) const;
     void retranslate();
     void setStatus(const QString& text, bool isError = false, bool isSuccess = false);
 
@@ -79,7 +89,11 @@ private:
     bool m_editingDarkPalette = false;
     bool m_tryOnActive = false;
     bool m_syncing = false;
+    bool m_singleColumnLayout = false;
     int m_currentTab = 0;
+
+    ElaScrollArea* m_scroll = nullptr;
+    QTimer* m_refreshTimer = nullptr;
 
     QLabel* m_titleLabel = nullptr;
     QLabel* m_subtitleLabel = nullptr;
@@ -90,6 +104,7 @@ private:
     ElaPushButton* m_exportBtn = nullptr;
     QLabel* m_statusLabel = nullptr;
 
+    QGridLayout* m_previewGrid = nullptr;
     ui::ThemePreviewWidget* m_previewLight = nullptr;
     ui::ThemePreviewWidget* m_previewDark = nullptr;
     QLabel* m_contrastTitle = nullptr;
@@ -148,6 +163,7 @@ private:
     QLabel* m_tokensHeading = nullptr;
     ElaPushButton* m_editLightBtn = nullptr;
     ElaPushButton* m_editDarkBtn = nullptr;
+    QGridLayout* m_tokenGrid = nullptr;
     QList<TokenRow> m_tokenRows;
 
     QLabel* m_accentsHeading = nullptr;

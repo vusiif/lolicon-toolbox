@@ -13,13 +13,18 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QFrame>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLocale>
 #include <QMap>
+#include <QPushButton>
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSet>
 #include <QSettings>
+#include <QShortcut>
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QToolButton>
@@ -524,13 +529,13 @@ void TestUi::windowWorkflow()
     window.removeNavigationNode(window.groupKey("test"));
     QVERIFY(settings.setLocale("zh_CN"));
     QCoreApplication::processEvents();
-    QVERIFY(window.grab().save("rebuilt-dark.png"));
+    QVERIFY(testui::saveUiShot(&window, "rebuilt-dark.png"));
     settings.setThemeMode(ElaThemeType::Light);
     QCoreApplication::processEvents();
-    QVERIFY(window.grab().save("rebuilt-light.png"));
+    QVERIFY(testui::saveUiShot(&window, "rebuilt-light.png"));
     window.navigation(window.pageKey("settings"));
     QTest::qWait(100);
-    QVERIFY(window.grab().save("rebuilt-settings.png"));
+    QVERIFY(testui::saveUiShot(&window, "rebuilt-settings.png"));
     window.close();
     QVERIFY(!settings.windowGeometry().isEmpty());
     QCOMPARE(settings.lastPage(), QString("settings"));
@@ -599,7 +604,7 @@ void TestUi::themeAndNavigationWorkflow()
     QCoreApplication::processEvents();
     QCOMPARE(themeMgr.activeThemeId(), QStringLiteral("obsidian-workbench"));
     QCOMPARE(settings.activeThemeId(), QStringLiteral("obsidian-workbench"));
-    QCOMPARE(eTheme->getThemeColor(ElaThemeType::Dark, ElaThemeType::PrimaryNormal), QColor(QStringLiteral("#0A7B6D")));
+    QCOMPARE(eTheme->getThemeColor(ElaThemeType::Dark, ElaThemeType::PrimaryNormal), QColor(QStringLiteral("#2DD4BF")));
 
     // 2. Customize navigation: hide encoding.url and verify live sync to sidebar & HomePage.
     auto* navTabBtn = settingsPage->findChild<ElaPushButton*>("settingsTabNavigation");
@@ -776,7 +781,7 @@ void TestUi::multiShellAndHomeViewsWorkflow()
     QCoreApplication::processEvents();
     QCOMPARE(themeMgr.activeAccentId(), QStringLiteral("rose"));
     QCOMPARE(settings.activeAccentId(), QStringLiteral("rose"));
-    QCOMPARE(eTheme->getThemeColor(ElaThemeType::Dark, ElaThemeType::PrimaryNormal), QColor(QStringLiteral("#E11D48")));
+    QCOMPARE(eTheme->getThemeColor(ElaThemeType::Dark, ElaThemeType::PrimaryNormal), QColor(QStringLiteral("#FB7185")));
 
     // 5. Switch directly from Zenith -> Braun Instrument (rail-drawer + matrix):
     //    verify locked 272px width (P0-1), live ElaPushButton color refresh (P0-3), and sidebarToggle linkage (P0-4).
@@ -863,6 +868,370 @@ void TestUi::multiShellAndHomeViewsWorkflow()
     QVERIFY(!topBar->isVisibleTo(&window));
     QVERIFY(!topNav->isVisibleTo(&window));
     QVERIFY(!statusBar->isVisibleTo(&window));
+
+    window.close();
+}
+
+void TestUi::shellGeometryAndOverflowGate()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppSettings settings(dir.filePath("shell-gate.ini"));
+    QVERIFY(settings.setLocale("en"));
+    settings.setThemeMode(ElaThemeType::Dark);
+    eTheme->setThemeMode(ElaThemeType::Dark);
+
+    theme::ThemeManager themeMgr(settings.themesDirectory());
+    ui::initializeTheme(&themeMgr, &themeMgr);
+    const auto cleanupTheme = qScopeGuard([] { ui::initializeTheme(qApp, nullptr); });
+
+    // Populate 6 distinct groups so TopNavBar genuinely overflows at 640x480.
+    ToolRegistry tools;
+    NavigationManager nav;
+    const QList<std::pair<QString, QString>> groupSpecs{
+        {"encoding", "Text and Encoding"},
+        {"image", "Image & Media"},
+        {"dev", "Developer & Logic"},
+        {"math", "Math & Science"},
+        {"security", "Security Tools"},
+        {"utility", "Utilities"},
+    };
+    int order = 10;
+    for (const auto& [gid, gname] : groupSpecs) {
+        QVERIFY(nav.addGroup({.id = gid, .name = gname, .order = order, .visible = true, .icon = ElaIconType::Code}));
+        const QString tid = gid + QStringLiteral(".tool");
+        ToolDescriptor d;
+        d.id = tid;
+        d.name = gname + QStringLiteral(" Tool");
+        d.description = d.name;
+        d.factory = [](QWidget* parent) { return new Base64Page(parent); };
+        QVERIFY(tools.registerTool(d));
+        QVERIFY(nav.addItem({.toolId = tid, .groupId = gid, .order = order, .visible = true}));
+        order += 10;
+    }
+
+    MainWindow window(settings, tools, nav, nullptr, &themeMgr);
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1280, 800);
+    window.show();
+    QTest::qWait(80);
+
+    auto* railDrawer = window.findChild<RailDrawerBar*>("shellRailDrawer");
+    auto* wbSidebar = window.findChild<WorkbenchSidebar*>("shellWorkbenchSidebar");
+    auto* topNav = window.findChild<TopNavBar*>("shellTopNavBar");
+    auto* topBar = window.findChild<ShellTopBar*>("shellTopBar");
+    auto* bar = window.findChild<ElaAppBar*>();
+    auto* hamburger = bar ? bar->findChild<ElaToolButton*>("sidebarToggle") : nullptr;
+    auto* home = window.findChild<HomePage*>();
+    auto* settingsPage = window.findChild<SettingsPage*>();
+    QVERIFY(railDrawer && wbSidebar && topNav && topBar && hamburger && home && settingsPage);
+
+    auto verifyNoRightEdgeClipping = [&window](QWidget* page, const QString& label) {
+        auto* scroll = page->findChild<QScrollArea*>();
+        QVERIFY2(scroll, qPrintable(label + " missing scroll area"));
+        QVERIFY2(!scroll->horizontalScrollBar()->isVisible(), qPrintable(label + " horizontal scrollbar visible"));
+        QVERIFY2(scroll->horizontalScrollBar()->maximum() == 0, qPrintable(label + " horizontal overflow"));
+        const QRect vpRect = scroll->viewport()->rect();
+        for (auto* child : scroll->viewport()->findChildren<QWidget*>()) {
+            if (!child->isVisibleTo(scroll->viewport()) || child->width() <= 0 || child->height() <= 0) continue;
+            const QString obj = child->objectName();
+            const bool isCardOrHero = obj.startsWith(QLatin1String("themeCard_"))
+                || obj == QLatin1String("homeBentoHero")
+                || obj == QLatin1String("homeWorkbenchStrip")
+                || child->property("tbCard").toBool()
+                || child->property("tbThemeCard").toBool();
+            const bool isViewBtn = obj.startsWith(QLatin1String("homeView"));
+            if (!isCardOrHero && !isViewBtn) continue;
+            const QRect r(child->mapTo(scroll->viewport(), QPoint(0, 0)), child->size());
+            QVERIFY2(r.right() <= vpRect.right() + 1,
+                     qPrintable(QStringLiteral("%1: %2 right=%3 > viewport=%4")
+                                    .arg(label, obj.isEmpty() ? child->metaObject()->className() : obj)
+                                    .arg(r.right()).arg(vpRect.right())));
+            if (isViewBtn || obj == QLatin1String("homeBentoHero")) {
+                const QRect wr(child->mapTo(&window, QPoint(0, 0)), child->size());
+                QVERIFY2(wr.right() <= window.rect().right() + 1,
+                         qPrintable(QStringLiteral("%1: %2 right=%3 > window=%4")
+                                        .arg(label, obj).arg(wr.right()).arg(window.rect().right())));
+            }
+        }
+    };
+
+    const QStringList officialThemes{
+        QStringLiteral("classic"),
+        QStringLiteral("obsidian-workbench"),
+        QStringLiteral("editorial-paper"),
+        QStringLiteral("braun-instrument"),
+        QStringLiteral("zenith-inset"),
+    };
+
+    for (const QString& themeId : officialThemes) {
+        QVERIFY(themeMgr.setActiveTheme(themeId, {}));
+        QCoreApplication::processEvents();
+
+        for (const QSize& sz : {QSize(1280, 800), QSize(1000, 700), QSize(640, 480)}) {
+            window.resize(sz);
+            QCoreApplication::processEvents();
+
+            if (themeId == QLatin1String("braun-instrument")) {
+                if (sz.width() >= 1000) {
+                    QVERIFY2(railDrawer->isDrawerExpanded(), "braun drawer should expand at >= 1000px");
+                    QCOMPARE(railDrawer->width(), 272);
+                } else {
+                    QVERIFY2(!railDrawer->isDrawerExpanded(), "braun drawer should auto-collapse at 640x480");
+                    QCOMPARE(railDrawer->width(), 56);
+                }
+            }
+
+            window.navigation(window.pageKey("home"));
+            QCoreApplication::processEvents();
+            if (sz == QSize(640, 480)) {
+                verifyNoRightEdgeClipping(home, themeId + "@640x480/home");
+                if (themeId == QLatin1String("zenith-inset")) {
+                    auto* hero = home->findChild<QFrame*>("homeBentoHero");
+                    QVERIFY(hero && hero->isVisibleTo(&window));
+                    for (const auto& btnName : {"homeViewCards", "homeViewWorkbench", "homeViewChapters",
+                                                "homeViewMatrix", "homeViewBento", "homeViewList"}) {
+                        auto* btn = home->findChild<QToolButton*>(btnName);
+                        QVERIFY(btn && btn->isVisibleTo(&window));
+                    }
+                }
+                if (themeId == QLatin1String("editorial-paper")) {
+                    auto* moreBtn = topNav->findChild<QToolButton*>("topNavMoreBtn");
+                    QVERIFY(moreBtn && moreBtn->isVisibleTo(topNav));
+                    // Visible group buttons must follow a strict prefix of NavigationManager order.
+                    bool sawHidden = false;
+                    int visibleCount = 0;
+                    for (const auto& [gid, gname] : groupSpecs) {
+                        Q_UNUSED(gname);
+                        auto* gBtn = topNav->findChild<QPushButton*>(QStringLiteral("topNavGroup_") + gid);
+                        QVERIFY(gBtn);
+                        const bool isVis = gBtn->isVisibleTo(topNav);
+                        if (isVis) {
+                            QVERIFY2(!sawHidden, qPrintable(QStringLiteral("TopNavBar skipped a middle group before %1").arg(gid)));
+                            ++visibleCount;
+                        } else {
+                            sawHidden = true;
+                        }
+                    }
+                    QVERIFY2(sawHidden, "Expected at least one overflowed group at 640x480");
+                    QVERIFY(visibleCount >= 0);
+                }
+            }
+
+            window.navigation(window.pageKey("settings"));
+            QCoreApplication::processEvents();
+            if (sz == QSize(640, 480)) {
+                verifyNoRightEdgeClipping(settingsPage, themeId + "@640x480/settings");
+            }
+        }
+    }
+
+    // Obsidian Workbench: collapsed sidebar must persist across accent and dark/light switches,
+    // and filter must show zero-match empty state and clear cleanly on Escape.
+    window.resize(1000, 700);
+    QVERIFY(themeMgr.setActiveTheme(QStringLiteral("obsidian-workbench"), {}));
+    QCoreApplication::processEvents();
+    QVERIFY(wbSidebar->isVisibleTo(&window));
+    hamburger->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!wbSidebar->isVisibleTo(&window));
+    const auto obsTheme = themeMgr.findTheme(QStringLiteral("obsidian-workbench"));
+    QVERIFY(obsTheme.has_value());
+    if (!obsTheme->accents.isEmpty()) {
+        QVERIFY(themeMgr.setActiveAccent(obsTheme->accents.last().id));
+        QCoreApplication::processEvents();
+        QVERIFY2(!wbSidebar->isVisibleTo(&window), "WorkbenchSidebar re-opened after accent switch");
+    }
+    eTheme->setThemeMode(ElaThemeType::Light);
+    QCoreApplication::processEvents();
+    QVERIFY2(!wbSidebar->isVisibleTo(&window), "WorkbenchSidebar re-opened after theme mode switch");
+    eTheme->setThemeMode(ElaThemeType::Dark);
+    QCoreApplication::processEvents();
+    QVERIFY2(!wbSidebar->isVisibleTo(&window), "WorkbenchSidebar re-opened after dark mode switch");
+
+    hamburger->click();
+    QCoreApplication::processEvents();
+    QVERIFY(wbSidebar->isVisibleTo(&window));
+    auto* wbFilter = wbSidebar->findChild<QLineEdit*>("workbenchFilterEdit");
+    auto* wbEmpty = wbSidebar->findChild<QLabel*>("workbenchEmptyLabel");
+    auto* wbFirstBtn = wbSidebar->findChild<QPushButton*>("workbenchBtn_encoding.tool");
+    auto* wbFirstHeader = wbSidebar->findChild<QLabel*>("workbenchGroup_encoding");
+    QVERIFY(wbFilter && wbEmpty && wbFirstBtn && wbFirstHeader);
+    wbFilter->setText(QStringLiteral("no-such-tool-zzz"));
+    QCoreApplication::processEvents();
+    QVERIFY(wbEmpty->isVisibleTo(wbSidebar));
+    QVERIFY(!wbFirstBtn->isVisibleTo(wbSidebar));
+    QVERIFY(!wbFirstHeader->isVisibleTo(wbSidebar));
+    QTest::keyClick(wbFilter, Qt::Key_Escape);
+    QCoreApplication::processEvents();
+    QVERIFY(wbFilter->text().isEmpty());
+    QVERIFY(!wbEmpty->isVisibleTo(wbSidebar));
+    QVERIFY(wbFirstBtn->isVisibleTo(wbSidebar));
+    QVERIFY(wbFirstHeader->isVisibleTo(wbSidebar));
+
+    window.close();
+}
+
+void TestUi::commandPaletteAndChromeI18nWorkflow()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppSettings settings(dir.filePath("cmd-i18n.ini"));
+    QVERIFY(settings.setLocale("en"));
+    settings.setThemeMode(ElaThemeType::Dark);
+    eTheme->setThemeMode(ElaThemeType::Dark);
+
+    theme::ThemeManager themeMgr(settings.themesDirectory());
+    ui::initializeTheme(&themeMgr, &themeMgr);
+    const auto cleanupTheme = qScopeGuard([] { ui::initializeTheme(qApp, nullptr); });
+
+    ToolRegistry tools;
+    NavigationManager nav;
+    QVERIFY(nav.addGroup({.id = "encoding", .name = "Text and Encoding", .order = 10, .visible = true, .icon = ElaIconType::Language}));
+    QVERIFY(nav.addGroup({.id = "dev", .name = "Developer & Logic", .order = 20, .visible = true, .icon = ElaIconType::Code}));
+    for (const auto& [id, name, gid] : QList<std::tuple<QString, QString, QString>>{
+             {"encoding.base64", "Base64", "encoding"},
+             {"dev.regex", "Regex Assistant", "dev"}}) {
+        ToolDescriptor d;
+        d.id = id;
+        d.name = name;
+        d.description = name;
+        d.factory = [](QWidget* parent) { return new Base64Page(parent); };
+        QVERIFY(tools.registerTool(d));
+        QVERIFY(nav.addItem({.toolId = id, .groupId = gid, .order = 10, .visible = true}));
+    }
+
+    MainWindow window(settings, tools, nav, nullptr, &themeMgr);
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1100, 720);
+    window.show();
+    QTest::qWait(60);
+
+    // 1. CommandPalette Down / Up / Escape focus restoration & Ctrl+K / toggle behavior.
+    auto* home = window.findChild<HomePage*>();
+    auto* searchEdit = home ? home->findChild<ElaLineEdit*>("homeSearchEdit") : nullptr;
+    QVERIFY(searchEdit);
+    QApplication::setActiveWindow(&window);
+    searchEdit->setFocus(Qt::OtherFocusReason);
+    QCoreApplication::processEvents();
+    QCOMPARE(window.focusWidget(), searchEdit);
+
+    window.openCommandPalette();
+    QCoreApplication::processEvents();
+    auto* palette = window.findChild<CommandPalette*>("commandPaletteDialog");
+    auto* palInput = palette ? palette->findChild<ElaLineEdit*>("commandPaletteInput") : nullptr;
+    auto* palList = palette ? palette->findChild<QListWidget*>("commandPaletteList") : nullptr;
+    QVERIFY(palette && palInput && palList && palette->isVisible());
+    QVERIFY(palList->count() >= 3);
+    QCOMPARE(palList->currentRow(), 0);
+    QTest::keyClick(palInput, Qt::Key_Down);
+    QCOMPARE(palList->currentRow(), 1);
+    QTest::keyClick(palInput, Qt::Key_Up);
+    QCOMPARE(palList->currentRow(), 0);
+    // Wrapping from row 0 up goes to the last entry.
+    QTest::keyClick(palInput, Qt::Key_Up);
+    QCOMPARE(palList->currentRow(), palList->count() - 1);
+    QTest::keyClick(palInput, Qt::Key_Escape);
+    QCoreApplication::processEvents();
+    QVERIFY(!palette->isVisible());
+    QCOMPARE(window.focusWidget(), searchEdit);
+
+    // Re-open and verify toggle closes it and restores focus; verify Ctrl+K shortcut is bound.
+    bool hasCtrlK = false;
+    for (auto* sc : window.findChildren<QShortcut*>()) {
+        if (sc->key() == QKeySequence(QStringLiteral("Ctrl+K"))) { hasCtrlK = true; break; }
+    }
+    QVERIFY2(hasCtrlK, "Missing Ctrl+K QShortcut on MainWindow");
+    window.openCommandPalette();
+    QCoreApplication::processEvents();
+    QVERIFY(palette->isVisible());
+    window.openCommandPalette();
+    QCoreApplication::processEvents();
+    QVERIFY(!palette->isVisible());
+    QCOMPARE(window.focusWidget(), searchEdit);
+
+    // 2. Dynamic en / zh_CN / zh_TW switching on WorkbenchSidebar, ShellStatusBar, and Settings theme cards.
+    QVERIFY(themeMgr.setActiveTheme(QStringLiteral("obsidian-workbench"), {}));
+    QCoreApplication::processEvents();
+    auto* wbSidebar = window.findChild<WorkbenchSidebar*>("shellWorkbenchSidebar");
+    auto* statusBar = window.findChild<ShellStatusBar*>("shellStatusBar");
+    auto* settingsPage = window.findChild<SettingsPage*>();
+    QVERIFY(wbSidebar && statusBar && settingsPage);
+
+    auto* wbHome = wbSidebar->findChild<QPushButton*>("workbenchBtn_home");
+    auto* wbSettings = wbSidebar->findChild<QPushButton*>("workbenchBtn_settings");
+    auto* wbFilter = wbSidebar->findChild<QLineEdit*>("workbenchFilterEdit");
+    auto* wbEmpty = wbSidebar->findChild<QLabel*>("workbenchEmptyLabel");
+    auto* statusRoute = statusBar->findChild<QLabel*>("statusBarRoute");
+    QVERIFY(wbHome && wbSettings && wbFilter && wbEmpty && statusRoute);
+
+    window.navigation(window.pageKey("settings"));
+    QCoreApplication::processEvents();
+    const QString enWbHome = wbHome->text();
+    const QString enWbSettings = wbSettings->text();
+    const QString enWbPlaceholder = wbFilter->placeholderText();
+    const QString enWbEmpty = wbEmpty->text();
+    const QString enRoute = statusRoute->text();
+    QCOMPARE(enWbHome, QStringLiteral("Home"));
+    QCOMPARE(enWbSettings, QStringLiteral("Settings"));
+    QCOMPARE(enRoute, QStringLiteral("Settings"));
+
+    auto* zenithCard = settingsPage->findChild<QFrame*>("themeCard_zenith-inset");
+    QVERIFY(zenithCard);
+    const QString enCardName = zenithCard->accessibleName();
+
+    QVERIFY(settings.setLocale("zh_CN"));
+    QCoreApplication::processEvents();
+    const QString cnWbHome = wbHome->text();
+    const QString cnWbSettings = wbSettings->text();
+    const QString cnWbPlaceholder = wbFilter->placeholderText();
+    const QString cnWbEmpty = wbEmpty->text();
+    QVERIFY(!cnWbHome.isEmpty() && cnWbHome != enWbHome);
+    QVERIFY(!cnWbSettings.isEmpty() && cnWbSettings != enWbSettings);
+    QVERIFY(!cnWbPlaceholder.isEmpty() && cnWbPlaceholder != enWbPlaceholder);
+    QVERIFY(!cnWbEmpty.isEmpty() && cnWbEmpty != enWbEmpty);
+    QVERIFY(statusRoute->text() != enRoute);
+    zenithCard = settingsPage->findChild<QFrame*>("themeCard_zenith-inset");
+    QVERIFY(zenithCard);
+    const QString cnCardName = zenithCard->accessibleName();
+    QVERIFY(!cnCardName.isEmpty() && cnCardName != enCardName);
+
+    QVERIFY(settings.setLocale("zh_TW"));
+    QCoreApplication::processEvents();
+    QVERIFY(!wbHome->text().isEmpty() && wbHome->text() != enWbHome && wbHome->text() != cnWbHome);
+    QVERIFY(!wbSettings->text().isEmpty() && wbSettings->text() != enWbSettings && wbSettings->text() != cnWbSettings);
+    QVERIFY(!wbFilter->placeholderText().isEmpty() && wbFilter->placeholderText() != enWbPlaceholder);
+    QVERIFY(!wbEmpty->text().isEmpty() && wbEmpty->text() != enWbEmpty);
+    zenithCard = settingsPage->findChild<QFrame*>("themeCard_zenith-inset");
+    QVERIFY(zenithCard);
+    QVERIFY(!zenithCard->accessibleName().isEmpty() && zenithCard->accessibleName() != enCardName);
+
+    // 3. Dynamic en / zh_CN / zh_TW switching on TopNavBar.
+    QVERIFY(settings.setLocale("en"));
+    QVERIFY(themeMgr.setActiveTheme(QStringLiteral("editorial-paper"), {}));
+    QCoreApplication::processEvents();
+    auto* topNav = window.findChild<TopNavBar*>("shellTopNavBar");
+    QVERIFY(topNav);
+    auto* tnHome = topNav->findChild<QPushButton*>("topNavHomeBtn");
+    auto* tnMore = topNav->findChild<QToolButton*>("topNavMoreBtn");
+    auto* tnGroup = topNav->findChild<QPushButton*>("topNavGroup_encoding");
+    QVERIFY(tnHome && tnMore && tnGroup);
+    const QString enTnHome = tnHome->text();
+    const QString enTnMore = tnMore->text();
+    const QString enTnGroup = tnGroup->text();
+
+    QVERIFY(settings.setLocale("zh_CN"));
+    QCoreApplication::processEvents();
+    const QString cnTnHome = tnHome->text();
+    QVERIFY(cnTnHome != enTnHome);
+    QVERIFY(tnMore->text() != enTnMore);
+    QVERIFY(tnGroup->text() != enTnGroup);
+
+    QVERIFY(settings.setLocale("zh_TW"));
+    QCoreApplication::processEvents();
+    QVERIFY(tnHome->text() != enTnHome && tnHome->text() != cnTnHome);
+    QVERIFY(tnMore->text() != enTnMore);
+    QVERIFY(tnGroup->text() != enTnGroup);
 
     window.close();
 }

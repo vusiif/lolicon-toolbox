@@ -1,5 +1,6 @@
 #include "PdfImageExtractorPage.h"
 #include "PdfImageExtractor.h"
+#include "../common/ImagePreviewHelpers.h"
 #include "UiTheme.h"
 
 #include <ElaPushButton.h>
@@ -82,7 +83,7 @@ public:
         auto* thumbnail = new QLabel(frame);
         thumbnail->setFixedSize(144, 108);
         thumbnail->setAlignment(Qt::AlignCenter);
-        thumbnail->setStyleSheet("background-color: rgba(128, 128, 128, 0.1); border-radius: 6px;");
+        image_common::styleThumbnailPreview(thumbnail);
 
         if (!entry.thumbnail.isNull()) {
             thumbnail->setPixmap(QPixmap::fromImage(

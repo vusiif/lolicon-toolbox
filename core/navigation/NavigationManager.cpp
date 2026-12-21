@@ -111,9 +111,10 @@ bool NavigationManager::moveGroup(const QString& groupId, const int delta)
     int idx = -1;
     for (int i = 0; i < m_groups.size(); ++i)
         if (m_groups[i].id == groupId) { idx = i; break; }
-    const int target = idx + delta;
+    const qsizetype target = static_cast<qsizetype>(idx) + static_cast<qsizetype>(delta);
     if (idx < 0 || target < 0 || target >= m_groups.size()) return false;
-    std::swap(m_groups[idx], m_groups[target]);
+    const NavigationGroup moved = m_groups.takeAt(idx);
+    m_groups.insert(target, moved);
     for (int i = 0; i < m_groups.size(); ++i)
         m_groups[i].order = (i + 1) * 10;
     return true;
@@ -149,9 +150,12 @@ bool NavigationManager::moveItem(const QString& toolId, const int delta)
     int pos = -1;
     for (int k = 0; k < indices.size(); ++k)
         if (m_items[indices[k]].toolId == toolId) { pos = k; break; }
-    const int target = pos + delta;
+    const qsizetype target = static_cast<qsizetype>(pos) + static_cast<qsizetype>(delta);
     if (pos < 0 || target < 0 || target >= indices.size()) return false;
-    std::swap(m_items[indices[pos]].order, m_items[indices[target]].order);
+    const int movedIdx = indices.takeAt(pos);
+    indices.insert(target, movedIdx);
+    for (int k = 0; k < indices.size(); ++k)
+        m_items[indices[k]].order = (k + 1) * 10;
     return true;
 }
 
@@ -202,12 +206,16 @@ bool NavigationManager::applyJson(const QJsonObject& json)
     const auto itemsVal = json.value(QStringLiteral("items"));
     if (!groupsVal.isArray() && !itemsVal.isArray()) return false;
 
+    constexpr int kMinOrder = -1000000;
+    constexpr int kMaxOrder = 1000000;
+
     // Forward/backward compatible merge: known IDs receive saved order/visibility;
     // newly introduced tools/groups keep default visibility and append cleanly after saved items;
     // removed/unknown IDs in JSON are safely ignored.
     if (groupsVal.isArray()) {
         struct SavedGroup { int order = 0; bool visible = true; };
         QHash<QString, SavedGroup> savedGroups;
+        bool hasSavedGroups = false;
         int maxOrder = 0;
         int seq = 0;
         for (const auto& val : groupsVal.toArray()) {
@@ -215,12 +223,15 @@ bool NavigationManager::applyJson(const QJsonObject& json)
             const auto o = val.toObject();
             const auto id = o.value(QStringLiteral("id")).toString().trimmed();
             if (id.isEmpty() || savedGroups.contains(id)) continue;
-            const int order = o.value(QStringLiteral("order")).isDouble()
-                ? o.value(QStringLiteral("order")).toInt()
-                : (++seq) * 10;
+            const double rawOrder = o.value(QStringLiteral("order")).isDouble()
+                ? o.value(QStringLiteral("order")).toDouble()
+                : static_cast<double>((++seq) * 10);
+            const int order = static_cast<int>(std::clamp(rawOrder,
+                static_cast<double>(kMinOrder), static_cast<double>(kMaxOrder)));
             const bool visible = o.value(QStringLiteral("visible")).toBool(true);
             savedGroups.insert(id, {order, visible});
-            maxOrder = std::max(maxOrder, order);
+            maxOrder = hasSavedGroups ? std::max(maxOrder, order) : order;
+            hasSavedGroups = true;
         }
         int nextNewOrder = maxOrder + 10;
         for (auto& g : m_groups) {
@@ -245,15 +256,22 @@ bool NavigationManager::applyJson(const QJsonObject& json)
             const auto o = val.toObject();
             const auto id = o.value(QStringLiteral("id")).toString().trimmed();
             if (id.isEmpty() || savedItems.contains(id)) continue;
-            const int order = o.value(QStringLiteral("order")).isDouble()
-                ? o.value(QStringLiteral("order")).toInt()
-                : (++seq) * 10;
+            const double rawOrder = o.value(QStringLiteral("order")).isDouble()
+                ? o.value(QStringLiteral("order")).toDouble()
+                : static_cast<double>((++seq) * 10);
+            const int order = static_cast<int>(std::clamp(rawOrder,
+                static_cast<double>(kMinOrder), static_cast<double>(kMaxOrder)));
             const bool visible = o.value(QStringLiteral("visible")).toBool(true);
             savedItems.insert(id, {order, visible});
         }
         for (const auto& item : m_items) {
-            if (const auto it = savedItems.constFind(item.toolId); it != savedItems.constEnd())
-                maxOrderByGroup[item.groupId] = std::max(maxOrderByGroup.value(item.groupId, 0), it->order);
+            if (const auto it = savedItems.constFind(item.toolId); it != savedItems.constEnd()) {
+                if (maxOrderByGroup.contains(item.groupId)) {
+                    maxOrderByGroup[item.groupId] = std::max(maxOrderByGroup.value(item.groupId), it->order);
+                } else {
+                    maxOrderByGroup.insert(item.groupId, it->order);
+                }
+            }
         }
         QHash<QString, int> nextNewOrderByGroup;
         for (auto& item : m_items) {
@@ -261,10 +279,13 @@ bool NavigationManager::applyJson(const QJsonObject& json)
                 item.order = it->order;
                 item.visible = it->visible;
             } else {
-                int& nextOrd = nextNewOrderByGroup[item.groupId];
-                if (nextOrd == 0) nextOrd = maxOrderByGroup.value(item.groupId, 0) + 10;
-                item.order = nextOrd;
-                nextOrd += 10;
+                auto nextIt = nextNewOrderByGroup.find(item.groupId);
+                if (nextIt == nextNewOrderByGroup.end()) {
+                    const int base = maxOrderByGroup.contains(item.groupId) ? maxOrderByGroup.value(item.groupId) : 0;
+                    nextIt = nextNewOrderByGroup.insert(item.groupId, base + 10);
+                }
+                item.order = *nextIt;
+                *nextIt += 10;
             }
         }
         for (const auto& g : m_groups) normalizeItemOrders(g.id);

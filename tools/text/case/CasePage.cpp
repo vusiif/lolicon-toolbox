@@ -57,7 +57,7 @@ CasePage::CasePage(QWidget* parent) : ToolPage(parent)
     m_input->setObjectName("caseInputText");
     m_input->setMinimumHeight(88);
     m_input->setMaximumHeight(148);
-    m_input->setFont(QFont("Consolas", 10));
+    m_input->setFont(ui::monoFont(10));
     auto makeButton = [inputCard](const char* name) {
         auto* btn = new ElaPushButton(inputCard);
         btn->setObjectName(name);
@@ -107,7 +107,7 @@ CasePage::CasePage(QWidget* parent) : ToolPage(parent)
         card.edit = new ElaPlainTextEdit(cardContainer);
         card.edit->setObjectName(QStringLiteral("casePreview%1").arg(m_cards.size()));
         card.edit->setReadOnly(true);
-        card.edit->setFont(QFont("Consolas", 10));
+        card.edit->setFont(ui::monoFont(10));
         card.edit->setMinimumHeight(62);
         card.edit->setMaximumHeight(86);
         card.edit->setTabChangesFocus(true);

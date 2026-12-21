@@ -120,13 +120,13 @@ void TestUi::textStyleWorkflow()
     copy->click();
     QVERIFY(settings.setLocale("zh_CN")); QCoreApplication::processEvents(); QCOMPARE(convert->text(),QString("转换")); QCOMPARE(output->document()->toRawText(),retainedOutput);
     QCOMPARE(window.getNavigationNodeTitle(window.pageKey(descriptor.id)),QString("文本风格转换"));
-    eTheme->setThemeMode(ElaThemeType::Dark); QTest::qWait(250); QCOMPARE(output->document()->toRawText(),retainedOutput); QVERIFY(window.grab().save("text-style-dark.png"));
+    eTheme->setThemeMode(ElaThemeType::Dark); QTest::qWait(250); QCOMPARE(output->document()->toRawText(),retainedOutput); QVERIFY(testui::saveUiShot(&window, "text-style-dark.png"));
     QVERIFY(settings.setLocale("zh_TW")); QCoreApplication::processEvents(); QCOMPARE(convert->text(),QString("轉換")); QCOMPARE(output->document()->toRawText(),retainedOutput);
-    eTheme->setThemeMode(ElaThemeType::Light); QTest::qWait(250); QVERIFY(window.grab().save("text-style-light.png"));
+    eTheme->setThemeMode(ElaThemeType::Light); QTest::qWait(250); QVERIFY(testui::saveUiShot(&window, "text-style-light.png"));
     window.resize(640,480);
     QTRY_VERIFY(convert->mapTo(page, QPoint()).y() >= input->mapTo(page, QPoint()).y() + input->height());
     QTRY_VERIFY(copy->mapTo(page, QPoint()).y() >= output->mapTo(page, QPoint()).y() + output->height());
-    QTest::qWait(100); QVERIFY(window.grab().save("text-style-small.png"));
+    QTest::qWait(100); QVERIFY(testui::saveUiShot(&window, "text-style-small.png"));
     seed->clear(); QVERIFY(!convert->isEnabled()); QVERIFY(randomConvert->isEnabled()); seed->insert("-1"); QVERIFY(seed->text().isEmpty());
     seed->insert("中文"); QVERIFY(seed->text().isEmpty()); seed->insert("18446744073709551616"); QVERIFY(seed->text().isEmpty());
     QTest::keyClicks(seed, "CAT42"); QCOMPARE(seed->text(), QString("cat42"));
@@ -180,7 +180,7 @@ void TestUi::characterArtWorkflow()
     QFile file(dir.filePath("result.txt")); QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(file.readAll(),text.toUtf8());
     QVERIFY(!page->saveText(dir.filePath("result.txt"))); QVERIFY(!QImage(dir.filePath("result.png")).isNull());
     zoom->setValue(50); QCOMPARE(page->result().text,text);
-    eTheme->setThemeMode(ElaThemeType::Dark); QCOMPARE(page->result().text,text); QVERIFY(page->grab().save("character-art-dark.png"));
+    eTheme->setThemeMode(ElaThemeType::Dark); QCOMPARE(page->result().text,text); QVERIFY(testui::saveUiShot(page, "character-art-dark.png"));
     QVERIFY(settings.setLocale("zh_CN")); QCoreApplication::processEvents(); QCOMPARE(generate->text(),QStringLiteral("生成")); QCOMPARE(page->result().text,text);
     QVERIFY(settings.setLocale("zh_TW")); QCoreApplication::processEvents(); QCOMPARE(generate->text(),QStringLiteral("產生"));
     QVERIFY(settings.setLocale("en")); columns->setValue(100); QVERIFY(!page->result().success()); QVERIFY(!copy->isEnabled());
@@ -188,12 +188,12 @@ void TestUi::characterArtWorkflow()
     generate->click(); QTRY_VERIFY(copy->isEnabled()); page->findChild<ElaPushButton*>("artClear")->click(); QVERIFY(!generate->isEnabled()); QVERIFY(!copy->isEnabled());
     page->openImage(dir.filePath("missing.png")); QTRY_VERIFY(page->findChild<ElaPushButton*>("artOpen")->isEnabled()); QVERIFY(!generate->isEnabled());
     page->openImage(inputPath); QTRY_VERIFY(generate->isEnabled()); generate->click(); QTRY_VERIFY(copy->isEnabled());
-    lazy.resize(560,850); QTest::qWait(100); QVERIFY(page->grab().save("character-art-small.png"));
+    lazy.resize(560,850); QTest::qWait(100); QVERIFY(testui::saveUiShot(page, "character-art-small.png"));
     lazy.hide(); lazy.show(); QCOMPARE(loads,1); QVERIFY(page->result().success());
     auto* palette=page->findChild<ElaComboBox*>("artPalette"); auto* custom=page->findChild<ElaLineEdit*>("artCustomCharacters");
     QVERIFY(palette && custom); palette->setCurrentIndex(2); QVERIFY(custom->isVisible()); QVERIFY(!copy->isEnabled());
     custom->setText(QStringLiteral("春夏秋冬")); QVERIFY(generate->isEnabled()); generate->click(); QTRY_VERIFY(copy->isEnabled());
-    QVERIFY(page->savePng(dir.filePath("custom.png"))); QVERIFY(page->grab().save("character-art-custom.png"));
+    QVERIFY(page->savePng(dir.filePath("custom.png"))); QVERIFY(testui::saveUiShot(page, "character-art-custom.png"));
     custom->setText(QStringLiteral("A\U0010ffff")); QVERIFY(!generate->isEnabled()); QVERIFY(!copy->isEnabled());
     QVERIFY(page->findChild<QLabel*>("artStatus")->text().contains(QStringLiteral("\U0010ffff")));
     palette->setCurrentIndex(0); QVERIFY(generate->isEnabled()); QVERIFY(!custom->isVisible());
@@ -314,8 +314,21 @@ void TestUi::voiceDesignerWorkflow()
     auto* status = page->findChild<QLabel*>("voiceStatus");
     QVERIFY(description && preview && generate && cancel && clear && status);
     QVERIFY(!generate->isEnabled()); QVERIFY(!cancel->isEnabled()); QCOMPARE(server.requests, 0);
+    auto* connection = page->findChild<QLabel*>("voiceConnection"); QVERIFY(connection);
+    // Voice API must NOT inherit Text AI credentials when unsaved.
+    QVERIFY(!settings.hasVoiceConfiguration());
+    QCOMPARE(settings.voiceConfiguration().baseUrl, AppSettings::defaultVoiceBaseUrl());
+    QVERIFY(settings.voiceConfiguration().apiKey.isEmpty());
+    QVERIFY(connection->text().contains("not saved"));
+    QVERIFY(connection->text().contains(AppSettings::defaultVoiceModel()));
     description->setPlainText(QStringLiteral("温暖、沉稳的成年声音。")); preview->setPlainText(QStringLiteral("你好\nHello\u00a0world!"));
+    QVERIFY(!generate->isEnabled()); QCOMPARE(server.requests, 0);
+    // Configure an independent Voice API explicitly to enable generation.
+    QVERIFY(settings.setVoiceConfiguration({.baseUrl = server.url(), .model = AppSettings::defaultVoiceModel(), .apiKey = "voice-test-key"}));
+    QVERIFY(settings.hasVoiceConfiguration());
     QVERIFY(generate->isEnabled()); QCOMPARE(server.requests, 0);
+    QVERIFY(!connection->text().contains("not saved"));
+    QVERIFY(connection->text().contains(AppSettings::defaultVoiceModel()));
     const QByteArray audio = QByteArray::fromHex("524946460402000057415645666d74201000000001000100c05d000080bb00000200100064617461e0010000") + QByteArray(480, '\0');
     QVERIFY(speech::MiMoTtsService::validWav(audio));
     server.response = QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"message", QJsonObject{
@@ -323,10 +336,8 @@ void TestUi::voiceDesignerWorkflow()
     generate->click(); QTRY_VERIFY_WITH_TIMEOUT(page->resultIsCurrent(), 3000);
     QCOMPARE(page->result()->audioData, audio); QCOMPARE(server.requests, 1);
     QCOMPARE(page->result()->snapshot.previewText, QStringLiteral("你好\nHello\u00a0world!"));
-    // No voice API saved yet: the text address and key are borrowed, with the default voice model.
     QCOMPARE(QJsonDocument::fromJson(server.lastBody).object()["model"].toString(), AppSettings::defaultVoiceModel());
-    auto* connection = page->findChild<QLabel*>("voiceConnection"); QVERIFY(connection);
-    QVERIFY(connection->text().contains("not saved")); QVERIFY(connection->text().contains(AppSettings::defaultVoiceModel()));
+    QVERIFY(server.lastHeaders.contains("Bearer voice-test-key"));
     QVERIFY(status->text().contains("validated")); QVERIFY(status->text().contains("24000 Hz"));
     auto* play = page->findChild<ElaPushButton*>("voicePlay");
     auto* stop = page->findChild<ElaPushButton*>("voiceStop");
@@ -350,7 +361,7 @@ void TestUi::voiceDesignerWorkflow()
     QVERIFY(!page->saveWav(wavPath)); QVERIFY(notice->text().contains("never overwritten")); // Existing files are kept.
     QFile kept(wavPath); QVERIFY(kept.open(QIODevice::ReadOnly)); QCOMPARE(kept.readAll(), audio); kept.close();
     settings.setThemeMode(ElaThemeType::Dark); eTheme->setThemeMode(ElaThemeType::Dark);
-    QVERIFY(page->resultIsCurrent()); QVERIFY(page->grab().save("voice-designer-dark.png"));
+    QVERIFY(page->resultIsCurrent()); QVERIFY(testui::saveUiShot(page, "voice-designer-dark.png"));
     QVERIFY(settings.setLocale("zh_CN")); QCoreApplication::processEvents();
     QCOMPARE(generate->text(), QStringLiteral("生成试听")); QVERIFY(page->resultIsCurrent());
     QVERIFY(status->text().contains(QStringLiteral("校验")));
@@ -366,17 +377,20 @@ void TestUi::voiceDesignerWorkflow()
     preview->appendPlainText("edit during request"); QTRY_VERIFY(generate->isEnabled()); QVERIFY(!cancel->isEnabled()); QVERIFY(!page->resultIsCurrent());
     generate->click(); QTRY_COMPARE(server.requests, 3); cancel->click(); QTRY_VERIFY(generate->isEnabled()); QVERIFY(status->text().contains("cancelled"));
     generate->click(); QTRY_COMPARE(server.requests, 4);
+    // Changing Text AI settings must NOT interrupt an independent Voice API request.
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "another-text-model", .apiKey = "other-test-key"}));
+    QCoreApplication::processEvents();
+    QVERIFY(cancel->isEnabled());
+    // Changing Voice API settings cancels the in-flight request immediately.
+    QVERIFY(settings.setVoiceConfiguration({.baseUrl = server.url(), .model = "custom-voicedesign", .apiKey = "voice-test-key-2"}));
     QTRY_VERIFY(generate->isEnabled()); QVERIFY(!cancel->isEnabled()); QCOMPARE(server.requests, 4);
-    // Once saved, the voice API is independent: its own model and key, unaffected by text API changes.
-    QVERIFY(settings.setVoiceConfiguration({.baseUrl = server.url(), .model = "custom-voicedesign", .apiKey = "voice-test-key"}));
     QVERIFY(connection->text().contains("custom-voicedesign")); QVERIFY(!connection->text().contains("not saved"));
     generate->click(); QTRY_COMPARE(server.requests, 5);
     QCOMPARE(QJsonDocument::fromJson(server.lastBody).object()["model"].toString(), QString("custom-voicedesign"));
-    QVERIFY(server.lastHeaders.contains("Bearer voice-test-key"));
+    QVERIFY(server.lastHeaders.contains("Bearer voice-test-key-2"));
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "text-again", .apiKey = "text-test-key"})); QCoreApplication::processEvents();
     QVERIFY(cancel->isEnabled());
-    QVERIFY(settings.setVoiceConfiguration({.baseUrl = server.url(), .model = "custom-voicedesign", .apiKey = "voice-test-key"}));
+    QVERIFY(settings.setVoiceConfiguration({.baseUrl = server.url(), .model = "custom-voicedesign", .apiKey = "voice-test-key-2"}));
     QTRY_VERIFY(!cancel->isEnabled()); QVERIFY(generate->isEnabled());
     generate->click(); QTRY_COMPARE(server.requests, 6); lazy.hide(); QTRY_VERIFY(!cancel->isEnabled());
     lazy.show(); QCOMPARE(loads, 1); QCOMPARE(server.requests, 6);
@@ -387,7 +401,7 @@ void TestUi::voiceDesignerWorkflow()
     QVERIFY(!page->result()); QVERIFY(!generate->isEnabled());
     lazy.resize(540, 720); description->setPlainText("small window"); preview->setPlainText("hello");
     QTRY_VERIFY(preview->mapTo(page, QPoint()).y() > description->mapTo(page, QPoint(0, description->height())).y());
-    QTest::qWait(100); QVERIFY(page->grab().save("voice-designer-small.png"));
+    QTest::qWait(100); QVERIFY(testui::saveUiShot(page, "voice-designer-small.png"));
     QVERIFY(!page->findChild<QScrollArea*>()->horizontalScrollBar()->isVisible());
 }
 void TestUi::textStyleRestoreAiWorkflow()
@@ -427,10 +441,10 @@ void TestUi::textStyleRestoreAiWorkflow()
     input->setPlainText("莪愛沵"); page.findChild<ElaPushButton*>("textStyleRestoreMode")->click(); run->click(); QTRY_VERIFY_WITH_TIMEOUT(run->isEnabled(),5000);
     server.status=400; aiRun->click(); QTRY_VERIFY_WITH_TIMEOUT(status->text().contains("HTTP 400"),3000); QVERIFY(local->isEnabled()); QVERIFY(!output->toPlainText().isEmpty());
     QVERIFY(settings.setLocale("zh_CN")); QCoreApplication::processEvents(); QCOMPARE(run->text(),QString("本地还原")); QCOMPARE(aiRun->text(),QString("AI 还原"));
-    QVERIFY(page.grab().save("text-style-restore.png"));
+    QVERIFY(testui::saveUiShot(&page, "text-style-restore.png"));
     page.resize(400,650);
     QTRY_VERIFY(output->mapTo(&page,QPoint()).y()>=run->mapTo(&page,QPoint()).y()+run->height());
     QTRY_VERIFY(page.findChild<ElaPushButton*>("textStyleRestoreCandidate2")->mapTo(&page,QPoint()).y()>page.findChild<ElaPushButton*>("textStyleRestoreCandidate0")->mapTo(&page,QPoint()).y());
     QTest::qWait(100);
-    QVERIFY(page.grab().save("text-style-restore-small.png"));
+    QVERIFY(testui::saveUiShot(&page, "text-style-restore-small.png"));
 }
