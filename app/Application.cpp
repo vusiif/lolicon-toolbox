@@ -33,6 +33,7 @@
 #include "VaultPage.h"
 #endif
 #include "RenamePage.h"
+#include "ThemeStudioPage.h"
 #include "UiTheme.h"
 #include <ElaApplication.h>
 #include <ElaTheme.h>
@@ -128,6 +129,9 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
     registerTool("utility.batch_rename", QT_TRANSLATE_NOOP("Tools", "Batch Rename & Replace"), ElaIconType::ArrowDownAZ,
         QT_TRANSLATE_NOOP("ToolDescriptions", "Preview rules, detect collisions, and batch-rename files safely."),
         make([](QWidget* p) { return new batch_rename::RenamePage(p); }));
+    registerTool("utility.theme_studio", QT_TRANSLATE_NOOP("Tools", "Theme Studio"), ElaIconType::Palette,
+        QT_TRANSLATE_NOOP("ToolDescriptions", "Design, audit WCAG contrast, live-preview, and export shareable .tbtheme UI packages."),
+        make([this](QWidget* p) { return new theme_studio::ThemeStudioPage(p, m_themeManager.get(), m_settings.get()); }));
     registerTool("physics.circuit", QT_TRANSLATE_NOOP("Tools", "Circuit & Impedance"), ElaIconType::Microchip,
         QT_TRANSLATE_NOOP("ToolDescriptions", "Compute Ohm, RC/RL/RLC impedance, resonance, and dividers."),
         make([](QWidget* p) { return new circuit::CircuitPage(p); }));
@@ -180,6 +184,7 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
         {"casual.dice", "casual", 10, true},
         {"utility.time", "utility", 10, true},
         {"utility.batch_rename", "utility", 20, true},
+        {"utility.theme_studio", "utility", 30, true},
         {"physics.circuit", "physics", 10, true},
     };
     for (const auto& item : items) navigation.addItem(item);

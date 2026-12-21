@@ -2,13 +2,13 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-A portable **Windows x64** desktop utility suite (**27 tools across 9 categories**) built with Qt 6 / C++20 and ElaWidgetTools. Local-first, zero installer, ~26 MiB standalone ZIP with Qt and MSVC runtimes bundled.
+A portable **Windows x64** desktop utility suite (**28 tools across 9 categories**) built with Qt 6 / C++20 and ElaWidgetTools. Local-first, zero installer, ~26 MiB standalone ZIP with Qt and MSVC runtimes bundled.
 
 > **Download**: Grab the latest portable ZIP from [GitHub Releases](https://github.com/vusiif/lolicon-toolbox/releases), extract, and run `Toolbox.exe`.
 
 ---
 
-## Built-in Tools at a Glance (27 Tools · 9 Categories)
+## Built-in Tools at a Glance (28 Tools · 9 Categories)
 
 ### Text and Encoding
 | Tool | What it does |
@@ -57,6 +57,7 @@ A portable **Windows x64** desktop utility suite (**27 tools across 9 categories
 |---|---|---|
 | **Utility & Tools** | **Time & Date Calculator** | Convert timestamps and time zones; calculate date intervals and workdays. |
 | **Utility & Tools** | **Batch Rename & Replace** | Preview batch rename rules, detect collisions, and rename files safely. |
+| **Utility & Tools** | **Theme Studio** | Design custom UI themes with algorithmic color ramps, WCAG 2.1 contrast auditing, live window try-on, and shareable `.tbtheme` export. |
 | **Physics & Electronics** | **Circuit & Impedance** | Calculate Ohm's law, RC/RL/RLC impedance, resonance frequency, and dividers. |
 | **Audio & Speech** | **Voice Designer** | Online custom voice timbre design, WAV validation, playback/seek, and safe export. |
 | **Casual & Utility** | **Dice Roller** | Roll polyhedral dice formulas (`2d20+5`, etc.) with roll history. |
@@ -65,6 +66,7 @@ A portable **Windows x64** desktop utility suite (**27 tools across 9 categories
 
 ## Highlights
 
+- **Extensible UI Theme Platform & Multi-Shell Workspace**: Ships with **5 official built-in UI themes** (`Classic`, `Obsidian Workbench`, `Warm Editorial Paper`, `Braun Precision Instrument`, `Zenith Inset Canvas`), **4 live-switchable shell layouts** (`classic`, `sidebar`, `rail-drawer`, `inset-canvas`), **4 Home catalog views** (`cards`, `chapters`, `matrix`, `list`), `Ctrl+K` Command Palette, persistent navigation visibility/order customization (`navigation.json`), and built-in **Theme Studio** for creating and sharing safe `.tbtheme` packages. See [Theme Authoring Guide](docs/Theme-Authoring-Guide.md).
 - **Searchable Home & Modern Shell**: Keyword search, category filters, pinned favorites, recent tools, lazy-loaded pages, light/dark theme synced with Windows (manual override in title bar), pin-on-top, and live English / 简体中文 / 繁體中文 switching.
 - **Mojibake Repair (6 Modes)**: Pasted text (up to 1 MiB), single text file (up to 10 MiB), batch directory conversion, filename/folder recovery with sibling directory priors, **mixed-encoding ZIP direct safe extraction**, and clipboard snapshot comparison—plus mixed-encoding line-by-line decoding, reverse lossy UTF-8 hole recovery (`Big5`, `Shift-JIS`, `EUC-KR`, CP1252 five-byte fill, GBK/GB18030 surviving-byte fill), lossy GBK reconstruction, and optional provider-adaptive AI refinement.
 - **Character Art Generator**: Powered by bundled **Sarasa Fixed SC** for accurate CJK/ASCII fixed-width calibration, supporting custom Unicode grapheme palettes, Simplified Chinese silhouette text, offline dynamic-programming word mosaic (3,500 calibrated glyphs + shared `zh_wordlm.bin`), two-pass AI readable art with local Sarasa density auditing, and opt-in multimodal thumbnail theme recognition (≤512 px / ≤128 KiB JPEG only when clicked). See [usage and tests](docs/Character-Art-Testing.md).

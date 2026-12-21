@@ -25,6 +25,7 @@ public:
     void refreshThemeList();
 signals:
     void navigationResetRequested();
+    void openThemeStudioRequested();
 protected:
     void changeEvent(QEvent* event) override;
 private:
@@ -90,6 +91,7 @@ private:
     ElaPushButton* m_cloneThemeBtn = nullptr;
     ElaPushButton* m_exportThemeBtn = nullptr;
     ElaPushButton* m_deleteThemeBtn = nullptr;
+    ElaPushButton* m_openStudioBtn = nullptr;
 
     // API tab
     ApiForm m_text, m_voice;

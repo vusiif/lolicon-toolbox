@@ -2457,6 +2457,10 @@ Unavailable</source>
         <source>Found %1 models, but none looks like a voice design model. Check the address or enter the model ID manually.</source>
         <translation>已取得 %1 個模型，但沒有找到音色設計模型。請檢查位址，或手動填寫模型 ID。</translation>
     </message>
+    <message>
+        <source>Open Theme Studio</source>
+        <translation>開啟主題工作室</translation>
+    </message>
 </context>
 <context>
     <name>TextFileRecoveryPage</name>
@@ -3252,6 +3256,10 @@ Unavailable</source>
         <source>Compute determinants, inverses, RREF, rank, and eigenvalues.</source>
         <translation>計算行列式、反矩陣、行最簡形、秩與特徵值。</translation>
     </message>
+    <message>
+        <source>Design, audit WCAG contrast, live-preview, and export shareable .tbtheme UI packages.</source>
+        <translation>設計、審查 WCAG 對比度、即時試穿並匯出可分享的 .tbtheme 介面主題套件。</translation>
+    </message>
 </context>
 <context>
     <name>Tools</name>
@@ -3389,6 +3397,10 @@ Unavailable</source>
         <location filename="../app/Application.cpp" line="114"/>
         <source>EXIF Privacy Inspector</source>
         <translation>EXIF 隱私與中繼資料</translation>
+    </message>
+    <message>
+        <source>Theme Studio</source>
+        <translation>主題工作室</translation>
     </message>
 </context>
 <context>
@@ -10829,6 +10841,261 @@ Unavailable</source>
     <message>
         <source>Open Command Palette (Ctrl+K)</source>
         <translation>開啟命令面板 (Ctrl+K)</translation>
+    </message>
+</context>
+<context>
+    <name>theme_studio::ThemeStudioPage</name>
+    <message>
+        <source>Live try-on active. Leaving Theme Studio will automatically restore your saved theme.</source>
+        <translation>即時試穿已開啟。離開主題工作室時會自動還原你儲存的主題。</translation>
+    </message>
+    <message>
+        <source>Live try-on disabled; restored your saved theme.</source>
+        <translation>已關閉即時試穿並還原已儲存的主題。</translation>
+    </message>
+    <message>
+        <source>Adjusted foreground colors to meet WCAG AA (&gt;= 4.5:1) contrast.</source>
+        <translation>已自動提高前景文字對比度以符合 WCAG AA（&gt;= 4.5:1）。</translation>
+    </message>
+    <message>
+        <source>Save failed: %1</source>
+        <translation>儲存失敗：%1</translation>
+    </message>
+    <message>
+        <source>Saved and activated theme '%1'.</source>
+        <translation>已儲存並啟用主題「%1」。</translation>
+    </message>
+    <message>
+        <source>Export Theme Package</source>
+        <translation>匯出主題套件</translation>
+    </message>
+    <message>
+        <source>Toolbox Theme Packages (*.tbtheme)</source>
+        <translation>Toolbox 主題套件 (*.tbtheme)</translation>
+    </message>
+    <message>
+        <source>Export failed: %1</source>
+        <translation>匯出失敗：%1</translation>
+    </message>
+    <message>
+        <source>Exported theme package to %1</source>
+        <translation>已匯出主題套件至 %1</translation>
+    </message>
+    <message>
+        <source>Choose Brand Primary Color</source>
+        <translation>選擇品牌主色</translation>
+    </message>
+    <message>
+        <source>Please enter a valid #RRGGBB brand hex color.</source>
+        <translation>請輸入有效的 #RRGGBB 品牌主色十六進位值。</translation>
+    </message>
+    <message>
+        <source>Generated Light and Dark semantic palettes from %1.</source>
+        <translation>已依據 %1 演算法產生淺色與深色兩套語意色階。</translation>
+    </message>
+    <message>
+        <source>Pick color for %1</source>
+        <translation>為 %1 選擇顏色</translation>
+    </message>
+    <message>
+        <source>Enter accent name plus valid Light and Dark #RRGGBB colors.</source>
+        <translation>請輸入強調色名稱及有效的淺色／深色 #RRGGBB 顏色。</translation>
+    </message>
+    <message>
+        <source>Blank Starter</source>
+        <translation>空白起點範本</translation>
+    </message>
+    <message>
+        <source>Official</source>
+        <translation>官方</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>自訂</translation>
+    </message>
+    <message>
+        <source>Loaded blank starter template.</source>
+        <translation>已載入空白起點範本。</translation>
+    </message>
+    <message>
+        <source>Loaded template '%1'.</source>
+        <translation>已載入範本「%1」。</translation>
+    </message>
+    <message>
+        <source>Light: text %1:1 · secondary %2:1 · button %3:1  |  Dark: text %4:1 · secondary %5:1 · button %6:1</source>
+        <translation>淺色：正文 %1:1 · 副文 %2:1 · 按鈕 %3:1  |  深色：正文 %4:1 · 副文 %5:1 · 按鈕 %6:1</translation>
+    </message>
+    <message>
+        <source>No custom QSS override (optional).</source>
+        <translation>未填寫自訂 QSS 覆蓋（選填）。</translation>
+    </message>
+    <message>
+        <source>Safe QSS check passed.</source>
+        <translation>安全 QSS 驗證通過。</translation>
+    </message>
+    <message>
+        <source>Unsafe QSS blocked: %1</source>
+        <translation>已攔截不安全 QSS：%1</translation>
+    </message>
+    <message>
+        <source>Theme manager is unavailable.</source>
+        <translation>主題管理器不可用。</translation>
+    </message>
+    <message>
+        <source>Theme ID must match [a-z0-9][a-z0-9_-]{0,47}.</source>
+        <translation>主題 ID 必須符合 [a-z0-9][a-z0-9_-]{0,47} 格式。</translation>
+    </message>
+    <message>
+        <source>Theme Studio</source>
+        <translation>主題工作室</translation>
+    </message>
+    <message>
+        <source>Design, audit WCAG contrast, live-preview, and export shareable .tbtheme packages.</source>
+        <translation>零程式碼設計主題、即時檢測 WCAG 對比度、視窗試穿並匯出可分享的 .tbtheme 主題套件。</translation>
+    </message>
+    <message>
+        <source>Load Template</source>
+        <translation>載入範本</translation>
+    </message>
+    <message>
+        <source>Try on Window</source>
+        <translation>即時試穿</translation>
+    </message>
+    <message>
+        <source>Save &amp; Activate</source>
+        <translation>儲存並啟用</translation>
+    </message>
+    <message>
+        <source>Export .tbtheme</source>
+        <translation>匯出 .tbtheme</translation>
+    </message>
+    <message>
+        <source>Live WCAG 2.1 Contrast Audit (AA &gt;= 4.5:1)</source>
+        <translation>即時 WCAG 2.1 對比度審查（AA &gt;= 4.5:1）</translation>
+    </message>
+    <message>
+        <source>Fix Contrast</source>
+        <translation>一鍵拉高對比度</translation>
+    </message>
+    <message>
+        <source>Identity &amp; Layout</source>
+        <translation>基本資訊與版面</translation>
+    </message>
+    <message>
+        <source>Colors &amp; Accents</source>
+        <translation>配色與強調色</translation>
+    </message>
+    <message>
+        <source>Safe QSS &amp; JSON</source>
+        <translation>安全 QSS 與 JSON</translation>
+    </message>
+    <message>
+        <source>Theme ID</source>
+        <translation>主題 ID</translation>
+    </message>
+    <message>
+        <source>Name (English)</source>
+        <translation>名稱（英文）</translation>
+    </message>
+    <message>
+        <source>Name (Simplified Chinese)</source>
+        <translation>名稱（簡體中文）</translation>
+    </message>
+    <message>
+        <source>Name (Traditional Chinese)</source>
+        <translation>名稱（繁體中文）</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>主題簡介</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>作者</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>版本</translation>
+    </message>
+    <message>
+        <source>Shell Layout</source>
+        <translation>外殼骨架</translation>
+    </message>
+    <message>
+        <source>Home View</source>
+        <translation>主頁檢視</translation>
+    </message>
+    <message>
+        <source>Sidebar Width</source>
+        <translation>側欄寬度</translation>
+    </message>
+    <message>
+        <source>Density</source>
+        <translation>版面密度</translation>
+    </message>
+    <message>
+        <source>Radius Sm</source>
+        <translation>小圓角</translation>
+    </message>
+    <message>
+        <source>Md</source>
+        <translation>中圓角</translation>
+    </message>
+    <message>
+        <source>Lg</source>
+        <translation>大圓角</translation>
+    </message>
+    <message>
+        <source>Border</source>
+        <translation>邊框</translation>
+    </message>
+    <message>
+        <source>Algorithmic Palette Generator</source>
+        <translation>品牌色演算法產生器</translation>
+    </message>
+    <message>
+        <source>Generate Light &amp; Dark</source>
+        <translation>一鍵產生明暗配色</translation>
+    </message>
+    <message>
+        <source>Fine-Tune Semantic Tokens</source>
+        <translation>語意色板微調</translation>
+    </message>
+    <message>
+        <source>Light Tokens</source>
+        <translation>淺色色板</translation>
+    </message>
+    <message>
+        <source>Dark Tokens</source>
+        <translation>深色色板</translation>
+    </message>
+    <message>
+        <source>Live Accent Presets</source>
+        <translation>即時強調色預設</translation>
+    </message>
+    <message>
+        <source>Accent name (e.g. Emerald)</source>
+        <translation>強調色名稱（如 祖母綠）</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>新增</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Optional Safe QSS Override</source>
+        <translation>選填安全 QSS 覆蓋</translation>
+    </message>
+    <message>
+        <source>Available tokens: {{primary}}, {{surface_bg}}, {{canvas_bg}}, {{border}}, {{text_primary}}, {{radius_md}}. External URLs and @import are blocked.</source>
+        <translation>可用變數：{{primary}}、{{surface_bg}}、{{canvas_bg}}、{{border}}、{{text_primary}}、{{radius_md}}。已封鎖外部連結與 @import。</translation>
+    </message>
+    <message>
+        <source>Generated theme.json Manifest Preview</source>
+        <translation>產生的 theme.json 清單預覽</translation>
     </message>
 </context>
 </TS>

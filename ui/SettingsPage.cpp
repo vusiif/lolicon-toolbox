@@ -206,12 +206,17 @@ QWidget* SettingsPage::buildAppearanceTab()
     m_exportThemeBtn->setObjectName(QStringLiteral("exportThemeButton"));
     m_deleteThemeBtn = new ElaPushButton(themeCard);
     m_deleteThemeBtn->setObjectName(QStringLiteral("deleteThemeButton"));
+    m_openStudioBtn = new ElaPushButton(themeCard);
+    m_openStudioBtn->setObjectName(QStringLiteral("openThemeStudioButton"));
+    ui::primaryButton(m_openStudioBtn);
+    btnRow->addWidget(m_openStudioBtn);
     btnRow->addWidget(m_importThemeBtn);
     btnRow->addWidget(m_cloneThemeBtn);
     btnRow->addWidget(m_exportThemeBtn);
     btnRow->addWidget(m_deleteThemeBtn);
     btnRow->addStretch(1);
     themeBox->addLayout(btnRow);
+    connect(m_openStudioBtn, &ElaPushButton::clicked, this, &SettingsPage::openThemeStudioRequested);
 
     m_uiThemeStatus = ui::label({}, 10, ui::Tone::Secondary, themeCard);
     m_uiThemeStatus->setObjectName(QStringLiteral("uiThemeStatus"));
@@ -754,6 +759,7 @@ void SettingsPage::retranslate()
     m_uiThemeHeading->setText(tr("UI Theme Packages"));
     m_uiThemeLabel->setText(tr("Active theme"));
     m_uiAccentLabel->setText(tr("Accent preset"));
+    ui::setButtonText(m_openStudioBtn, tr("Open Theme Studio"));
     ui::setButtonText(m_importThemeBtn, tr("Import .tbtheme…"));
     ui::setButtonText(m_cloneThemeBtn, tr("Clone as custom"));
     ui::setButtonText(m_exportThemeBtn, tr("Export .tbtheme…"));
