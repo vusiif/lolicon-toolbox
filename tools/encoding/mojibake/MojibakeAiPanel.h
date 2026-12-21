@@ -5,8 +5,8 @@
 #include <memory>
 class AppSettings;
 class ElaComboBox;
-class ElaProgressBar;
 class ElaPushButton;
+namespace ui { class FunProgressBar; }
 class QHBoxLayout;
 class QLabel;
 class QVBoxLayout;
@@ -55,7 +55,7 @@ private:
     ElaPushButton* m_received;
     QLabel* m_hint;
     QLabel* m_status;
-    ElaProgressBar* m_progress;
+    ui::FunProgressBar* m_progress;
     QStringList m_reasoningOptions;
     State m_lastState;
 };

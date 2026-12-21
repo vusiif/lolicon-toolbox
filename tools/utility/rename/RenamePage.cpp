@@ -1,6 +1,7 @@
 #include "RenamePage.h"
 #include "RenameEngine.h"
 #include "UiTheme.h"
+#include "fun_progress/FunProgressBar.h"
 
 #include <ElaCheckBox.h>
 #include <ElaComboBox.h>
@@ -459,6 +460,11 @@ void RenamePage::setupUi() {
     footerLayout->setSpacing(6);
     m_statusSummaryLabel = ui::label({}, 9, ui::Tone::Secondary, footer);
     footerLayout->addWidget(m_statusSummaryLabel);
+    m_progressBar = new ui::FunProgressBar(footer);
+    m_progressBar->setObjectName(QStringLiteral("renameProgress"));
+    m_progressBar->setRange(0, 0);
+    m_progressBar->hide();
+    footerLayout->addWidget(m_progressBar);
     auto* commitActions = new ElaFlowLayout(0, 8, 6);
     commitActions->setIsAnimation(false);
     m_executeBtn = new ElaPushButton(footer);
@@ -700,6 +706,7 @@ void RenamePage::setBusy(bool busy, const QString& statusText) {
         m_undoBtn->setEnabled(!m_lastHistory.isEmpty());
         updateFileActions();
     }
+    if (m_progressBar) m_progressBar->setVisible(busy);
 }
 
 void RenamePage::onCancelClicked() {

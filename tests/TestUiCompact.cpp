@@ -54,6 +54,7 @@
 #include "CircuitPage.h"
 #include "KMapPage.h"
 #include "DicePage.h"
+#include "ProgressGalleryPage.h"
 #include "ObfuscationPage.h"
 #include "CasePage.h"
 #include "DelimiterPage.h"
@@ -98,6 +99,7 @@ constexpr struct {
     {"circuit", createToolPage<circuit::CircuitPage>, 3},
     {"kmap", createToolPage<kmap::KMapPage>, 2},
     {"dice", createToolPage<dice::DicePage>, 0},
+    {"progress_gallery", createToolPage<progress_gallery::ProgressGalleryPage>, 0},
     {"obfuscation", createToolPage<obfuscation::ObfuscationPage>, 0, true},
     {"case", createToolPage<case_converter::CasePage>, 0},
     {"delimiter", createToolPage<delimiter_tool::DelimiterPage>, 2},

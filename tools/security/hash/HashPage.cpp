@@ -4,7 +4,7 @@
 
 #include <ElaPushButton.h>
 #include <ElaLineEdit.h>
-#include <ElaProgressBar.h>
+#include "fun_progress/FunProgressBar.h"
 #include <ElaPlainTextEdit.h>
 #include <ElaCheckBox.h>
 #include <ElaScrollArea.h>
@@ -101,7 +101,7 @@ HashPage::HashPage(QWidget* parent) : ToolPage(parent) {
     fileRow->addWidget(m_browseBtn);
     fileTabLayout->addLayout(fileRow);
 
-    m_fileProgressBar = new ElaProgressBar(fileTab);
+    m_fileProgressBar = new ui::FunProgressBar(fileTab);
     m_fileProgressBar->setValue(0);
     m_fileProgressBar->setVisible(false);
     fileTabLayout->addWidget(m_fileProgressBar);

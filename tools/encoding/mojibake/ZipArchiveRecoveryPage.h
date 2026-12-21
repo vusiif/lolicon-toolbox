@@ -8,7 +8,7 @@
 class ElaComboBox;
 class ElaLineEdit;
 class ElaPlainTextEdit;
-class ElaProgressBar;
+namespace ui { class FunProgressBar; }
 class ElaPushButton;
 class ElaTreeView;
 class QDragEnterEvent;
@@ -44,7 +44,7 @@ private:
     ElaPushButton *m_open, *m_rescan, *m_cancel, *m_applyRecommended, *m_applyFolderEncoding;
     ElaPushButton *m_applyName, *m_resetName, *m_export;
     ElaComboBox* m_folderEncoding;
-    ElaProgressBar* m_progress;
+    ui::FunProgressBar* m_progress;
     ElaTreeView* m_tree;
     QStandardItemModel* m_model;
     ElaLineEdit* m_name;

@@ -4,10 +4,10 @@
 #include "MojibakePage.h"
 #include "RecoveryWorkspace.h"
 #include "UiTheme.h"
+#include "fun_progress/FunProgressBar.h"
 #include "ai/AiService.h"
 #include "services/AppSettings.h"
 #include <ElaComboBox.h>
-#include <ElaProgressBar.h>
 #include <ElaPushButton.h>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -49,10 +49,9 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard,
     m_hint->setObjectName(objectPrefix + QLatin1String("AiHint"));
     m_status = ui::label({}, 10, ui::Tone::Secondary, hostCard);
     m_status->setObjectName(objectPrefix + QLatin1String("AiStatus"));
-    m_progress = new ElaProgressBar(hostCard);
+    m_progress = new ui::FunProgressBar(hostCard);
     m_progress->setObjectName(objectPrefix + QLatin1String("AiProgress"));
     m_progress->setTextVisible(false);
-    m_progress->setFixedHeight(6);
     m_progress->hide();
 
     connect(m_analyze, &ElaPushButton::clicked, this, &MojibakeAiPanel::analyzeRequested);

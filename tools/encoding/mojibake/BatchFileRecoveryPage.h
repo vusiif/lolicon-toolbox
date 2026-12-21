@@ -8,7 +8,7 @@ class ElaCheckBox;
 class ElaComboBox;
 class ElaLineEdit;
 class ElaPlainTextEdit;
-class ElaProgressBar;
+namespace ui { class FunProgressBar; }
 class ElaPushButton;
 class ElaTreeView;
 class QLabel;
@@ -46,7 +46,7 @@ private:
     ElaComboBox *m_source, *m_output, *m_newlines, *m_bomPolicy;
     ElaLineEdit* m_filter;
     ElaCheckBox* m_copyUnchanged;
-    ElaProgressBar* m_progress;
+    ui::FunProgressBar* m_progress;
     ElaTreeView* m_tree;
     QStandardItemModel* m_model;
     std::array<ElaPushButton*, 5> m_candidates;

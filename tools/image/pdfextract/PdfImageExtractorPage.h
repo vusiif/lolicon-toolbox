@@ -9,7 +9,7 @@
 class ElaPushButton;
 class ElaLineEdit;
 class ElaSpinBox;
-class ElaProgressBar;
+namespace ui { class FunProgressBar; }
 class QLabel;
 class QGridLayout;
 class QScrollArea;
@@ -76,7 +76,7 @@ private:
 
     // Status & progress
     QLabel* m_statusLabel = nullptr;
-    ElaProgressBar* m_progressBar = nullptr;
+    ui::FunProgressBar* m_progressBar = nullptr;
 
     // Card grid view
     QWidget* m_gridContainer = nullptr;

@@ -66,6 +66,16 @@ ThemeBroadcaster& broadcaster() {
     return instance;
 }
 
+ThemeBroadcaster& progressStyleBroadcaster() {
+    static ThemeBroadcaster instance;
+    return instance;
+}
+
+QString& activeProgressBarStyle() {
+    static QString styleId = QStringLiteral("random");
+    return styleId;
+}
+
 QPointer<theme::ThemeManager> g_themeManager;
 
 theme::ThemePalette currentPalette(const bool dark) {
@@ -626,6 +636,24 @@ void ui::refreshTheme()
 void ui::onThemeChanged(QObject* receiver, std::function<void()> callback)
 {
     broadcaster().addListener(receiver, std::move(callback));
+}
+
+QString ui::progressBarStyle()
+{
+    return activeProgressBarStyle();
+}
+
+void ui::setProgressBarStyle(const QString& styleId)
+{
+    const QString normalized = styleId.trimmed().isEmpty() ? QStringLiteral("random") : styleId.trimmed();
+    if (activeProgressBarStyle() == normalized) return;
+    activeProgressBarStyle() = normalized;
+    progressStyleBroadcaster().notifyAll();
+}
+
+void ui::onProgressBarStyleChanged(QObject* receiver, std::function<void()> callback)
+{
+    progressStyleBroadcaster().addListener(receiver, std::move(callback));
 }
 
 QLabel* ui::label(const QString& text, const int size, const Tone tone, QWidget* parent)

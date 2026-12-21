@@ -1,6 +1,7 @@
 #include "CharacterArtPage.h"
 #include "../common/ImagePreviewHelpers.h"
 #include "UiTheme.h"
+#include "fun_progress/FunProgressBar.h"
 #include "services/AppSettings.h"
 #include <ElaPushButton.h>
 #include <ElaSpinBox.h>
@@ -190,7 +191,11 @@ CharacterArtPage::CharacterArtPage(QWidget* parent, AppSettings* settings)
     auto* exports = new ElaFlowLayout(0, 8, 6);
     exports->setIsAnimation(false);
     for (auto* b : {m_copy, m_txt, m_png}) exports->addWidget(b);
-    layout->addWidget(m_title); layout->addWidget(m_hint); layout->addLayout(actions); layout->addWidget(m_info); layout->addLayout(m_optionsLayout); layout->addWidget(preview); layout->addLayout(exports); layout->addWidget(m_status); layout->addStretch();
+    m_progress = new ui::FunProgressBar(content);
+    m_progress->setObjectName(QStringLiteral("characterArtProgress"));
+    m_progress->setRange(0, 0);
+    m_progress->hide();
+    layout->addWidget(m_title); layout->addWidget(m_hint); layout->addLayout(actions); layout->addWidget(m_info); layout->addLayout(m_optionsLayout); layout->addWidget(preview); layout->addLayout(exports); layout->addWidget(m_status); layout->addWidget(m_progress); layout->addStretch();
 
     connect(m_open, &ElaPushButton::clicked, this, [this] { if (const auto path = QFileDialog::getOpenFileName(this, tr("Open image"), {}, tr("Images (*.png *.jpg *.jpeg)")); !path.isEmpty()) openImage(path); });
     connect(m_generate, &ElaPushButton::clicked, this, &CharacterArtPage::generate);
@@ -584,6 +589,7 @@ bool CharacterArtPage::savePng(const QString& path) {
 
 void CharacterArtPage::refresh() {
     const bool busy = isBusy();
+    if (m_progress) m_progress->setVisible(busy);
     const bool readable = isReadableMode();
     const bool silhouette = isSilhouetteMode();
     const bool poetic = isPoeticMode();

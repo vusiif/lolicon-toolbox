@@ -2,6 +2,7 @@
 #include "services/AppSettings.h"
 #include "ai/AiService.h"
 #include "UiTheme.h"
+#include "fun_progress/FunProgressBar.h"
 #include <ElaScrollArea.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaLineEdit.h>
@@ -211,7 +212,11 @@ TextStylePage::TextStylePage(QWidget* parent, AppSettings* settings)
     m_aiHint->setTextFormat(Qt::PlainText); m_aiHint->setWordWrap(true);
     m_aiStatus->setTextFormat(Qt::PlainText); m_aiStatus->setWordWrap(true); m_aiStatus->setObjectName("textStyleAiStatus");
     layout->addWidget(m_title); layout->addWidget(m_description); layout->addLayout(modes); layout->addLayout(options); layout->addLayout(form); layout->addWidget(m_customArea); layout->addWidget(m_restoreArea); layout->addLayout(columns); layout->addWidget(m_variantArea); layout->addWidget(m_status);
-    layout->addLayout(aiActions); layout->addWidget(m_aiHint); layout->addWidget(m_aiStatus);
+    m_aiProgress = new ui::FunProgressBar(content);
+    m_aiProgress->setObjectName(QStringLiteral("textStyleAiProgress"));
+    m_aiProgress->setRange(0, 0);
+    m_aiProgress->hide();
+    layout->addLayout(aiActions); layout->addWidget(m_aiHint); layout->addWidget(m_aiStatus); layout->addWidget(m_aiProgress);
     layout->addStretch();
 
     m_liveTimer.setSingleShot(true);
@@ -580,6 +585,7 @@ void TextStylePage::refreshAi() {
     m_localView->setText(tr("Local result")); m_aiView->setText(tr("AI suggestion"));
     m_aiRun->setEnabled(configured && !busy() && !inputText().isEmpty() && Engine::normalize(inputText()).toUtf8().size()<=16*1024);
     m_aiCancel->setVisible(m_aiService->isBusy());
+    if (m_aiProgress) m_aiProgress->setVisible(m_aiService->isBusy());
     m_aiHint->setText(configured ? tr("AI sends the input and available local candidates to %1 (model %2). Maximum input: 16 KiB. AI output is an inference and may vary.").arg(config.baseUrl,config.model) : tr("Configure the AI address and model in Settings. Local operations stay offline."));
     if(m_aiService->isBusy() && m_aiRevision==m_revision)
         m_aiStatus->setText(tr("AI running: %1 s / 90 s, %2 characters received (%3).").arg(m_aiElapsed.elapsed()/1000).arg(m_aiCharacters).arg(m_aiThinking ? tr("thinking") : tr("reply")));

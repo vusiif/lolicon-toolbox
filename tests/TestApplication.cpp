@@ -33,9 +33,9 @@ void TestApplication::registersAllToolsAndOpensPages() {
 
     const auto all = tools->allTools();
 #ifdef Q_OS_WIN
-    QCOMPARE(all.size(), 28);
+    QCOMPARE(all.size(), 29);
 #else
-    QCOMPARE(all.size(), 27);
+    QCOMPARE(all.size(), 28);
 #endif
 
     QSet<QString> ids;
@@ -54,6 +54,7 @@ void TestApplication::registersAllToolsAndOpensPages() {
     for (const auto& id : {QStringLiteral("encoding.mojibake"),
                            QStringLiteral("text.style_converter"),
                            QStringLiteral("speech.voice_designer"),
+                           QStringLiteral("casual.progress_gallery"),
                            QStringLiteral("utility.theme_studio"),
                            QStringLiteral("settings")}) {
         const auto key = window->pageKey(id);

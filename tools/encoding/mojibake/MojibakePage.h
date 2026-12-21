@@ -10,7 +10,7 @@
 class AppSettings;
 class ElaPlainTextEdit;
 class ElaPushButton;
-class ElaProgressBar;
+namespace ui { class FunProgressBar; }
 class QButtonGroup;
 class QLabel;
 class QMimeData;
@@ -63,7 +63,7 @@ private:
     QLabel* m_emptyStateLabel = nullptr;
     ElaPlainTextEdit *m_input, *m_process;
     ElaPushButton *m_analyze, *m_clear, *m_cancel, *m_copy, *m_details;
-    ElaProgressBar* m_progress;
+    ui::FunProgressBar* m_progress;
     QWidget* m_detailsBox;
     RecoveryWorkspace* m_workspace;
     DiagnosticReportWidget* m_report;

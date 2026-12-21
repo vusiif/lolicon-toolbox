@@ -17,6 +17,7 @@ class QLabel;
 class QTabWidget;
 class QTableWidget;
 class QTableWidgetItem;
+namespace ui { class FunProgressBar; }
 
 namespace batch_rename {
 
@@ -102,6 +103,7 @@ private:
     ElaPushButton* m_cancelBtn = nullptr;
     ElaPushButton* m_undoBtn = nullptr;
     QLabel* m_statusSummaryLabel = nullptr;
+    ui::FunProgressBar* m_progressBar = nullptr;
 
     // Preview table
     QTableWidget* m_previewTable = nullptr;

@@ -1,6 +1,7 @@
 #include "FilenameRecoveryPage.h"
 #include "DiagnosticReportWidget.h"
 #include "UiTheme.h"
+#include "fun_progress/FunProgressBar.h"
 #include <ElaComboBox.h>
 #include <ElaScrollArea.h>
 #include <ElaPushButton.h>
@@ -70,8 +71,12 @@ FilenameRecoveryPage::FilenameRecoveryPage(QWidget* parent) : QWidget(parent) {
     auto* nameRow = new QHBoxLayout; nameRow->addWidget(m_nameLabel); nameRow->addWidget(m_name, 1); nameRow->addWidget(m_apply); nameRow->addWidget(m_original);
     m_details = new ElaPlainTextEdit(content); m_details->setReadOnly(true); m_details->setMinimumHeight(130); m_details->setObjectName("filenameDetails");
     m_report = new DiagnosticReportWidget(content); m_report->setObjectName("nameDiagnosticReport");
+    m_progressBar = new ui::FunProgressBar(content);
+    m_progressBar->setObjectName(QStringLiteral("filenameRecoveryProgress"));
+    m_progressBar->setRange(0, 0);
+    m_progressBar->hide();
     layout->addWidget(m_title); layout->addWidget(m_description); layout->addLayout(actions); layout->addWidget(m_path);
-    layout->addWidget(m_status); layout->addLayout(bulkRow); layout->addWidget(m_tree); layout->addLayout(candidatesRow); layout->addLayout(nameRow);
+    layout->addWidget(m_status); layout->addWidget(m_progressBar); layout->addLayout(bulkRow); layout->addWidget(m_tree); layout->addLayout(candidatesRow); layout->addLayout(nameRow);
     layout->addWidget(m_report); layout->addWidget(m_details); layout->addWidget(m_export, 0, Qt::AlignLeft); layout->addStretch();
     connect(m_open, &ElaPushButton::clicked, this, [this] {
         QPointer<FilenameRecoveryPage> safeThis(this);
@@ -184,6 +189,15 @@ void FilenameRecoveryPage::selectEntry(const int index) {
 }
 void FilenameRecoveryPage::refresh() {
     const bool working = busy(); const auto validation = FilenameRecovery::validate(m_plan);
+    if (m_progressBar) {
+        m_progressBar->setVisible(working);
+        if (m_copying && !m_plan.entries.isEmpty()) {
+            m_progressBar->setRange(0, static_cast<int>(m_plan.entries.size()));
+            m_progressBar->setValue(m_progress ? m_progress->entries.load() : 0);
+        } else {
+            m_progressBar->setRange(0, 0);
+        }
+    }
     m_report->setReport(working ? DiagnosticReport{} : DiagnosticReport::names(m_plan));
     m_open->setEnabled(!working); m_rescan->setEnabled(!working && !m_directory.isEmpty()); m_tree->setEnabled(!working);
     m_cancel->setVisible(working);

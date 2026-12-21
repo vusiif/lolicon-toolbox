@@ -195,6 +195,9 @@ MainWindow::MainWindow(AppSettings& settings, const ToolRegistry& tools, const N
     connect(m_settingsPage, &SettingsPage::openThemeStudioRequested, this, [this] {
         navigateToPageId(QStringLiteral("utility.theme_studio"));
     });
+    connect(m_settingsPage, &SettingsPage::openProgressGalleryRequested, this, [this] {
+        navigateToPageId(QStringLiteral("casual.progress_gallery"));
+    });
     connect(&m_settings, &AppSettings::navigationConfigChanged, this, &MainWindow::rebuildNavigationTree);
     if (m_themeManager) {
         connect(m_themeManager, &theme::ThemeManager::activeThemeChanged, this, &MainWindow::applyActiveThemeLayout);

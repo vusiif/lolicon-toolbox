@@ -20,6 +20,7 @@ class ElaIconButton;
 class QLabel;
 class QBoxLayout;
 class QGridLayout;
+namespace ui { class FunProgressBar; }
 class TextStylePage : public ToolPage {
     Q_OBJECT
 public:
@@ -99,4 +100,5 @@ private:
     QBoxLayout* m_columns = nullptr;
     QGridLayout* m_restoreChoiceLayout = nullptr;
     QGridLayout* m_variantLayout = nullptr;
+    ui::FunProgressBar* m_aiProgress = nullptr;
 };

@@ -13,7 +13,7 @@
 #include "UiTheme.h"
 #include "services/AppSettings.h"
 #include <ElaPlainTextEdit.h>
-#include <ElaProgressBar.h>
+#include "fun_progress/FunProgressBar.h"
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
 #include <ElaTheme.h>
@@ -195,8 +195,8 @@ MojibakePage::MojibakePage(QWidget* parent, AppSettings* settings)
     m_cancel = button("mojibakeCancel"); m_cancel->hide();
     m_clear = button("mojibakeClear");
     m_status = ui::label({}, 10, ui::Tone::Secondary, inputCard); m_status->setObjectName("mojibakeStatus");
-    m_progress = new ElaProgressBar(inputCard); m_progress->setObjectName("mojibakeProgress");
-    m_progress->setRange(0, 1000); m_progress->setTextVisible(false); m_progress->setFixedHeight(6); m_progress->hide();
+    m_progress = new ui::FunProgressBar(inputCard); m_progress->setObjectName("mojibakeProgress");
+    m_progress->setRange(0, 1000); m_progress->setTextVisible(false); m_progress->hide();
     auto* actions = new QHBoxLayout; actions->setSpacing(8);
     actions->addWidget(m_analyze); actions->addWidget(m_cancel); actions->addWidget(m_clear); actions->addSpacing(8); actions->addWidget(m_status, 1);
     inputLayout->addWidget(m_inputLabel); inputLayout->addWidget(m_inputHint); inputLayout->addWidget(m_input, 1);

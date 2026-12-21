@@ -19,6 +19,9 @@ class ToolRegistry;
 namespace theme {
 class ThemeManager;
 }
+namespace ui {
+class FunProgressBar;
+}
 
 class SettingsPage : public QWidget {
     Q_OBJECT
@@ -34,6 +37,7 @@ public:
 signals:
     void navigationResetRequested();
     void openThemeStudioRequested();
+    void openProgressGalleryRequested();
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -46,6 +50,7 @@ private:
     void retranslate();
     void synchronize();
     void synchronizeThemeUi();
+    void populateProgressStyleCombo();
     void updateThemeCardSizing();
     bool confirmDestructive(const QString& title, const QString& text) const;
 
@@ -83,6 +88,13 @@ private:
     ElaPushButton* m_exportThemeBtn = nullptr;
     ElaPushButton* m_deleteThemeBtn = nullptr;
     ElaPushButton* m_openStudioBtn = nullptr;
+
+    QLabel* m_progressHeading = nullptr;
+    QLabel* m_progressStyleLabel = nullptr;
+    QLabel* m_progressDesc = nullptr;
+    ElaComboBox* m_progressStyleCombo = nullptr;
+    ElaPushButton* m_openProgressGalleryBtn = nullptr;
+    ui::FunProgressBar* m_progressPreview = nullptr;
 
     SettingsApiTab* m_apiTab = nullptr;
     SettingsNavigationTab* m_navTab = nullptr;

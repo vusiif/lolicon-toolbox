@@ -18,6 +18,7 @@
 #include "ExifPage.h"
 #include "KMapPage.h"
 #include "DicePage.h"
+#include "ProgressGalleryPage.h"
 #include "PrimePage.h"
 #include "UrlPage.h"
 #include "HashPage.h"
@@ -47,6 +48,10 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
     m_themeManager->setActiveTheme(m_settings->activeThemeId(), m_settings->activeAccentId());
     eTheme->setThemeMode(m_settings->themeMode());
     ui::initializeTheme(this, m_themeManager.get());
+    ui::setProgressBarStyle(m_settings->progressBarStyle());
+    connect(m_settings.get(), &AppSettings::progressBarStyleChanged, this, [this] {
+        ui::setProgressBarStyle(m_settings->progressBarStyle());
+    });
     m_tools = std::make_unique<ToolRegistry>();
     const auto registerTool = [this](const char* id, const char* name, ElaIconType::IconName icon,
                                      const char* description, auto factory) {
@@ -109,6 +114,9 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
     registerTool("casual.dice", QT_TRANSLATE_NOOP("Tools", "Dice Roller"), ElaIconType::DiceD6,
         QT_TRANSLATE_NOOP("ToolDescriptions", "Roll polyhedral dice formulas and view roll history."),
         make([](QWidget* p) { return new dice::DicePage(p); }));
+    registerTool("casual.progress_gallery", QT_TRANSLATE_NOOP("Tools", "Fun Progress Gallery"), ElaIconType::Sparkles,
+        QT_TRANSLATE_NOOP("ToolDescriptions", "Play with 32 chaotic animated progress bars and pick your global loading style."),
+        make([this](QWidget* p) { return new progress_gallery::ProgressGalleryPage(p, m_settings.get()); }));
     registerTool("math.prime", QT_TRANSLATE_NOOP("Tools", "Prime Factorization"), ElaIconType::SquareRootVariable,
         QT_TRANSLATE_NOOP("ToolDescriptions", "Test primality and factor large integers cleanly."),
         make([](QWidget* p) { return new prime::PrimePage(p); }));
@@ -182,6 +190,7 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
         {"math.polynomial", "math", 20, true},
         {"math.matrix", "math", 30, true},
         {"casual.dice", "casual", 10, true},
+        {"casual.progress_gallery", "casual", 20, true},
         {"utility.time", "utility", 10, true},
         {"utility.batch_rename", "utility", 20, true},
         {"utility.theme_studio", "utility", 30, true},

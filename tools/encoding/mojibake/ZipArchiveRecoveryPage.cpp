@@ -3,7 +3,7 @@
 #include <ElaComboBox.h>
 #include <ElaLineEdit.h>
 #include <ElaPlainTextEdit.h>
-#include <ElaProgressBar.h>
+#include "fun_progress/FunProgressBar.h"
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
 #include <ElaTheme.h>
@@ -94,10 +94,9 @@ ZipArchiveRecoveryPage::ZipArchiveRecoveryPage(QWidget* parent) : QWidget(parent
     m_status = ui::label({}, 10, ui::Tone::Secondary, sourceCard);
     m_status->setObjectName("zipStatus");
     m_status->setTextFormat(Qt::PlainText);
-    m_progress = new ElaProgressBar(sourceCard);
+    m_progress = new ui::FunProgressBar(sourceCard);
     m_progress->setObjectName("zipProgress");
     m_progress->setTextVisible(false);
-    m_progress->setFixedHeight(6);
     m_progress->hide();
 
     sourceLayout->addWidget(m_title);

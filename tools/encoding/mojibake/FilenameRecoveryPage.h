@@ -13,6 +13,7 @@ class QLabel;
 class QStandardItemModel;
 class QStandardItem;
 class DiagnosticReportWidget;
+namespace ui { class FunProgressBar; }
 class FilenameRecoveryPage : public QWidget {
     Q_OBJECT
 public:
@@ -47,6 +48,7 @@ private:
     QString m_directory;
     mojibake::Cancellation m_cancelToken;
     mojibake::NameProgressPtr m_progress;
+    ui::FunProgressBar* m_progressBar = nullptr;
     QFutureWatcher<mojibake::NamePlan> m_scan;
     QFutureWatcher<mojibake::NameCopyResult> m_copy;
     bool m_scanning = false, m_copying = false;  // until the finished handler ran

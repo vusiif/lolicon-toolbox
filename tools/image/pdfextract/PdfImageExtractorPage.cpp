@@ -7,7 +7,7 @@
 #include <ElaLineEdit.h>
 #include <ElaFlowLayout.h>
 #include <ElaSpinBox.h>
-#include <ElaProgressBar.h>
+#include "fun_progress/FunProgressBar.h"
 #include <ElaScrollArea.h>
 #include <ElaTheme.h>
 
@@ -219,7 +219,7 @@ PdfImageExtractorPage::PdfImageExtractorPage(QWidget* parent)
     m_statusLabel->setObjectName("pdfStatusLabel");
     layout->addWidget(m_statusLabel);
 
-    m_progressBar = new ElaProgressBar(content);
+    m_progressBar = new ui::FunProgressBar(content);
     m_progressBar->setVisible(false);
     layout->addWidget(m_progressBar);
 

@@ -12,7 +12,7 @@
 #include <ElaPlainTextEdit.h>
 #include <ElaComboBox.h>
 #include <ElaCheckBox.h>
-#include <ElaProgressBar.h>
+#include "fun_progress/FunProgressBar.h"
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QFrame>
@@ -57,8 +57,8 @@ TextFileRecoveryPage::TextFileRecoveryPage(QWidget* parent, AppSettings* setting
     for (auto e : EncodingConverter::supported()) m_source->addItem(EncodingConverter::name(e), static_cast<int>(e));
     auto* sourceRow = new QHBoxLayout; sourceRow->addWidget(m_sourceLabel); sourceRow->addWidget(m_source); sourceRow->addStretch();
     m_status = ui::label({}, 10, ui::Tone::Secondary, fileCard); m_status->setObjectName("fileRecoveryStatus"); m_status->setTextFormat(Qt::PlainText);
-    m_progress = new ElaProgressBar(fileCard); m_progress->setObjectName("fileRecoveryProgress");
-    m_progress->setRange(0, 1000); m_progress->setTextVisible(false); m_progress->setFixedHeight(6); m_progress->hide();
+    m_progress = new ui::FunProgressBar(fileCard); m_progress->setObjectName("fileRecoveryProgress");
+    m_progress->setRange(0, 1000); m_progress->setTextVisible(false); m_progress->hide();
     fileLayout->addWidget(m_fileLabel); fileLayout->addWidget(m_description); fileLayout->addLayout(actions);
     fileLayout->addLayout(sourceRow); fileLayout->addWidget(m_status); fileLayout->addWidget(m_progress);
     layout->addWidget(fileCard);

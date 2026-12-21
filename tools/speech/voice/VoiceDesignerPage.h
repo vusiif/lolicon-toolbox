@@ -12,6 +12,7 @@ class QBoxLayout;
 class QBuffer;
 class QMediaPlayer;
 class QAudioOutput;
+namespace ui { class FunProgressBar; }
 
 class VoiceDesignerPage : public ToolPage {
     Q_OBJECT
@@ -57,6 +58,7 @@ private:
     ElaPushButton *m_generate, *m_cancel, *m_clear;
     ElaPushButton *m_play, *m_stop, *m_save;
     ElaSlider* m_position;
+    ui::FunProgressBar* m_progress = nullptr;
     QBoxLayout* m_editors;
     // Created on first Play so opening the page never initializes a media backend.
     QMediaPlayer* m_player = nullptr;

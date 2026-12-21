@@ -10,7 +10,7 @@ class ElaPushButton;
 class ElaPlainTextEdit;
 class ElaComboBox;
 class ElaCheckBox;
-class ElaProgressBar;
+namespace ui { class FunProgressBar; }
 class QLabel;
 class DiagnosticReportWidget;
 class RecoveryWorkspace;
@@ -43,7 +43,7 @@ private:
     ElaComboBox *m_source, *m_output, *m_newlines;
     ElaCheckBox* m_bom;
     ElaPlainTextEdit* m_details;
-    ElaProgressBar* m_progress;
+    ui::FunProgressBar* m_progress;
     QWidget* m_detailsBox;
     RecoveryWorkspace* m_workspace;
     DiagnosticReportWidget* m_report;

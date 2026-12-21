@@ -9,7 +9,7 @@
 
 class ElaPushButton;
 class ElaLineEdit;
-class ElaProgressBar;
+namespace ui { class FunProgressBar; }
 class ElaPlainTextEdit;
 class ElaCheckBox;
 class QLabel;
@@ -57,7 +57,7 @@ private:
     // File Tab
     QLabel* m_fileInfoLabel{nullptr};
     ElaPushButton* m_browseBtn{nullptr};
-    ElaProgressBar* m_fileProgressBar{nullptr};
+    ui::FunProgressBar* m_fileProgressBar{nullptr};
 
     // Format Options
     ElaCheckBox* m_uppercaseCheck{nullptr};

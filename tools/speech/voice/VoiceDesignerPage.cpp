@@ -2,6 +2,7 @@
 #include "services/AppSettings.h"
 #include "util/CoreUtils.h"
 #include "UiTheme.h"
+#include "fun_progress/FunProgressBar.h"
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
 #include <ElaScrollArea.h>
@@ -49,6 +50,10 @@ VoiceDesignerPage::VoiceDesignerPage(QWidget* parent, AppSettings* settings)
     auto* actions = new QHBoxLayout; actions->addWidget(m_generate); actions->addWidget(m_cancel); actions->addWidget(m_clear); actions->addStretch();
     m_status = ui::label({}, 10, ui::Tone::Secondary, content); m_status->setWordWrap(true);
     m_status->setTextFormat(Qt::PlainText); m_status->setObjectName("voiceStatus");
+    m_progress = new ui::FunProgressBar(content);
+    m_progress->setObjectName(QStringLiteral("voiceProgress"));
+    m_progress->setRange(0, 0);
+    m_progress->hide();
     m_play = button("voicePlay"); m_stop = button("voiceStop"); m_save = button("voiceSave");
     m_position = new ElaSlider(Qt::Horizontal, content); m_position->setObjectName("voicePosition");
     m_position->setRange(0, 0); m_position->setMinimumWidth(80);
@@ -58,7 +63,7 @@ VoiceDesignerPage::VoiceDesignerPage(QWidget* parent, AppSettings* settings)
     auto* playback = new QHBoxLayout; playback->addWidget(m_play); playback->addWidget(m_stop);
     playback->addWidget(m_position, 1); playback->addWidget(m_time); playback->addWidget(m_save);
     layout->addWidget(m_title); layout->addWidget(m_hint); layout->addWidget(m_connection);
-    layout->addLayout(m_editors); layout->addLayout(actions); layout->addWidget(m_status);
+    layout->addLayout(m_editors); layout->addLayout(actions); layout->addWidget(m_status); layout->addWidget(m_progress);
     layout->addLayout(playback); layout->addWidget(m_noticeLabel); layout->addStretch();
     connect(m_play, &ElaPushButton::clicked, this, &VoiceDesignerPage::togglePlayback);
     connect(m_stop, &ElaPushButton::clicked, this, [this] { if (m_player) m_player->stop(); refreshPlaybackUi(); });
@@ -198,6 +203,7 @@ void VoiceDesignerPage::refresh() {
     const auto configuration = m_settings ? m_settings->voiceConfiguration() : ai::Configuration{};
     const auto validation = speech::MiMoTtsService::validate(configuration, request);
     const bool busy = m_service->isBusy();
+    if (m_progress) m_progress->setVisible(busy || m_state == State::Running);
     m_generate->setEnabled(m_settings && !busy && validation.isEmpty());
     m_cancel->setEnabled(busy);
     m_clear->setEnabled(busy || !request.voiceDescription.isEmpty() || !request.previewText.isEmpty() || m_result.has_value());

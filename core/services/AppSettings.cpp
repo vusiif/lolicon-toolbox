@@ -276,6 +276,18 @@ void AppSettings::setActiveAccentId(const QString& accentId)
     else m_store->setValue("Appearance/uiAccent", clean);
     emit activeThemeChanged();
 }
+QString AppSettings::progressBarStyle() const
+{
+    const auto id = m_store->value("Appearance/progressBarStyle", QStringLiteral("random")).toString().trimmed();
+    return id.isEmpty() ? QStringLiteral("random") : id;
+}
+void AppSettings::setProgressBarStyle(const QString& styleId)
+{
+    const auto clean = styleId.trimmed().isEmpty() ? QStringLiteral("random") : styleId.trimmed();
+    if (progressBarStyle() == clean) return;
+    m_store->setValue("Appearance/progressBarStyle", clean);
+    emit progressBarStyleChanged();
+}
 QString AppSettings::themesDirectory() const
 {
     return QDir(m_settingsDir).filePath(QStringLiteral("themes"));

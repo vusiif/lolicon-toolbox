@@ -4,6 +4,8 @@
 #include "SettingsNavigationTab.h"
 #include "ThemeChoiceCard.h"
 #include "UiTheme.h"
+#include "fun_progress/FunProgressBar.h"
+#include "fun_progress/FunProgressCatalog.h"
 #include "services/AppSettings.h"
 #include "theme/ThemeColorMath.h"
 #include "theme/ThemeManager.h"
@@ -147,6 +149,7 @@ SettingsPage::SettingsPage(AppSettings& settings, QWidget* parent,
     connect(&settings, &AppSettings::themePreferenceChanged, this, &SettingsPage::synchronize);
     connect(&settings, &AppSettings::themeChanged, this, &SettingsPage::synchronize);
     connect(&settings, &AppSettings::activeThemeChanged, this, &SettingsPage::synchronizeThemeUi);
+    connect(&settings, &AppSettings::progressBarStyleChanged, this, &SettingsPage::synchronize);
     if (m_themeManager) {
         connect(m_themeManager, &theme::ThemeManager::themesChanged, this, &SettingsPage::refreshThemeList);
         connect(m_themeManager, &theme::ThemeManager::activeThemeChanged, this, &SettingsPage::synchronizeThemeUi);
@@ -256,6 +259,49 @@ QWidget* SettingsPage::buildAppearanceTab()
     m_uiThemeStatus->setObjectName(QStringLiteral("uiThemeStatus"));
     themeBox->addWidget(m_uiThemeStatus);
     layout->addWidget(themeCard);
+
+    // Loading Progress Bar Style card
+    auto* progCard = ui::makeCard(page);
+    auto* progBox = new QVBoxLayout(progCard);
+    progBox->setContentsMargins(16, 14, 16, 14);
+    progBox->setSpacing(10);
+    m_progressHeading = ui::label({}, 13, ui::Tone::Primary, progCard);
+    progBox->addWidget(m_progressHeading);
+
+    auto* progRow = new QHBoxLayout;
+    progRow->setSpacing(10);
+    m_progressStyleLabel = ui::label({}, 10, ui::Tone::Secondary, progCard);
+    m_progressStyleCombo = new ElaComboBox(progCard);
+    m_progressStyleCombo->setObjectName(QStringLiteral("progressBarStyleCombo"));
+    m_progressStyleCombo->setMinimumWidth(140);
+    m_progressStyleCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    progRow->addWidget(m_progressStyleLabel, 0);
+    progRow->addWidget(m_progressStyleCombo, 1);
+    progBox->addLayout(progRow);
+
+    m_progressPreview = new ui::FunProgressBar(progCard, ui::FunProgressBar::DisplayMode::Inline);
+    m_progressPreview->setObjectName(QStringLiteral("settingsProgressPreview"));
+    m_progressPreview->setRange(0, 0);
+    progBox->addWidget(m_progressPreview);
+
+    auto* progFoot = new QHBoxLayout;
+    progFoot->setSpacing(10);
+    m_progressDesc = ui::label({}, 9, ui::Tone::Secondary, progCard);
+    m_openProgressGalleryBtn = new ElaPushButton(progCard);
+    m_openProgressGalleryBtn->setObjectName(QStringLiteral("openProgressGalleryButton"));
+    progFoot->addWidget(m_progressDesc, 1);
+    progFoot->addWidget(m_openProgressGalleryBtn, 0);
+    progBox->addLayout(progFoot);
+    layout->addWidget(progCard);
+
+    connect(m_progressStyleCombo, &QComboBox::currentIndexChanged, this, [this] {
+        const QString styleId = m_progressStyleCombo->currentData().toString();
+        if (!styleId.isEmpty()) {
+            m_settings.setProgressBarStyle(styleId);
+        }
+    });
+    connect(m_openProgressGalleryBtn, &ElaPushButton::clicked,
+            this, &SettingsPage::openProgressGalleryRequested);
 
     m_error = ui::label({}, 10, ui::Tone::Danger, page);
     layout->addWidget(m_error);
@@ -544,12 +590,34 @@ void SettingsPage::synchronizeThemeUi()
     m_exportThemeBtn->setEnabled(!previewActive);
 }
 
+void SettingsPage::populateProgressStyleCombo()
+{
+    if (!m_progressStyleCombo) return;
+    const QSignalBlocker blocker(m_progressStyleCombo);
+    m_progressStyleCombo->clear();
+    m_progressStyleCombo->addItem(tr("Random Fun (Default)"), QStringLiteral("random"));
+    m_progressStyleCombo->addItem(tr("Classic Minimal"), QStringLiteral("classic"));
+    for (const auto& info : ui::allFunProgressStyles()) {
+        const QString label = QStringLiteral("%1 · %2")
+            .arg(info.index, 2, 10, QLatin1Char('0'))
+            .arg(ui::localizedFunProgressName(info));
+        m_progressStyleCombo->addItem(label, info.id);
+    }
+    const int idx = m_progressStyleCombo->findData(m_settings.progressBarStyle());
+    m_progressStyleCombo->setCurrentIndex(std::max(0, idx));
+}
+
 void SettingsPage::synchronize()
 {
     const QSignalBlocker languageBlock(m_language);
     m_language->setCurrentIndex(m_language->findData(m_settings.localePreference()));
     const QSignalBlocker themeBlock(m_theme);
     m_theme->setCurrentIndex(m_theme->findData(m_settings.themePreference()));
+    if (m_progressStyleCombo) {
+        const QSignalBlocker progBlock(m_progressStyleCombo);
+        const int idx = m_progressStyleCombo->findData(m_settings.progressBarStyle());
+        if (idx >= 0) m_progressStyleCombo->setCurrentIndex(idx);
+    }
 
     if (!m_themeCardsBuilt || m_lastThemeListLocale != m_settings.locale()) {
         refreshThemeList();
@@ -582,6 +650,12 @@ void SettingsPage::retranslate()
     ui::setButtonText(m_cloneThemeBtn, tr("Clone as custom"));
     ui::setButtonText(m_exportThemeBtn, tr("Export .tbtheme…"));
     ui::setButtonText(m_deleteThemeBtn, tr("Delete"));
+
+    if (m_progressHeading) m_progressHeading->setText(tr("Loading Progress Bar"));
+    if (m_progressStyleLabel) m_progressStyleLabel->setText(tr("Style"));
+    if (m_progressDesc) m_progressDesc->setText(tr("Applies to long-running tool tasks. Real progress percentage is always shown accurately."));
+    if (m_openProgressGalleryBtn) ui::setButtonText(m_openProgressGalleryBtn, tr("Open Progress Gallery"));
+    populateProgressStyleCombo();
 
     if (m_apiTab) m_apiTab->retranslate();
     if (m_navTab) m_navTab->retranslate();

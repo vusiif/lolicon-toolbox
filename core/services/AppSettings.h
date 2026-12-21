@@ -44,6 +44,8 @@ public:
     void setActiveThemeId(const QString& id);
     QString activeAccentId() const;
     void setActiveAccentId(const QString& accentId);
+    QString progressBarStyle() const;
+    void setProgressBarStyle(const QString& styleId);
     QString themesDirectory() const;
     static constexpr qint64 MaxNavigationBytes = 512 * 1024;
     QJsonObject navigationConfigJson() const;
@@ -68,6 +70,7 @@ signals:
     void themeChanged(ElaThemeType::ThemeMode mode);
     void themePreferenceChanged();
     void activeThemeChanged();
+    void progressBarStyleChanged();
     void navigationConfigChanged();
     void localeChanged();
     void recentToolsChanged();

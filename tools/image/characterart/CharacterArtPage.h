@@ -21,6 +21,7 @@ class ElaLineEdit;
 class ElaPlainTextEdit;
 class QCheckBox;
 class ArtCanvas;
+namespace ui { class FunProgressBar; }
 class CharacterArtPage : public ToolPage {
     Q_OBJECT
 public:
@@ -119,4 +120,5 @@ private:
     ElaComboBox* m_palette;
     QCheckBox* m_invert;
     ArtCanvas* m_canvas;
+    ui::FunProgressBar* m_progress = nullptr;
 };
