@@ -18,6 +18,8 @@ public:
     // Non-empty paragraphs, numbered from 1.
     [[nodiscard]] int paragraphs() const { return static_cast<int>(m_paragraphs.size()); }
     [[nodiscard]] QString display(int paragraph) const;
+    // Text index where the paragraph starts.
+    [[nodiscard]] qsizetype paragraphBegin(int paragraph) const { return m_paragraphs[paragraph - 1].begin; }
     // Paragraphs first..last: current text, the raw damaged text and what is left.
     [[nodiscard]] QString read(int first, int last) const;
     // Words and characters that fit the blanks of quote, each accepted by edit().
