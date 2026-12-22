@@ -42,7 +42,8 @@ bool applyReviewFill(LossyRecovery& draft, const qsizetype begin, const QString&
             if (encoder.hasError() || encoded.size() != width) return false;
             bytes.replace(at, width, encoded);
             text[pos] = fill[i];
-            if (evidence[pos] == static_cast<char>(CharEvidence::Unknown)) evidence[pos] = static_cast<char>(CharEvidence::Guided);
+            // A later choice replaces a voted one, and its agreement with it.
+            if (evidence[pos] != static_cast<char>(CharEvidence::Partial)) evidence[pos] = static_cast<char>(CharEvidence::Guided);
         }
         at += width;
     }

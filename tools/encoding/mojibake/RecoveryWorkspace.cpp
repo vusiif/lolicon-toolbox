@@ -138,6 +138,7 @@ QColor EvidenceView::color(char evidence, const bool dark) {
     switch (static_cast<CharEvidence>(evidence)) {
     case CharEvidence::Partial: return dark ? QColor("#5C4B12") : QColor("#FFEDB0");
     case CharEvidence::Guided: return dark ? QColor("#1E3D66") : QColor("#D3E6FF");
+    case CharEvidence::Agreed: return dark ? QColor("#1D5134") : QColor("#C4EDCF");
     case CharEvidence::Unknown: return dark ? QColor("#5E2A2A") : QColor("#FFD3D3");
     default: return {};
     }
@@ -179,11 +180,11 @@ RecoveryWorkspace::RecoveryWorkspace(const QString& prefix, const QString& previ
     auto* right = new QVBoxLayout; right->setSpacing(6);
     m_preview = new EvidenceView(this); m_preview->setObjectName(previewName); m_preview->setMinimumHeight(240);
     right->addWidget(m_preview, 1);
-    auto* footer = new QHBoxLayout; footer->setSpacing(12);
+    m_footer = new QBoxLayout(QBoxLayout::LeftToRight); m_footer->setSpacing(12);
     m_legend = ui::label({}, 9, ui::Tone::Secondary, this); m_legend->setTextFormat(Qt::RichText); m_legend->setWordWrap(false);
     m_stats = ui::label({}, 9, ui::Tone::Secondary, this); m_stats->setObjectName(prefix + "EvidenceStats"); m_stats->setTextFormat(Qt::PlainText);
-    footer->addWidget(m_legend); footer->addWidget(m_stats, 1);
-    right->addLayout(footer);
+    m_footer->addWidget(m_legend); m_footer->addWidget(m_stats, 1);
+    right->addLayout(m_footer);
     layout->addLayout(right, 1);
     connect(m_group, &QButtonGroup::idClicked, this, [this](const int id) { select(id); });
     connect(eTheme, &ElaTheme::themeModeChanged, this, [this] { showSelected(); });
@@ -234,10 +235,15 @@ void RecoveryWorkspace::showSelected() {
     };
     if (!e.isEmpty()) {
         chip(CharEvidence::Partial, tr("guessed from one surviving byte"));
-        chip(CharEvidence::Guided, tr("filled in by AI"));
+        const auto agreed = e.count(static_cast<char>(CharEvidence::Agreed));
+        // Four kinds need the whole line; the counts go below.
+        m_footer->setDirection(agreed ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        m_footer->setSpacing(agreed ? 2 : 12);
+        chip(CharEvidence::Agreed, tr("AI, 3 replies agree"));
+        chip(CharEvidence::Guided, agreed ? tr("AI, fewer agree") : tr("filled in by AI"));
         chip(CharEvidence::Unknown, tr("lost"));
         stats << tr("%1 certain, %2 guessed, %3 AI, %4 lost").arg(e.count(static_cast<char>(CharEvidence::Exact))).arg(e.count(static_cast<char>(CharEvidence::Partial)))
-                     .arg(e.count(static_cast<char>(CharEvidence::Guided))).arg(e.count(static_cast<char>(CharEvidence::Unknown)));
+                     .arg(e.count(static_cast<char>(CharEvidence::Guided)) + agreed).arg(e.count(static_cast<char>(CharEvidence::Unknown)));
     }
     if (m_shown < current->text.size()) stats << tr("Preview shows the first %1 characters.").arg(m_shown);
     m_legend->setText(legend.join("&nbsp;&nbsp;&nbsp;"));

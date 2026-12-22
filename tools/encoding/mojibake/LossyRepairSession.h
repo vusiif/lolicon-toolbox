@@ -66,5 +66,8 @@ private:
 // length are aligned first. attempts must not be empty; one alone is returned
 // as it is.
 constexpr int VotesForLost = 2;
+// Lost characters with this many votes are marked Agreed: 88% of them were
+// right, against 48% with two votes.
+constexpr int VotesForAgreed = 3;
 LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts);
 }

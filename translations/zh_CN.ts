@@ -2281,6 +2281,14 @@ Unavailable</source>
             <translation>按残留的一个字节推测</translation>
         </message>
         <message>
+            <source>AI, 3 replies agree</source>
+            <translation>AI（3 次一致）</translation>
+        </message>
+        <message>
+            <source>AI, fewer agree</source>
+            <translation>AI（不足 3 次）</translation>
+        </message>
+        <message>
             <location filename="../tools/encoding/mojibake/RecoveryWorkspace.cpp" line="237" />
             <source>filled in by AI</source>
             <translation>AI 补全</translation>

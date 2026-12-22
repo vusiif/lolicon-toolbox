@@ -381,6 +381,16 @@ void TestLossyGbk::combinesAttemptsByVote() {
         QCOMPARE(voted.text, truth);
         QCOMPARE(LossyGbkRecovery::lossyUtf8(voted.bytes, convention), damaged);
         QCOMPARE(voted.unknown, 0); QCOMPARE(voted.guided, local.unknown); QCOMPARE(voted.exact, local.exact);
+        // Two of three voted for every lost character here; only three votes mark one Agreed.
+        QCOMPARE(voted.evidence.count(static_cast<char>(CharEvidence::Agreed)), 0);
+        LossyRepairSession full(local);
+        full.adopt(truth);
+        const auto unanimous = combineAttempts({full.recovery(), full.recovery(), full.recovery()});
+        QCOMPARE(unanimous.text, truth);
+        QCOMPARE(unanimous.evidence.count(static_cast<char>(CharEvidence::Agreed)), local.unknown);
+        QCOMPARE(unanimous.guided, local.unknown);
+        // A combined recovery votes again like any other: its marks do not carry over.
+        QCOMPARE(combineAttempts({unanimous, unanimous}).evidence.count(static_cast<char>(CharEvidence::Agreed)), 0);
         // One vote is enough beside a surviving byte, not where everything was lost.
         LossyRepairSession alone(local), quiet(local);
         alone.adopt(truth);

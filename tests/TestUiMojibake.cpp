@@ -5,6 +5,7 @@
 #include <ElaLineEdit.h>
 #include <ElaPlainTextEdit.h>
 #include <ElaPushButton.h>
+#include <ElaTheme.h>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDialog>
@@ -16,6 +17,7 @@
 #include <QLabel>
 #include <QMimeData>
 #include <QPlainTextEdit>
+#include <QScopeGuard>
 #include <QStackedWidget>
 #include <QStringConverter>
 #include <QTemporaryDir>
@@ -26,6 +28,7 @@
 #include "MainWindow.h"
 #include "SettingsPage.h"
 #include "MojibakePage.h"
+#include "RecoveryWorkspace.h"
 #include "TextFileRecoveryPage.h"
 #include "BatchFileRecoveryPage.h"
 #include "ByteEncodingAnalyzer.h"
@@ -185,6 +188,51 @@ void TestUi::aiWorkflow()
     input->setPlainText("changed input");
     QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), 3000);
     QVERIFY(output->toPlainText().isEmpty()); QVERIFY(!aiAnalyze->isEnabled()); QVERIFY(!aiCard->isEnabled());
+}
+void TestUi::lossyVoteColours()
+{
+    QTemporaryDir dir; AppSettings settings(dir.filePath("vote-ui.ini")); QVERIFY(settings.setLocale("zh_CN"));
+    TestHttpServer server;
+    const QString truth = QString::fromUtf8("那天傍晚下着小雨，我撑着伞走过旧城区的石板路。街角的面包店还亮着灯。");
+    QStringEncoder gbk("GBK"); QStringDecoder utf8(QStringConverter::Utf8);
+    const QString damaged = utf8(gbk(truth));
+    const auto local = mojibake::LossyGbkRecovery::recover(damaged);
+    QCOMPARE(local.text.size(), truth.size());
+    // The third reply disagrees on every other lost character and is alone in filling the last one.
+    const auto last = local.evidence.lastIndexOf(static_cast<char>(mojibake::CharEvidence::Unknown));
+    QString expected = truth; expected[last] = QChar(0x25a1);
+    server.onRequest = [&](const QByteArray&) {
+        QString text = server.requests == 3 ? truth : expected;
+        if (server.requests == 3)
+            for (qsizetype i = 0, lost = 0; i < last; ++i)
+                if (static_cast<mojibake::CharEvidence>(local.evidence[i]) == mojibake::CharEvidence::Unknown && lost++ % 2) text[i] = u'人';
+        server.response = TestHttpServer::success(text);
+    };
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-model", .apiKey = "test-only-key"}));
+    MojibakePage page(nullptr, &settings); page.setAttribute(Qt::WA_DontShowOnScreen); page.resize(1100, 1000); page.show();
+    auto* analyze = page.findChild<ElaPushButton*>("mojibakeAnalyze");
+    page.findChild<ElaPlainTextEdit*>("mojibakeInput")->setPlainText(damaged); analyze->click();
+    QTRY_VERIFY_WITH_TIMEOUT(analyze->isEnabled(), 10000);
+    page.findChild<ElaComboBox*>("mojibakeAiAttempts")->setCurrentIndex(1);
+    page.findChild<ElaPushButton*>("mojibakeAiAnalyze")->click();
+    QTRY_COMPARE_WITH_TIMEOUT(page.findChild<ElaPlainTextEdit*>("mojibakeOutput")->toPlainText(), expected, 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), 10000);
+    QCOMPARE(server.requests, 3);
+    // Both kinds are in the legend, each with its own colour; the count holds them together.
+    QString legend;
+    for (const auto* label : page.findChildren<QLabel*>()) if (label->text().contains(QString::fromUtf8("AI（3 次一致）"))) legend = label->text();
+    QVERIFY(legend.contains(QString::fromUtf8("AI（不足 3 次）")));
+    const auto colour = [](const mojibake::CharEvidence e, const bool dark) { return EvidenceView::color(static_cast<char>(e), dark); };
+    for (const bool dark : {false, true}) QVERIFY(colour(mojibake::CharEvidence::Agreed, dark) != colour(mojibake::CharEvidence::Guided, dark));
+    const auto* stats = page.findChild<QLabel*>("mojibakeEvidenceStats");
+    QVERIFY(stats->text().contains(QString::fromUtf8("AI 补全 %1 字，丢失 1 字").arg(local.unknown - 1)));
+    QTRY_VERIFY(stats->height() < 2 * stats->fontMetrics().height());  // one line, not squeezed beside the legend
+    const auto mode = eTheme->getThemeMode();
+    const auto restore = qScopeGuard([mode] { eTheme->setThemeMode(mode); });
+    eTheme->setThemeMode(ElaThemeType::Light); QCoreApplication::processEvents();
+    QVERIFY(testui::saveUiShot(&page, "mojibake-vote-colours-light.png"));
+    eTheme->setThemeMode(ElaThemeType::Dark); QCoreApplication::processEvents();
+    QVERIFY(testui::saveUiShot(&page, "mojibake-vote-colours-dark.png"));
 }
 void TestUi::lossyRecoveryWorkflow()
 {

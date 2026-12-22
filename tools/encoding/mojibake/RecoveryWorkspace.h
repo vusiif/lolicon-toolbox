@@ -1,6 +1,7 @@
 #pragma once
 #include <ElaPushButton.h>
 #include <ElaPlainTextEdit.h>
+#include <QBoxLayout>
 #include <QList>
 #include <QWidget>
 class QLabel;
@@ -72,6 +73,7 @@ private:
     QList<CandidateCard*> m_cards;  // LocalSlots local cards, then the AI card
     QButtonGroup* m_group;
     EvidenceView* m_preview;
+    QBoxLayout* m_footer = nullptr;
     QLabel *m_listTitle, *m_legend, *m_stats;
     int m_selected = -1, m_lastShown = -1;
     qsizetype m_limit = 32768, m_shown = 0;

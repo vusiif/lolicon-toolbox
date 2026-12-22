@@ -36,6 +36,7 @@ private slots:
     void mojibakeWorkflow();
     void aiWorkflow();
     void lossyRecoveryWorkflow();
+    void lossyVoteColours();
     void modelListingWorkflow();
     void fileRecoveryWorkflow();
     void batchFileRecoveryWorkflow();

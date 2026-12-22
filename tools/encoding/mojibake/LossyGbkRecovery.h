@@ -8,6 +8,7 @@ enum class CharEvidence : char {
     Exact = 'E',    // every byte survived in the damaged text
     Partial = 'P',  // one byte survived; the other was chosen by the word model
     Guided = 'G',   // no byte survived; the character comes from a guide text (AI) that fits the byte pattern
+    Agreed = 'A',   // Guided, and three or more independent AI replies chose the same character
     Unknown = 'U',  // no byte survived; shown as UnknownMark
 };
 // How a decoder replaced broken UTF-8: one U+FFFD per maximal subpart (WHATWG,
