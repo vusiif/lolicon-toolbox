@@ -218,6 +218,9 @@ void TestUi::lossyVoteColours()
     QTRY_COMPARE_WITH_TIMEOUT(page.findChild<ElaPlainTextEdit*>("mojibakeOutput")->toPlainText(), expected, 10000);
     QTRY_VERIFY_WITH_TIMEOUT(!page.findChild<ElaPushButton*>("mojibakeAiCancel")->isVisible(), 10000);
     QCOMPARE(server.requests, 3);
+    // The vote left a □ on purpose: no single reply is offered to fill it. Review brings new context and stays.
+    QVERIFY(!page.findChild<ElaPushButton*>("mojibakeAiPolish")->isVisible());
+    QVERIFY(page.findChild<ElaPushButton*>("mojibakeAiReview")->isVisible());
     // Both kinds are in the legend, each with its own colour; the count holds them together.
     QString legend;
     for (const auto* label : page.findChildren<QLabel*>()) if (label->text().contains(QString::fromUtf8("AI（3 次一致）"))) legend = label->text();
@@ -233,6 +236,12 @@ void TestUi::lossyVoteColours()
     QVERIFY(testui::saveUiShot(&page, "mojibake-vote-colours-light.png"));
     eTheme->setThemeMode(ElaThemeType::Dark); QCoreApplication::processEvents();
     QVERIFY(testui::saveUiShot(&page, "mojibake-vote-colours-dark.png"));
+    // Asked once, the same gap can still be polished.
+    server.onRequest = [&](const QByteArray&) { server.response = TestHttpServer::success(expected); };
+    page.findChild<ElaComboBox*>("mojibakeAiAttempts")->setCurrentIndex(0);
+    page.findChild<ElaPushButton*>("mojibakeAiAnalyze")->click();
+    QTRY_VERIFY_WITH_TIMEOUT(page.findChild<ElaPushButton*>("mojibakeAiPolish")->isVisible(), 10000);
+    QCOMPARE(server.requests, 4);
 }
 void TestUi::lossyRecoveryWorkflow()
 {

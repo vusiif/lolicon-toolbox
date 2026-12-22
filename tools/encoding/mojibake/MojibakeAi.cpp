@@ -773,6 +773,8 @@ void MojibakeAi::finishReview(const QString& status) {
     emit changed();
 }
 int MojibakeAi::polishCount() const {
+    // One more reply would fill what the vote left open on purpose.
+    if (attempts() > 1) return 0;
     if (!m_refining || !m_local) return 0;
     int count = 0;
     for (const auto& chunk : m_chunks)
