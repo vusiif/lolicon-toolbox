@@ -26,6 +26,8 @@ public:
     // Replace oldText, which must occur once, by newText of the same length.
     // Characters that fit are kept; the others stay as they were.
     Edit edit(int paragraph, const QString& oldText, const QString& newText);
+    // Text indexes the model has not filled.
+    [[nodiscard]] QList<qsizetype> blanks() const;
     [[nodiscard]] int remainingPartial() const;
     [[nodiscard]] int remainingLost() const;
     // The whole text: blanks hold the local guess where a byte survived, else □.

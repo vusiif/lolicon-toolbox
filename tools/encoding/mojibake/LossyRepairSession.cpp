@@ -45,6 +45,11 @@ QString LossyRepairSession::display(const int paragraph) const {
     }
     return out;
 }
+QList<qsizetype> LossyRepairSession::blanks() const {
+    QList<qsizetype> out;
+    for (qsizetype i = 0; i < m_fills.size(); ++i) if (!certain(i) && !m_fills[i].unicode()) out << i;
+    return out;
+}
 int LossyRepairSession::remainingPartial() const {
     int n = 0;
     for (qsizetype i = 0; i < m_fills.size(); ++i) n += !m_fills[i].unicode() && static_cast<CharEvidence>(m_recovery.evidence.at(i)) == CharEvidence::Partial;

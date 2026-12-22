@@ -5,11 +5,12 @@
 // reach nothing else: no files, no commands, and never the original text.
 //
 // RunAgentRepair <damaged.txt> <output dir> [--model <id>] [--reasoning <off|low|high|max>]
-//                [--max-output <tokens>] [--max-input <tokens>] [--max-turns <n>] [--no-raw]
+//                [--max-output <tokens>] [--max-input <tokens>] [--max-turns <n>] [--no-raw] [--start <text>]
 // --no-raw hides the raw damaged text and shows only the decoded characters and marks.
+// --start begins from an earlier draft of the same length, with □ where it is unsure.
 // The limits are enforced here: every request asks for at most what is left.
 // Written to <output dir>: result.txt (what was accepted so far, also at a
-// limit), transcript.json (the whole conversation) and run.log.
+// limit), left.json (text indexes never filled), transcript.json (the whole conversation) and run.log.
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -87,6 +88,23 @@ int main(int argc, char* argv[]) {
     LossyRepairSession session(local);
     if (!session.valid()) { qCritical("The local repair does not reproduce this text."); return 2; }
 
+    int started = 0;
+    if (const auto start = option("--start"); !start.isEmpty()) {
+        QFile file(start);
+        if (!file.open(QIODevice::ReadOnly)) { qCritical("Cannot read the draft."); return 2; }
+        QStringList lines;
+        for (auto line : QString::fromUtf8(file.readAll()).split(u'\n')) {
+            if (line.endsWith(u'\r')) line.chop(1);
+            if (!line.trimmed().isEmpty()) lines << line;
+        }
+        if (lines.size() != session.paragraphs()) { qCritical("The draft has another number of paragraphs."); return 2; }
+        for (int n = 1; n <= session.paragraphs(); ++n) {
+            const auto edit = session.edit(n, session.display(n), lines[n - 1]);
+            if (!edit.ok) { qCritical().noquote() << "Draft paragraph" << n << edit.message.section(u'\n', 0, 0); return 2; }
+            started += edit.accepted;
+        }
+    }
+
     const bool raw = !args.contains("--no-raw");
     const auto shown = [&](const int first, const int last) {
         const auto text = session.read(first, last);
@@ -98,11 +116,12 @@ int main(int argc, char* argv[]) {
     const auto glossary = LossyGbkRecovery::glossary(local, 400);
     QJsonArray messages{
         QJsonObject{{"role", "system"}, {"content", System}},
-        QJsonObject{{"role", "user"}, {"content", QStringLiteral("The text has %1 paragraphs.%2%3\n\n%4").arg(QString::number(session.paragraphs()),
+        QJsonObject{{"role", "user"}, {"content", QStringLiteral("The text has %1 paragraphs.%2%3%4\n\n%5").arg(QString::number(session.paragraphs()),
+            started ? QStringLiteral(" Earlier independent attempts already filled the characters they agreed on; most are right, but correct those that make no sense, then fill the marks.") : QString(),
             raw ? QStringLiteral(" The raw line is the same paragraph as the damaged file shows it: letters such as ѧ are GBK byte pairs read as UTF-8.") : QString(),
             glossary.isEmpty() ? QString() : QStringLiteral(" Certain words that recur: ") + glossary.join(u' '), shown(1, session.paragraphs()))}}};
-    note(QStringLiteral("model %1, reasoning %2, raw %3, limits: %4 output, %5 input, %6 turns; marks: %7 partial, %8 lost")
-        .arg(configuration.model, reasoning, raw ? "yes" : "no").arg(maxOutput).arg(maxInput).arg(maxTurns).arg(session.remainingPartial()).arg(session.remainingLost()));
+    note(QStringLiteral("model %1, reasoning %2, raw %3, limits: %4 output, %5 input, %6 turns; marks: %7 partial, %8 lost; %9 from the draft")
+        .arg(configuration.model, reasoning, raw ? "yes" : "no").arg(maxOutput).arg(maxInput).arg(maxTurns).arg(session.remainingPartial()).arg(session.remainingLost()).arg(started));
 
     QNetworkAccessManager network;
     QElapsedTimer elapsed; elapsed.start();
@@ -187,7 +206,9 @@ int main(int argc, char* argv[]) {
         if (idle >= 6) { ending = "no progress"; break; }
         if (idle == 4) say(looked ? "Four replies without a written character. Write your best guesses with edit now." : "Nothing was written lately. Move on to another paragraph.");
     }
-    const bool saved = save("result.txt", session.text().toUtf8());
+    QJsonArray blanks;  // where result.txt holds only the local guess or □
+    for (const auto index : session.blanks()) blanks.append(index);
+    const bool saved = save("result.txt", session.text().toUtf8()) && save("left.json", QJsonDocument(blanks).toJson(QJsonDocument::Compact));
     note(QStringLiteral("ended: %1; %2 s; %3 turns; output %4, input %5 (cached %6); read %7, search %8, edit %9")
         .arg(ending).arg(elapsed.elapsed() / 1000).arg(turn).arg(usedOutput).arg(usedInput).arg(cached).arg(calls[0]).arg(calls[1]).arg(calls[2]) +
         QStringLiteral("; written %1, rejected %2, tool errors %3; consistent %4").arg(accepted).arg(rejected).arg(toolErrors).arg(session.consistent() ? "yes" : "NO"));
