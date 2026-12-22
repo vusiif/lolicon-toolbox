@@ -48,6 +48,7 @@ private:
     AppSettings* m_settings;
     ElaPushButton* m_analyze;
     ElaComboBox* m_mode;
+    ElaComboBox* m_attempts;
     ElaComboBox* m_reasoning;
     ElaPushButton* m_polish;
     ElaPushButton* m_review;

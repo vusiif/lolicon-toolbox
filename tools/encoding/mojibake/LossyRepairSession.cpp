@@ -249,6 +249,66 @@ LossyRepairSession::Edit LossyRepairSession::edit(const int paragraph, const QSt
     result.message = lines.join(u'\n');
     return result;
 }
+int LossyRepairSession::adopt(const QString& text) {
+    if (text.size() != m_recovery.text.size()) return static_cast<int>(text.size());
+    int rejected = 0;
+    for (int n = 1; n <= paragraphs(); ++n) {
+        const auto& p = m_paragraphs[n - 1];
+        rejected += edit(n, display(n), text.mid(p.begin, p.end - p.begin)).rejected;
+    }
+    return rejected;
+}
+LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts) {
+    const auto exact = [](const LossyRecovery& r, const qsizetype i) { return static_cast<CharEvidence>(r.evidence.at(i)) == CharEvidence::Exact; };
+    const auto aligned = [&](const LossyRecovery& a, const LossyRecovery& b) {
+        if (a.text.size() != b.text.size() || a.evidence.size() != a.text.size() || b.evidence.size() != b.text.size() || a.source != b.source) return false;
+        for (qsizetype i = 0; i < a.text.size(); ++i)
+            if (exact(a, i) != exact(b, i) || (exact(a, i) && a.text[i] != b.text[i])) return false;
+        return true;
+    };
+    // Where the damage hid how many characters were lost, recoveries differ in
+    // length. The largest group that lines up sets the length; the others are
+    // aligned to it like a model's free text.
+    std::vector<const LossyRecovery*> voters;
+    for (const auto& a : attempts) {
+        std::vector<const LossyRecovery*> group;
+        for (const auto& b : attempts) if (aligned(a, b)) group.push_back(&b);
+        if (group.size() > voters.size()) voters = std::move(group);
+    }
+    const auto& first = voters.empty() ? attempts.front() : *voters.front();
+    LossyRepairSession session(first);
+    if (attempts.size() < 2 || !session.valid()) return first;
+    QStringList texts;
+    for (const auto* v : voters) texts << v->text;
+    for (const auto& r : attempts) {
+        if (std::ranges::find(voters, &r) != voters.end() || r.source != first.source) continue;
+        if (auto text = LossyGbkRecovery::alignGuide(first, 0, first.text.size(), r.text); text.size() == first.text.size()) texts << std::move(text);
+    }
+    if (texts.size() < 2) return first;
+    const QChar mark(LossyGbkRecovery::UnknownMark);
+    QString voted = first.text;
+    for (qsizetype i = 0; i < voted.size(); ++i) {
+        if (exact(first, i)) continue;
+        qsizetype best = 0;
+        QChar chosen = mark;
+        for (const auto& text : texts) {
+            const QChar c = text[i];
+            if (c == mark || c == QChar(LossyGbkRecovery::GuideGap) || c.unicode() < 0x80) continue;
+            const auto votes = std::ranges::count_if(texts, [&](const QString& other) { return other[i] == c; });
+            if (votes > best) { best = votes; chosen = c; }
+        }
+        voted[i] = chosen;
+    }
+    const int rejected = session.adopt(voted);
+    if (!session.consistent()) return first;
+    auto result = session.recovery();
+    for (qsizetype i = 0; i < result.text.size(); ++i)
+        if (const auto e = static_cast<CharEvidence>(result.evidence.at(i)); e == CharEvidence::Guided || e == CharEvidence::Unknown)
+            result.evidence[i] = static_cast<char>(result.text[i] == mark ? CharEvidence::Unknown : CharEvidence::Guided);
+    result.count();
+    result.guideRejected = rejected;
+    return result;
+}
 QString LossyRepairSession::search(const int paragraph, const QString& quote) const {
     qsizetype at = -1;
     if (const auto error = locate(paragraph, quote, at); !error.isEmpty()) return error;

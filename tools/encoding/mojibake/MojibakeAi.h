@@ -120,6 +120,12 @@ public:
     void setUnitsEnabled(bool enabled) { setRefinementMode(enabled ? RefinementMode::MarkedUnits : RefinementMode::MarkedChunk); }
     void setRefinementMode(RefinementMode mode);
     RefinementMode refinementMode() const { return m_mode; }
+    // Whole sections only: ask for each section this many times and keep, per
+    // character, what most verified replies chose. Costs that many requests.
+    static constexpr int VoteAttempts = 3;
+    static constexpr int MaxAttempts = 5;
+    void setAttempts(int attempts);
+    int attempts() const { return m_mode == RefinementMode::WholeSection ? m_attempts : 1; }
     void cancel();
     void reset();  // cancel and forget any result
     bool hasResult() const { return !m_text.isEmpty(); }
@@ -133,12 +139,16 @@ public:
     int progress() const {
         if (m_reviewing) return m_reviewNext - (m_running.front() >= 0);
         if (m_polishing) return m_polishNext - (m_running.front() >= 0 || m_verifying > 0);
-        return m_done + m_failed;
+        if (attempts() == 1) return m_done + m_failed;
+        int replies = 0;
+        for (const auto& c : m_chunks)
+            if (c.needed) replies += c.state == Chunk::Done || c.state == Chunk::Failed ? attempts() : c.sent - c.active;
+        return replies;
     }
     int progressMaximum() const {
         if (m_reviewing) return static_cast<int>(m_reviewQueue.size());
         if (m_polishing) return static_cast<int>(m_polishQueue.size());
-        return m_needed;
+        return m_needed * attempts();
     }
 signals:
     void changed();
@@ -153,6 +163,11 @@ private:
         int answered = 0, wrongLength = 0;  // spans the model filled; fills of the wrong length
         int splitDepth = 0;
         bool outputLimited = false;
+        // One entry per verified reply, then the requests sent and those not yet settled.
+        std::vector<mojibake::LossyRecovery> replies;
+        int sent = 0, active = 0;
+        bool truncated = false;  // a reply hit the output limit: split if none succeeds
+        int voted = 0;           // replies combined into result
     };
     void dispatch();
     void dispatchReview();
@@ -164,6 +179,11 @@ private:
     void finishChunk(int service, const ai::Reply& reply);
     void failChunk(int service, const QString& error);
     void rememberReceived(int service);
+    // One request of a chunk ended, with a verified reply added to it or not.
+    void settleChunk(int index);
+    void settleIdleChunks();  // after the queue stopped: use the replies there are
+    void acceptChunk(int index, const mojibake::LossyRecovery& result);
+    static void suspendChunk(Chunk& chunk);  // back to the queue, keeping its verified replies
     bool splitChunk(int index);
     bool acceptsChunk(int index, const mojibake::LossyRecovery& result) const;
     void rebuild();
@@ -204,6 +224,7 @@ private:
     quint64 m_generation = 0, m_revision = 0;
     int m_done = 0, m_failed = 0, m_needed = 0, m_verifying = 0;
     int m_characters = 0;
+    int m_attempts = 1;
     int m_splits = 0, m_consecutiveFailures = 0, m_requests = 0;
     int m_reviewNext = 0, m_reviewChanged = 0;
     int m_polishNext = 0, m_polishChanged = 0, m_polishKept = 0;

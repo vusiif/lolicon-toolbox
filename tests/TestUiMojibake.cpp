@@ -225,6 +225,22 @@ void TestUi::lossyRecoveryWorkflow()
     auto* aiReasoning = page.findChild<ElaComboBox*>("mojibakeAiReasoning");
     auto* polish = page.findChild<ElaPushButton*>("mojibakeAiPolish");
     QVERIFY(aiMode && aiMode->isVisible() && aiMode->currentIndex() == 0);
+    // Asking three times and voting is offered, but only on request, and says what it costs.
+    {
+        auto* attempts = page.findChild<ElaComboBox*>("mojibakeAiAttempts");
+        const auto* hint = page.findChild<QLabel*>("mojibakeAiHint");
+        QVERIFY(attempts && attempts->isVisible() && attempts->currentIndex() == 0);
+        QCOMPARE(attempts->itemText(1), QString::fromUtf8("请求 3 次并投票"));
+        QVERIFY(!hint->text().contains(QString::fromUtf8("投票会")));
+        attempts->setCurrentIndex(1);
+        QVERIFY(hint->text().contains(QString::fromUtf8("约为 3 倍")));
+        QTRY_VERIFY2(hint->height() >= hint->heightForWidth(hint->width()), qPrintable(QStringLiteral("hint %1 px, needs %2").arg(hint->height()).arg(hint->heightForWidth(hint->width()))));  // not cut off
+        QVERIFY(testui::saveUiShot(&page, "mojibake-lossy-vote.png"));
+        aiMode->setCurrentIndex(1);
+        QVERIFY(!attempts->isVisible());
+        aiMode->setCurrentIndex(0);
+        attempts->setCurrentIndex(0);
+    }
     QVERIFY(aiReasoning && !aiReasoning->isVisible()); // unknown mock endpoint hides reasoning selector
     QVERIFY(polish && !polish->isVisible());
     // Expected results follow the configured model; only measured setups get figures.

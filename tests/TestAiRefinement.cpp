@@ -74,6 +74,8 @@ private slots:
     void wholeSectionProtocolAndDriftRecovery();
     void wholeSectionSplitsOnOutputLimit();
     void residualPolishImprovesAndGuardsRegression();
+    void sectionsAreVoted();
+    void voteSurvivesFailuresAndResumes();
 };
 void TestAiRefinement::boundedPlanning() {
     const auto local = fixture(150);
@@ -639,6 +641,106 @@ void TestAiRefinement::residualPolishImprovesAndGuardsRegression() {
     QCOMPARE(ai.text(), truth);
     QVERIFY(!ai.canPolish());
     QCOMPARE(ai.polishCount(), 0);
+}
+namespace {
+const QString VoteTruth = QStringLiteral("警察到达现场的时候，房间里的灯还开着。死者倒在书桌旁边，手里握着一支钢笔。");
+std::shared_ptr<const mojibake::LossyRecovery> voteFixture() {
+    QStringEncoder gbk("GBK", QStringConverter::Flag::Stateless);
+    const QByteArray bytes = gbk(VoteTruth);
+    return std::make_shared<const mojibake::LossyRecovery>(mojibake::LossyGbkRecovery::recover(
+        mojibake::LossyGbkRecovery::lossyUtf8(bytes, mojibake::Utf8Replacement::PerByte)));
+}
+QByteArray sectionReply(const QString& text) {
+    return TestHttpServer::wrap(QString::fromUtf8(QJsonDocument(QJsonObject{
+        {"status", "recovered"}, {"confidence", "medium"}, {"reason", "Test."}, {"recovered_text", text}}).toJson(QJsonDocument::Compact)));
+}
+}
+void TestAiRefinement::sectionsAreVoted() {
+    const auto local = voteFixture();
+    QVERIFY(local->success);
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    // Every reply leaves out another third of the lost characters.
+    server.onRequest = [&](const QByteArray&) {
+        QString text = VoteTruth;
+        for (qsizetype i = 0, lost = 0; i < text.size(); ++i)
+            if (static_cast<mojibake::CharEvidence>(local->evidence[i]) == mojibake::CharEvidence::Unknown && lost++ % 3 == server.requests % 3)
+                text[i] = QChar(mojibake::LossyGbkRecovery::UnknownMark);
+        server.response = sectionReply(text);
+    };
+    MojibakeAi ai(&settings);
+    QCOMPARE(ai.attempts(), 1);
+    ai.setAttempts(3);
+    QCOMPARE(ai.attempts(), 1);  // spans and chunks are never voted
+    ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    QCOMPARE(ai.attempts(), 3);
+    ai.refine(local);
+    QCOMPARE(ai.progressMaximum(), 3);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(server.requests, 3);
+    QCOMPARE(ai.text(), VoteTruth);
+    QCOMPARE(ai.progress(), 3);
+    QVERIFY(ai.explanation().join('\n').contains("Vote: 1 sections combine 3"));
+    QVERIFY(ai.status().contains("all 1 chunks"));
+    // One attempt again: the old result is dropped and one request is enough.
+    ai.setAttempts(1);
+    QVERIFY(!ai.hasResult());
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(server.requests, 4);
+}
+void TestAiRefinement::voteSurvivesFailuresAndResumes() {
+    const auto local = voteFixture();
+    QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
+    TestHttpServer server;
+    QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
+    MojibakeAi ai(&settings);
+    ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    ai.setAttempts(3);
+    // One empty reply and one that hands the damaged text back: the good one stands alone.
+    server.onRequest = [&](const QByteArray&) {
+        server.response = sectionReply(server.requests == 1 ? QString() : server.requests == 2 ? local->source : VoteTruth);
+    };
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(server.requests, 3);
+    QCOMPARE(ai.text(), VoteTruth);
+    QVERIFY(!ai.explanation().join('\n').contains("Vote:"));
+    // Nothing but the damaged text back: a failure, not a repair.
+    ai.reset();
+    server.onRequest = [&](const QByteArray&) { server.response = sectionReply(local->source); };
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(server.requests, 6);
+    QCOMPARE(ai.text(), local->text);
+    QVERIFY(ai.explanation().join('\n').contains("damaged text instead of a repair"));
+    // Truncated replies split the section once all of its attempts are back.
+    ai.reset();
+    server.onRequest = [&](const QByteArray&) { server.response = limitResponse(); };
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QVERIFY(server.requests > 9);
+    QCOMPARE(ai.text(), local->text);
+    // Cancelling keeps the verified replies; continuing asks only for the missing ones.
+    ai.reset();
+    const int before = server.requests;
+    server.onRequest = [&](const QByteArray&) {
+        server.hold = server.requests > before + 2;
+        server.response = sectionReply(VoteTruth);
+    };
+    ai.refine(local);
+    QTRY_COMPARE_WITH_TIMEOUT(ai.progress(), 2, 10000);
+    ai.cancel();
+    QVERIFY(!ai.busy());
+    server.hold = false;
+    server.onRequest = [&](const QByteArray&) { server.response = sectionReply(VoteTruth); };
+    const int sent = server.requests;
+    ai.refine(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 10000);
+    QCOMPARE(server.requests - sent, 1);
+    QCOMPARE(ai.text(), VoteTruth);
+    QVERIFY(ai.explanation().join('\n').contains("combine 3"));
 }
 }
 QTEST_GUILESS_MAIN(TestAiRefinement)

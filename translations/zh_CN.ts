@@ -1490,6 +1490,18 @@ Unavailable</source>
     </context>
     <context>
         <name>MojibakeAi</name>
+    <message>
+        <source>The AI returned the damaged text instead of a repair.</source>
+        <translation>AI 返回的仍是受损文本，没有修复。</translation>
+    </message>
+    <message>
+        <source>AI refinement by vote: %1 of %2 replies processed, %3 in progress, %4 s elapsed.</source>
+        <translation>AI 投票精修：已处理 %1/%2 份回复，%3 项进行中，已用 %4 秒。</translation>
+    </message>
+    <message>
+        <source>Vote: %1 sections combine %2 verified replies, keeping the character most of them chose.</source>
+        <translation>投票：%1 段由 %2 份通过校验的回复合并而成，每个字取多数回复的选择。</translation>
+    </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="408" />
             <source>Review cancelled. %1 chunks contain changes that passed replay.</source>
@@ -1753,6 +1765,18 @@ Unavailable</source>
     </context>
     <context>
         <name>MojibakePage</name>
+    <message>
+        <source>Ask once</source>
+        <translation>请求 1 次</translation>
+    </message>
+    <message>
+        <source>Ask %1 times and vote</source>
+        <translation>请求 %1 次并投票</translation>
+    </message>
+    <message>
+        <source>Voting asks for each section %1 times and keeps the character most replies chose, for about %1 times the requests and tokens. In our December 2026 tests with deepseek-flash it got about 1–4% more of all characters right.</source>
+        <translation>投票会把每段请求 %1 次，每个字取多数回复的选择，请求数和 token 用量约为 %1 倍。2026 年 12 月用 deepseek-flash 实测，全部字符的正确率约提高 1–4 个百分点。</translation>
+    </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="53" />
             <source>Review with readable context</source>

@@ -4,11 +4,12 @@
 // app's AI refinement and saves the verified text, ready for
 //   MOJIBAKE_CORPUS_GUIDES=<output> TestMojibakeCorpus lossyGbk
 //
-// RunAiRefinement <corpus dir> <output dir> [--no-context] [--rewrite | --section | --skeleton] [--only <document>] [--dump-first]
+// RunAiRefinement <corpus dir> <output dir> [--no-context] [--rewrite | --section | --skeleton] [--only <document>] [--dump-first] [--attempts <n>]
 // --rewrite asks for whole-chunk rewrites (the protocol before per-span fills).
 // --section uses whole-section alignment, the app's default mode.
 // --skeleton is --section with the certain characters decoded in the request
 // (experimental); the first request is saved next to the result.
+// --attempts asks for each whole section n times and votes per character.
 // [--model <id>] uses another model of the configured service, same key.
 // [--reasoning <off|low|high|max|on>] uses another reasoning setting.
 // Time and output tokens (reasoning included) are logged per document.
@@ -68,9 +69,10 @@ int main(int argc, char* argv[]) {
     ai.setSkeletonEnabled(skeleton);
     ai.setUnitsEnabled(units);
     if (section) ai.setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
+    if (const auto attempts = option("--attempts"); !attempts.isEmpty()) ai.setAttempts(attempts.toInt());
     if (!ai.configured()) { qCritical("No AI service is configured in the app."); return 2; }
     note("Model: " + ai.target() + (context ? " with context" : " without context") + (skeleton ? ", whole sections as skeleton" : section ? ", whole sections" : units ? ", per-span fills" : ", whole-chunk rewrite") +
-         ", reasoning: " + ai::AiService::effectiveReasoningOption(active->aiConfiguration()));
+         ", attempts: " + QString::number(ai.attempts()) + ", reasoning: " + ai::AiService::effectiveReasoningOption(active->aiConfiguration()));
     int failures = 0;
     for (const auto& document : corpus.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
         if (!only.isEmpty() && document != only) continue;

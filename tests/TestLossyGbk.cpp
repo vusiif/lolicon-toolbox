@@ -47,6 +47,8 @@ private slots:
     void fitsAndCandidates();
     void repairSessionChecksEdits();
     void repairSessionSearchFits();
+    void combinesAttemptsByVote();
+    void votesAcrossLengths();
     void detectsReplacementConvention();
     void analyzerOffersCandidate();
     void fileAnalysis();
@@ -357,6 +359,62 @@ void TestLossyGbk::repairSessionSearchFits() {
     }
     QVERIFY2(words >= 50, qPrintable(QString::number(words)));
     QVERIFY(session.search(1, QStringLiteral("没有这句")).startsWith("Error"));
+}
+void TestLossyGbk::combinesAttemptsByVote() {
+    const QString truth = QStringLiteral("警察到达现场的时候，房间里的灯还开着。\n死者倒在书桌旁边，手里握着一支钢笔。");
+    for (const auto convention : {Utf8Replacement::PerByte, Utf8Replacement::MaximalSubpart}) {
+        const QString damaged = LossyGbkRecovery::lossyUtf8(gbk(truth), convention);
+        const auto local = LossyGbkRecovery::recover(damaged);
+        QCOMPARE(local.text.size(), truth.size());
+        // Three attempts, each wrong in other places: a third of the lost characters are left out.
+        std::vector<LossyRecovery> attempts;
+        for (int n = 0; n < 3; ++n) {
+            LossyRepairSession session(local);
+            QString text = truth;
+            for (qsizetype i = 0, lost = 0; i < text.size(); ++i)
+                if (static_cast<CharEvidence>(local.evidence[i]) == CharEvidence::Unknown && lost++ % 3 == n) text[i] = QChar(LossyGbkRecovery::UnknownMark);
+            session.adopt(text);
+            QVERIFY(session.text() != truth);
+            attempts.push_back(session.recovery());
+        }
+        const auto voted = combineAttempts(attempts);
+        QCOMPARE(voted.text, truth);
+        QCOMPARE(LossyGbkRecovery::lossyUtf8(voted.bytes, convention), damaged);
+        QCOMPARE(voted.unknown, 0); QCOMPARE(voted.guided, local.unknown); QCOMPARE(voted.exact, local.exact);
+        // Two against one decides; alone or misaligned, the first stands.
+        const auto at = local.evidence.indexOf(static_cast<char>(CharEvidence::Partial));
+        QVERIFY(at >= 0);
+        auto odd = voted; odd.text[at] = u'一';
+        QCOMPARE(combineAttempts({odd, voted, voted}).text, truth);
+        QCOMPARE(combineAttempts({voted}).text, truth);
+        auto shorter = voted; shorter.text.chop(1); shorter.evidence.chop(1);
+        QCOMPARE(combineAttempts({voted, shorter}).text, truth);
+        QCOMPARE(combineAttempts({shorter, voted, odd, voted}).text, truth);  // the odd one out comes first
+        QVERIFY(shorter.text != truth);
+        // A majority for a character that contradicts the damage is not taken.
+        const auto contradicting = combineAttempts({voted, odd, odd});
+        QCOMPARE(LossyGbkRecovery::lossyUtf8(contradicting.bytes, convention), damaged);
+    }
+}
+void TestLossyGbk::votesAcrossLengths() {
+    // One U+FFFD can hide one to three bytes, so replays of different replies differ in length.
+    const QString truth = readFixture("lossy_gbk_prose.txt").left(600);
+    const QString damaged = damage(truth);
+    const auto local = LossyGbkRecovery::recover(damaged);
+    std::vector<LossyRecovery> attempts;
+    for (int n = 0; n < 3; ++n) {
+        QString reply = truth;
+        for (qsizetype i = n; i < reply.size(); i += 3) if (reply[i].unicode() >= 0x80) reply[i] = u'的';
+        attempts.push_back(LossyGbkRecovery::guided(damaged, LossyGbkRecovery::alignGuide(local, 0, local.text.size(), reply), local.replacement));
+        QVERIFY(attempts.back().success);
+    }
+    QVERIFY(attempts[0].text.size() != attempts[1].text.size() || attempts[1].text.size() != attempts[2].text.size());
+    const auto voted = combineAttempts(attempts);
+    QCOMPARE(LossyGbkRecovery::lossyUtf8(voted.bytes, voted.replacement), damaged);
+    double best = 0;
+    for (const auto& a : attempts) best = std::max(best, positional(a.text, truth));
+    const double score = positional(voted.text, truth);
+    QVERIFY2(score > best + 0.03, qPrintable(QStringLiteral("vote %1, best attempt %2").arg(score).arg(best)));
 }
 void TestLossyGbk::detectsReplacementConvention() {
     const auto truth = readFixture("lossy_gbk_prose.txt").left(300);

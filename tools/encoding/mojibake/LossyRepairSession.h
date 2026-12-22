@@ -28,10 +28,15 @@ public:
     Edit edit(int paragraph, const QString& oldText, const QString& newText);
     // Text indexes the model has not filled.
     [[nodiscard]] QList<qsizetype> blanks() const;
+    // Replace every blank and fill by text, which has the length of text(), as
+    // far as it fits; returns how many characters did not.
+    int adopt(const QString& text);
     [[nodiscard]] int remainingPartial() const;
     [[nodiscard]] int remainingLost() const;
     // The whole text: blanks hold the local guess where a byte survived, else □.
     [[nodiscard]] const QString& text() const { return m_recovery.text; }
+    // The recovery with the current text and bytes. Its evidence is the original one.
+    [[nodiscard]] const LossyRecovery& recovery() const { return m_recovery; }
     // The current bytes still reproduce the damaged text.
     [[nodiscard]] bool consistent() const;
 private:
@@ -51,4 +56,10 @@ private:
     std::vector<Paragraph> m_paragraphs;
     bool m_valid = false;
 };
+// One recovery from several independent ones of the same damaged text: each
+// character that lacks a byte is the one most of them chose, the earlier on a
+// tie, and □ only where none has any. The choice is checked against the damage;
+// a character that contradicts it keeps the first voter's. Recoveries of
+// another length are aligned first. attempts must not be empty.
+LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts);
 }

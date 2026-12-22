@@ -33,6 +33,7 @@
 #include <io.h>
 #endif
 #include "LossyGbkRecovery.h"
+#include "LossyRepairSession.h"
 using namespace mojibake;
 namespace {
 constexpr int UnitCharacters = 8;  // as MojibakeAi::UnitCharacters
@@ -147,6 +148,21 @@ int main(int argc, char* argv[]) {
         out << QStringLiteral("exact %1, partial %2, guided %3, unknown %4, rejected %5\n")
                    .arg(result.exact).arg(result.partial).arg(result.guided).arg(result.unknown).arg(result.guideRejected);
         out.flush();
+        return 0;
+    }
+    if (command == "vote" && a.size() >= 5) {
+        // vote <damaged> <output or -> <model text>...: align and replay each (saved as <output>.<n>), then combine them as the app does.
+        const auto l = load(a[2]);
+        std::vector<LossyRecovery> attempts;
+        for (qsizetype i = 4; i < a.size(); ++i) {
+            attempts.push_back(LossyGbkRecovery::guided(l.damaged, LossyGbkRecovery::alignGuide(l.r, 0, l.r.text.size(), readText(a[i])), l.r.replacement));
+            if (a[3] != "-") writeText(a[3] + QStringLiteral(".%1").arg(i - 3), attempts.back().text);
+            out << QStringLiteral("attempt %1: %2 characters (local %3), exact %4\n").arg(i - 3).arg(attempts.back().text.size()).arg(l.r.text.size()).arg(attempts.back().exact);
+        }
+        const auto voted = combineAttempts(attempts);
+        if (a[3] != "-") writeText(a[3], voted.text);
+        out << QStringLiteral("voted: %1 characters, unknown %2, rejected %3, consistent %4").arg(voted.text.size()).arg(voted.unknown).arg(voted.guideRejected)
+                   .arg(LossyGbkRecovery::lossyUtf8(voted.bytes, l.r.replacement) == l.damaged ? "yes" : "NO") << Qt::endl;
         return 0;
     }
     if (command == "score" && a.size() == 5) {

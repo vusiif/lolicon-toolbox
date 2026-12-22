@@ -32,6 +32,13 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard,
     m_mode->hide();
     m_ai->setRefinementMode(MojibakeAi::RefinementMode::WholeSection);
 
+    m_attempts = new ElaComboBox(hostCard);
+    m_attempts->setObjectName(objectPrefix + QLatin1String("AiAttempts"));
+    m_attempts->addItem({}, 1);
+    m_attempts->addItem({}, MojibakeAi::VoteAttempts);
+    m_attempts->setCurrentIndex(0);  // voting costs several times as much: never without being asked
+    m_attempts->hide();
+
     m_reasoning = new ElaComboBox(hostCard);
     m_reasoning->setObjectName(objectPrefix + QLatin1String("AiReasoning"));
     m_reasoning->hide();
@@ -60,6 +67,11 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard,
         m_ai->setRefinementMode(static_cast<MojibakeAi::RefinementMode>(m_mode->itemData(idx).toInt()));
         update(m_lastState);
     });
+    connect(m_attempts, &QComboBox::currentIndexChanged, this, [this](const int idx) {
+        if (idx < 0 || m_ai->busy()) return;
+        m_ai->setAttempts(m_attempts->itemData(idx).toInt());
+        update(m_lastState);
+    });
     connect(m_reasoning, &QComboBox::currentIndexChanged, this, [this](const int idx) {
         if (idx < 0 || m_ai->busy()) return;
         m_ai->setReasoningOption(m_reasoning->itemData(idx).toString());
@@ -77,6 +89,7 @@ MojibakeAiPanel::MojibakeAiPanel(const QString& objectPrefix, QWidget* hostCard,
 void MojibakeAiPanel::addPrimaryActions(QHBoxLayout* layout) {
     layout->addWidget(m_analyze);
     layout->addWidget(m_mode);
+    layout->addWidget(m_attempts);
     layout->addWidget(m_reasoning);
     layout->addWidget(m_cancel);
     layout->addWidget(m_received);
@@ -142,6 +155,9 @@ void MojibakeAiPanel::update(const State& state) {
     m_mode->setVisible(lossyTop && !state.analyzing);
     m_mode->setEnabled(!busy && !state.analyzing);
 
+    m_attempts->setVisible(lossyTop && !state.analyzing && m_ai->refinementMode() == MojibakeAi::RefinementMode::WholeSection);
+    m_attempts->setEnabled(!busy && !state.analyzing);
+
     syncReasoningCombo(reasoningOptions, selectedReasoning);
     m_reasoning->setVisible(configured && !state.analyzing && !reasoningOptions.isEmpty());
     m_reasoning->setEnabled(!busy && !state.analyzing);
@@ -162,6 +178,8 @@ void MojibakeAiPanel::update(const State& state) {
         QString hint = m_ai->refinementMode() == MojibakeAi::RefinementMode::WholeSection
             ? MojibakePage::tr("AI refinement sends the raw damaged text in %n section(s) to %1, three at a time, then realigns each reply to surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target())
             : MojibakePage::tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
+        if (m_ai->attempts() > 1)
+            hint += '\n' + MojibakePage::tr("Voting asks for each section %1 times and keeps the character most replies chose, for about %1 times the requests and tokens. In our December 2026 tests with deepseek-flash it got about 1–4% more of all characters right.").arg(m_ai->attempts());
         hint += '\n' + m_ai->consumptionEstimate(state.lossy);
         if (!reasoningNote.isEmpty()) hint += '\n' + reasoningNote;
         if (const auto warning = MojibakeAi::heavyDamageWarning(*state.lossy); !warning.isEmpty())
@@ -184,5 +202,7 @@ void MojibakeAiPanel::retranslate() {
     m_cancel->setText(MojibakePage::tr("Cancel AI"));
     m_mode->setItemText(0, MojibakePage::tr("Whole-section alignment (recommended)"));
     m_mode->setItemText(1, MojibakePage::tr("Span-by-span fills (legacy)"));
+    m_attempts->setItemText(0, MojibakePage::tr("Ask once"));
+    m_attempts->setItemText(1, MojibakePage::tr("Ask %1 times and vote").arg(MojibakeAi::VoteAttempts));
     m_reasoningOptions.clear();
 }
