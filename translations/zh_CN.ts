@@ -1635,9 +1635,32 @@ Unavailable</source>
             <translation>AI 回答了 %2 个受损片段中的 %1 个；有 %3 个回答字数不对，未被采用。</translation>
         </message>
         <message>
-            <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="496" />
-            <source>Heavy damage: %1% of the characters lost every byte. Lost characters cannot be proven from bytes and results vary sharply by model tier: lightweight or non-reasoning models rarely restore fully lost spans accurately, while stronger reasoning models with whole-section alignment recover more context but still produce guesses rather than verified originals.</source>
-            <translation>损坏严重：%1% 的字符已丢失全部字节。全丢字无法由字节证实，修复效果高度取决于模型能力：轻量或未开启思考的模型很少能准确补回全丢片段，较强推理模型配合整段对齐能恢复更多语境，但补全结果仍是语义猜测而非核实原文。</translation>
+            <source>Heavy damage: %1% of the characters lost every byte. They cannot be proven from bytes, so whatever AI fills in is a guess, not the verified original.</source>
+            <translation>损坏严重：%1% 的字符已丢失全部字节。这些字无法由字节证实，AI 补上的只是猜测，不是核实过的原文。</translation>
+        </message>
+        <message>
+            <source>Expected result: with reasoning off, this model restored under 10% of fully lost characters in our tests. Turn reasoning on for heavily damaged text.</source>
+            <translation>效果预期：实测中，该模型关闭思考时补对的全丢字不到 10%。重损文本建议开启思考。</translation>
+        </message>
+        <message>
+            <source>Expected result: in our tests this model did clearly better with whole-section alignment than with span-by-span fills. Switch the mode above for heavily damaged text.</source>
+            <translation>效果预期：实测中，该模型用「整段语义对齐」明显好于逐段填空。重损文本建议在上方切换模式。</translation>
+        </message>
+        <message>
+            <source>Expected result: in our tests on heavily damaged text, this model with low reasoning and whole-section alignment restored about 40–48% of fully lost characters and 75–83% of partly damaged ones. Little-known texts scored lower.</source>
+            <translation>效果预期：在重损文本实测中，该模型以低思考强度配合整段语义对齐，补对了约 40–48% 的全丢字和 75–83% 的半损字；冷门文本的效果更低。</translation>
+        </message>
+        <message>
+            <source>Expected result: in our tests on heavily damaged text, this model was barely better than the local reconstruction and restored under 10% of fully lost characters. A stronger reasoning model is a better choice here.</source>
+            <translation>效果预期：在重损文本实测中，该模型与本地重建相差无几，补对的全丢字不到 10%。这类文本建议换用更强的推理模型。</translation>
+        </message>
+        <message>
+            <source>Expected result: in our tests on heavily damaged text, this model often used up its output limit before answering. A run may cost many tokens and return nothing.</source>
+            <translation>效果预期：在重损文本实测中，该模型常在作答前就用尽输出上限，可能消耗大量 token 却没有结果。</translation>
+        </message>
+        <message>
+            <source>Expected result: this setup has not been measured. Lightweight or non-reasoning models rarely restore fully lost characters; stronger reasoning models with whole-section alignment recover more.</source>
+            <translation>效果预期：当前配置尚未实测。轻量或不思考的模型很少能补对全丢字；较强的推理模型配合整段语义对齐，能恢复得更多。</translation>
         </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="506" />

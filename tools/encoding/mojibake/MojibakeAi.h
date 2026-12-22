@@ -85,13 +85,15 @@ public:
     // just readable text length, and only cut at independent source spans.
     static std::vector<mojibake::LossySpan> refinementChunks(const mojibake::LossyRecovery& local);
     static std::vector<mojibake::LossySpan> sectionChunks(const mojibake::LossyRecovery& local);
-    // Share of characters with no surviving byte from which AI refinement is not
-    // worth its cost. Measured on the corpus (about 45% lost, tests/DiagnoseAiRefinement):
-    // mimo-v2.6-pro and -flash guessed about 4% of lost characters right and
-    // picked partly damaged ones no better than the local word model.
+    // Share of characters with no surviving byte from which the result depends
+    // mostly on the model, so the AI hint warns and says what to expect of it.
     static constexpr double HeavyLoss = 0.2;
     // A warning for the AI hint when local is that damaged, otherwise empty.
     static QString heavyDamageWarning(const mojibake::LossyRecovery& local);
+    // What to expect of the configured model on heavily damaged text. Figures come
+    // from this project's corpus runs (docs/Mojibake-Lossy-Improvement-Plan.md);
+    // a model or endpoint that was not measured gets the general statement.
+    static QString modelExpectation(const ai::Configuration& config, RefinementMode mode);
     // Provider-adaptive reasoning latency/cost hint for the current configuration.
     static QString reasoningHint(const ai::Configuration& config);
     void suggest(const QString& original, const QList<mojibake::Candidate>& candidates, bool possibleLoss);

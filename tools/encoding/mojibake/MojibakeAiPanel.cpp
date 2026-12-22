@@ -164,7 +164,8 @@ void MojibakeAiPanel::update(const State& state) {
             : MojibakePage::tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
         hint += '\n' + m_ai->consumptionEstimate(state.lossy);
         if (!reasoningNote.isEmpty()) hint += '\n' + reasoningNote;
-        if (const auto warning = MojibakeAi::heavyDamageWarning(*state.lossy); !warning.isEmpty()) hint += '\n' + warning;
+        if (const auto warning = MojibakeAi::heavyDamageWarning(*state.lossy); !warning.isEmpty())
+            hint += '\n' + warning + '\n' + MojibakeAi::modelExpectation(config, m_ai->refinementMode());
         m_hint->setText(hint);
     } else {
         QString hint = state.nonLossyHint;

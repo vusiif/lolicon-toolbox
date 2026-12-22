@@ -496,10 +496,25 @@ QString MojibakeAi::heavyDamageWarning(const LossyRecovery& local) {
     if (local.text.isEmpty()) return {};
     const double lost = static_cast<double>(local.unknown) / static_cast<double>(local.text.size());
     if (lost < HeavyLoss) return {};
-    return tr("Heavy damage: %1% of the characters lost every byte. Lost characters cannot be proven from bytes and results vary "
-              "sharply by model tier: lightweight or non-reasoning models rarely restore fully lost spans accurately, while "
-              "stronger reasoning models with whole-section alignment recover more context but still produce guesses rather than "
-              "verified originals.").arg(qRound(100 * lost));
+    return tr("Heavy damage: %1% of the characters lost every byte. They cannot be proven from bytes, so whatever AI fills in is a guess, not the verified original.").arg(qRound(100 * lost));
+}
+QString MojibakeAi::modelExpectation(const ai::Configuration& config, const RefinementMode mode) {
+    const auto model = config.model.trimmed().toLower();
+    // Empty unless the endpoint's reasoning control is known, so a measured
+    // model behind an unknown gateway is not promised the measured result.
+    const auto reasoning = ai::AiService::effectiveReasoningOption(config);
+    if (model == QLatin1String("deepseek-flash") && !reasoning.isEmpty()) {
+        if (reasoning == QLatin1String("off"))
+            return tr("Expected result: with reasoning off, this model restored under 10% of fully lost characters in our tests. Turn reasoning on for heavily damaged text.");
+        if (mode != RefinementMode::WholeSection)
+            return tr("Expected result: in our tests this model did clearly better with whole-section alignment than with span-by-span fills. Switch the mode above for heavily damaged text.");
+        return tr("Expected result: in our tests on heavily damaged text, this model with low reasoning and whole-section alignment restored about 40–48% of fully lost characters and 75–83% of partly damaged ones. Little-known texts scored lower.");
+    }
+    if (model == QLatin1String("mimo-v2.6-flash") || model == QLatin1String("mimo-v2.6-pro"))
+        return tr("Expected result: in our tests on heavily damaged text, this model was barely better than the local reconstruction and restored under 10% of fully lost characters. A stronger reasoning model is a better choice here.");
+    if (model == QLatin1String("glm-5.3-flash") && !reasoning.isEmpty())
+        return tr("Expected result: in our tests on heavily damaged text, this model often used up its output limit before answering. A run may cost many tokens and return nothing.");
+    return tr("Expected result: this setup has not been measured. Lightweight or non-reasoning models rarely restore fully lost characters; stronger reasoning models with whole-section alignment recover more.");
 }
 QString MojibakeAi::reasoningHint(const ai::Configuration& config) {
     const auto options = ai::AiService::reasoningEfforts(config);

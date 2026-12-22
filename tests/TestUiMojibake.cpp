@@ -227,6 +227,26 @@ void TestUi::lossyRecoveryWorkflow()
     QVERIFY(aiMode && aiMode->isVisible() && aiMode->currentIndex() == 0);
     QVERIFY(aiReasoning && !aiReasoning->isVisible()); // unknown mock endpoint hides reasoning selector
     QVERIFY(polish && !polish->isVisible());
+    // Expected results follow the configured model; only measured setups get figures.
+    {
+        using Mode = MojibakeAi::RefinementMode;
+        const auto hint = page.findChild<QLabel*>("mojibakeAiHint");
+        QVERIFY(hint->text().contains(QString::fromUtf8("尚未实测")));
+        const auto expect = [](const char* url, const char* model, const bool thinking, const Mode mode, const char* effort = "low") {
+            return MojibakeAi::modelExpectation({.baseUrl = url, .model = model, .thinking = thinking, .reasoningEffort = effort}, mode);
+        };
+        const auto measured = QString::fromUtf8("40–48%");
+        QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", true, Mode::WholeSection).contains(measured));
+        QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", true, Mode::MarkedUnits).contains(QString::fromUtf8("整段语义对齐")));
+        QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", false, Mode::WholeSection).contains(QString::fromUtf8("关闭思考")));
+        QVERIFY(expect("https://api.xiaomimimo.com/v1", "mimo-v2.6-flash", true, Mode::WholeSection).contains("10%"));
+        QVERIFY(expect("https://open.bigmodel.cn/api/paas/v4", "glm-5.3-flash", false, Mode::WholeSection).contains(QString::fromUtf8("输出上限")));
+        const auto unmeasured = expect("https://example.com/v1", "unknown", false, Mode::WholeSection);
+        QVERIFY(unmeasured.contains(QString::fromUtf8("尚未实测")));
+        QCOMPARE(expect("https://example.com/v1", "deepseek-flash", true, Mode::WholeSection), unmeasured);
+        QCOMPARE(expect("https://api.deepseek.com", "deepseek-other", true, Mode::WholeSection), unmeasured);
+        QCOMPARE(expect("https://api.xiaomimimo.com/v1", "mimo-v2.6-pro-ultraspeed", true, Mode::WholeSection), unmeasured);
+    }
     // Verify reasoning hints across provider tiers without network calls.
     QVERIFY(MojibakeAi::reasoningHint({.baseUrl = "https://example.com/v1", .model = "unknown"}).isEmpty());
     QVERIFY(MojibakeAi::reasoningHint({.baseUrl = "https://api.deepseek.com", .model = "deepseek-flash", .thinking = false}).contains(QString::fromUtf8("思考已关闭")));
