@@ -51,11 +51,15 @@ struct EvalContext {
     const EvalOptions& options;
     const QDate today;
     const QHash<QString, Value>& variables;
+    const QHash<QString, UserFunction>& functions;
     const QHash<QString, double>& unitsPerUsd;
     const QList<LineResult>& previousLines;
     const std::optional<Value>& lastValid;
     const QList<Value>& blockValues;
+    const QList<Value>* tableColumnValues = nullptr;
+    int callDepth = 0;
     bool usedBlockSummary = false;
+    bool usedColSummary = false;
 };
 
 class ExprEvaluator {
@@ -94,7 +98,7 @@ private:
     bool isTargetUnitToken(const Token& tok) const {
         if (tok.kind == TokenKind::Identifier) {
             return UnitRegistry::lookupUnit(tok.text).has_value()
-                || UnitRegistry::lookupCurrencyCode(tok.text).has_value();
+                || UnitRegistry::lookupCurrencyCode(tok.text, &m_ctx.unitsPerUsd).has_value();
         }
         if (tok.kind == TokenKind::Convert && tok.text.compare(QLatin1String("in"), Qt::CaseInsensitive) == 0) {
             return true; // "in" = inches as conversion target
@@ -105,7 +109,7 @@ private:
     Value applyConvert(const Value& lhs, const QString& targetTok) {
         if (lhs.isError()) return lhs;
         if (lhs.kind == ValueKind::Currency) {
-            auto code = UnitRegistry::lookupCurrencyCode(targetTok);
+            auto code = UnitRegistry::lookupCurrencyCode(targetTok, &m_ctx.unitsPerUsd);
             if (!code) {
                 return Value::makeError(QStringLiteral("Unknown target currency: %1").arg(targetTok));
             }
@@ -528,7 +532,7 @@ private:
                         continue;
                     }
                     // Check currency suffix
-                    if (auto cur = UnitRegistry::lookupCurrencyCode(tokText)) {
+                    if (auto cur = UnitRegistry::lookupCurrencyCode(tokText, &m_ctx.unitsPerUsd)) {
                         advance();
                         v = Value::makeCurrency(v.number, *cur);
                         continue;
@@ -546,32 +550,100 @@ private:
         return v;
     }
 
-    Value evalBlockAggregate(bool isAvg) {
-        m_ctx.usedBlockSummary = true;
-        if (m_ctx.blockValues.isEmpty()) {
+    Value evalValuesAggregate(const QList<Value>& values, bool isAvg) {
+        if (values.isEmpty()) {
             return Value::makeNumber(0.0);
         }
-        Value acc = m_ctx.blockValues.first();
-        for (int i = 1; i < m_ctx.blockValues.size(); ++i) {
-            Value next = addSubValues(acc, m_ctx.blockValues.at(i), true);
+        Value acc = values.first();
+        for (int i = 1; i < values.size(); ++i) {
+            Value next = addSubValues(acc, values.at(i), true);
             if (next.isError()) {
-                // Fallback to dimensionless sum when block mixes incompatible units
-                double sum = rawNumeric(m_ctx.blockValues.first());
-                for (int j = 1; j < m_ctx.blockValues.size(); ++j) {
-                    sum += rawNumeric(m_ctx.blockValues.at(j));
+                double sum = rawNumeric(values.first());
+                for (int j = 1; j < values.size(); ++j) {
+                    sum += rawNumeric(values.at(j));
                 }
-                if (isAvg) sum /= static_cast<double>(m_ctx.blockValues.size());
+                if (isAvg) sum /= static_cast<double>(values.size());
                 return Value::makeNumber(sum);
             }
             acc = next;
         }
         if (isAvg) {
-            acc.number /= static_cast<double>(m_ctx.blockValues.size());
+            acc.number /= static_cast<double>(values.size());
         }
         return acc;
     }
 
+    Value evalBlockAggregate(bool isAvg) {
+        m_ctx.usedBlockSummary = true;
+        return evalValuesAggregate(m_ctx.blockValues, isAvg);
+    }
+
+    Value evalColAggregate(bool isAvg) {
+        m_ctx.usedColSummary = true;
+        m_ctx.usedBlockSummary = true;
+        if (m_ctx.tableColumnValues) {
+            return evalValuesAggregate(*m_ctx.tableColumnValues, isAvg);
+        }
+        return evalValuesAggregate(m_ctx.blockValues, isAvg);
+    }
+
+    Value evalUserFunction(const UserFunction& ufn, const QList<Value>& args) {
+        constexpr int kMaxCallDepth = 16;
+        if (m_ctx.callDepth >= kMaxCallDepth) {
+            return Value::makeError(QStringLiteral("Recursion depth exceeded in %1()").arg(ufn.name));
+        }
+        if (args.size() != ufn.params.size()) {
+            return Value::makeError(QStringLiteral("%1() expects %2 argument(s), got %3")
+                                        .arg(ufn.name)
+                                        .arg(ufn.params.size())
+                                        .arg(args.size()));
+        }
+
+        QHash<QString, Value> localVars = m_ctx.variables;
+        for (int i = 0; i < ufn.params.size(); ++i) {
+            localVars.insert(ufn.params.at(i), args.at(i));
+        }
+        QSet<QString> localVarNames;
+        for (auto it = localVars.constBegin(); it != localVars.constEnd(); ++it) {
+            localVarNames.insert(it.key());
+        }
+        QSet<QString> funcNames;
+        for (auto it = m_ctx.functions.constBegin(); it != m_ctx.functions.constEnd(); ++it) {
+            funcNames.insert(it.key());
+        }
+
+        const QList<Token> rawTokens = NoteCalcParser::tokenize(ufn.body, localVarNames, funcNames, &m_ctx.unitsPerUsd);
+        QList<Token> exprTokens;
+        exprTokens.reserve(rawTokens.size());
+        for (const auto& t : rawTokens) {
+            if (t.kind != TokenKind::Noise) exprTokens.push_back(t);
+        }
+        if (exprTokens.size() <= 1) {
+            return Value::makeError(QStringLiteral("Empty body in %1()").arg(ufn.name));
+        }
+
+        EvalContext childCtx{
+            m_ctx.options,
+            m_ctx.today,
+            localVars,
+            m_ctx.functions,
+            m_ctx.unitsPerUsd,
+            m_ctx.previousLines,
+            m_ctx.lastValid,
+            m_ctx.blockValues,
+            m_ctx.tableColumnValues,
+            m_ctx.callDepth + 1,
+            false,
+            false
+        };
+        ExprEvaluator childEval(exprTokens, childCtx);
+        return childEval.parseAll();
+    }
+
     Value evalFunctionCall(const QString& name, const QList<Value>& args) {
+        if (auto userIt = m_ctx.functions.find(name); userIt != m_ctx.functions.end()) {
+            return evalUserFunction(*userIt, args);
+        }
         const QString fn = name.toLower();
 
         if (fn == QLatin1String("workdays")) {
@@ -830,6 +902,16 @@ private:
         if (tok.kind == TokenKind::BlockAvg) {
             advance();
             return evalBlockAggregate(true);
+        }
+
+        if (tok.kind == TokenKind::ColSum) {
+            advance();
+            return evalColAggregate(false);
+        }
+
+        if (tok.kind == TokenKind::ColAvg) {
+            advance();
+            return evalColAggregate(true);
         }
 
         if (tok.kind == TokenKind::Identifier) {
@@ -1157,14 +1239,21 @@ DocumentSummary NoteCalcEngine::computeSummary(const QList<LineResult>& lines,
 DocumentResult NoteCalcEngine::evaluateDocument(const QString& text, const EvalOptions& options) {
     DocumentResult doc;
     doc.currencyUnitsPerUsd = UnitRegistry::defaultCurrencyUnitsPerUsd();
+    for (auto it = options.baseCurrencyUnitsPerUsd.constBegin(); it != options.baseCurrencyUnitsPerUsd.constEnd(); ++it) {
+        if (std::isfinite(it.value()) && it.value() > 0.0) {
+            doc.currencyUnitsPerUsd.insert(it.key(), it.value());
+        }
+    }
 
     const QDate today = options.referenceDate.isValid() ? options.referenceDate : QDate::currentDate();
     const QStringList rawLines = text.split(QLatin1Char('\n'));
     doc.lines.reserve(rawLines.size());
 
     QSet<QString> definedVarNames;
+    QSet<QString> definedFuncNames;
     std::optional<Value> lastValid;
     QList<Value> currentBlock;
+    QHash<int, QList<Value>> tableColumns;
 
     for (int i = 0; i < rawLines.size(); ++i) {
         LineResult lr;
@@ -1173,7 +1262,11 @@ DocumentResult NoteCalcEngine::evaluateDocument(const QString& text, const EvalO
         QString raw = rawLines.at(i);
         if (raw.endsWith(QLatin1Char('\r'))) raw.chop(1);
 
-        const ParsedLineHeader header = NoteCalcParser::classifyLine(raw);
+        const ParsedLineHeader header = NoteCalcParser::classifyLine(raw, &doc.currencyUnitsPerUsd);
+        if (header.kind != ParsedLineHeader::Kind::TableRow && header.kind != ParsedLineHeader::Kind::TableSeparator) {
+            tableColumns.clear();
+        }
+
         if (header.kind == ParsedLineHeader::Kind::Blank) {
             currentBlock.clear();
             doc.lines.push_back(std::move(lr));
@@ -1184,6 +1277,23 @@ DocumentResult NoteCalcEngine::evaluateDocument(const QString& text, const EvalO
             if (raw.trimmed().startsWith(QLatin1Char('#'))) {
                 currentBlock.clear();
             }
+            doc.lines.push_back(std::move(lr));
+            continue;
+        }
+        if (header.kind == ParsedLineHeader::Kind::TableSeparator) {
+            lr.isTableRow = true;
+            doc.lines.push_back(std::move(lr));
+            continue;
+        }
+        if (header.kind == ParsedLineHeader::Kind::FunctionDefinition) {
+            lr.isFunctionDefinition = true;
+            const UserFunction& fn = header.functionDef;
+            doc.functions.insert(fn.name, fn);
+            definedFuncNames.insert(fn.name);
+            lr.formatted = QStringLiteral("fn %1(%2)").arg(fn.name, fn.params.join(QStringLiteral(", ")));
+            lr.copyText = lr.formatted;
+            lr.tooltip = QStringLiteral("fn %1(%2) = %3").arg(fn.name, fn.params.join(QStringLiteral(", ")), fn.body);
+            lr.hasResult = true;
             doc.lines.push_back(std::move(lr));
             continue;
         }
@@ -1209,11 +1319,129 @@ DocumentResult NoteCalcEngine::evaluateDocument(const QString& text, const EvalO
             doc.lines.push_back(std::move(lr));
             continue;
         }
+        if (header.kind == ParsedLineHeader::Kind::TableRow) {
+            lr.isTableRow = true;
+            QHash<QString, Value> rowVars = doc.variables;
+            QSet<QString> rowVarNames = definedVarNames;
+            QStringList formulaDisplays;
+            std::optional<Value> lastFormulaVal;
+            std::optional<Value> lastDataVal;
+            QString formulaError;
+            bool rowUsedSummary = false;
+
+            for (int c = 0; c < header.tableCells.size(); ++c) {
+                const QString cell = header.tableCells.at(c).trimmed();
+                if (cell.isEmpty()) continue;
+
+                const bool isFormula = cell.startsWith(QLatin1Char('='));
+                const QString cellExpr = isFormula ? cell.mid(1).trimmed() : cell;
+                if (cellExpr.isEmpty()) continue;
+
+                const QList<Token> rawTokens = NoteCalcParser::tokenize(
+                    cellExpr, rowVarNames, definedFuncNames, &doc.currencyUnitsPerUsd);
+                QList<Token> exprTokens;
+                exprTokens.reserve(rawTokens.size());
+                for (const auto& t : rawTokens) {
+                    if (t.kind != TokenKind::Noise) exprTokens.push_back(t);
+                }
+                if (exprTokens.size() <= 1) continue;
+
+                // Non-formula table cells (without leading '=') are treated as data only when they
+                // contain an explicit number, date, or currency symbol, preventing header words like
+                // "Subtotal" / "Total" / "Average" from triggering block aggregates.
+                if (!isFormula) {
+                    bool hasLiteralValue = false;
+                    for (const auto& t : exprTokens) {
+                        if (t.kind == TokenKind::Number || t.kind == TokenKind::DateLiteral
+                            || t.kind == TokenKind::PrefixCurrency) {
+                            hasLiteralValue = true;
+                            break;
+                        }
+                    }
+                    if (!hasLiteralValue) continue;
+                }
+
+                const QList<Value>& colHistory = tableColumns[c];
+                EvalContext cellCtx{
+                    options,
+                    today,
+                    rowVars,
+                    doc.functions,
+                    doc.currencyUnitsPerUsd,
+                    doc.lines,
+                    lastValid,
+                    isFormula ? colHistory : currentBlock,
+                    &colHistory,
+                    0,
+                    false,
+                    false
+                };
+                ExprEvaluator cellEval(exprTokens, cellCtx);
+                const Value val = cellEval.parseAll();
+
+                if (val.isError()) {
+                    if (isFormula && formulaError.isEmpty()) {
+                        formulaError = val.error;
+                    }
+                    continue;
+                }
+                if (!val.isValidValue()) continue;
+
+                const QString colKey1 = QStringLiteral("col%1").arg(c + 1);
+                const QString colKey2 = QStringLiteral("c%1").arg(c + 1);
+                rowVars.insert(colKey1, val);
+                rowVars.insert(colKey2, val);
+                rowVarNames.insert(colKey1);
+                rowVarNames.insert(colKey2);
+
+                if (val.isNumericLike() && !cellCtx.usedBlockSummary && !cellCtx.usedColSummary) {
+                    tableColumns[c].push_back(val);
+                }
+                if (isFormula) {
+                    formulaDisplays.push_back(formatValue(val, options));
+                    lastFormulaVal = val;
+                    if (cellCtx.usedBlockSummary || cellCtx.usedColSummary) rowUsedSummary = true;
+                } else {
+                    lastDataVal = val;
+                }
+            }
+
+            if (!formulaError.isEmpty()) {
+                lr.isError = true;
+                lr.value = Value::makeError(formulaError);
+                lr.formatted = formulaError;
+                lr.tooltip = formulaError;
+            } else if (lastFormulaVal.has_value()) {
+                lr.hasResult = true;
+                lr.value = *lastFormulaVal;
+                lr.formatted = formulaDisplays.join(QStringLiteral(" · "));
+                lr.copyText = formatValue(*lastFormulaVal, options);
+                lr.tooltip = formatTooltip(*lastFormulaVal, options);
+                lr.isBlockSummary = rowUsedSummary;
+                lastValid = *lastFormulaVal;
+                if (lastFormulaVal->isNumericLike() && !rowUsedSummary) {
+                    currentBlock.push_back(*lastFormulaVal);
+                }
+            } else if (lastDataVal.has_value()) {
+                lr.hasResult = true;
+                lr.value = *lastDataVal;
+                lr.formatted = formatValue(*lastDataVal, options);
+                lr.copyText = lr.formatted;
+                lr.tooltip = formatTooltip(*lastDataVal, options);
+                lastValid = *lastDataVal;
+                if (lastDataVal->isNumericLike()) {
+                    currentBlock.push_back(*lastDataVal);
+                }
+            }
+            doc.lines.push_back(std::move(lr));
+            continue;
+        }
 
         lr.assignedVar = header.assignedVar;
         lr.labelPrefix = header.labelPrefix;
 
-        const QList<Token> rawTokens = NoteCalcParser::tokenize(header.expressionText, definedVarNames);
+        const QList<Token> rawTokens = NoteCalcParser::tokenize(
+            header.expressionText, definedVarNames, definedFuncNames, &doc.currencyUnitsPerUsd);
         QList<Token> exprTokens;
         exprTokens.reserve(rawTokens.size());
         for (const auto& t : rawTokens) {
@@ -1228,7 +1456,20 @@ DocumentResult NoteCalcEngine::evaluateDocument(const QString& text, const EvalO
             continue;
         }
 
-        EvalContext ctx{options, today, doc.variables, doc.currencyUnitsPerUsd, doc.lines, lastValid, currentBlock, false};
+        EvalContext ctx{
+            options,
+            today,
+            doc.variables,
+            doc.functions,
+            doc.currencyUnitsPerUsd,
+            doc.lines,
+            lastValid,
+            currentBlock,
+            nullptr,
+            0,
+            false,
+            false
+        };
         ExprEvaluator evaluator(exprTokens, ctx);
         Value val = evaluator.parseAll();
 

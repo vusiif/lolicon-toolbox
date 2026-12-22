@@ -126,6 +126,20 @@ struct EvalOptions {
     int precision = -1; // -1 = auto (12 significant digits, trimmed)
     bool thousandsSeparator = true;
     QDate referenceDate; // Invalid -> QDate::currentDate()
+    QHash<QString, double> baseCurrencyUnitsPerUsd; // Optional live/cached rates merged over defaults
+};
+
+struct UserFunction {
+    QString name;
+    QStringList params;
+    QString body;
+};
+
+struct ExchangeRateCache {
+    QHash<QString, double> unitsPerUsd;
+    QString source;
+    QString updatedAtIso;
+    bool isLive = false;
 };
 
 struct RateRule {
@@ -144,6 +158,8 @@ struct LineResult {
     QString labelPrefix;
     bool isCommentOrHeading = false;
     bool isRateDefinition = false;
+    bool isFunctionDefinition = false;
+    bool isTableRow = false;
     bool isBlockSummary = false;
     bool hasResult = false;
     bool isError = false;
@@ -165,6 +181,7 @@ struct DocumentResult {
     QList<LineResult> lines;
     DocumentSummary summary;
     QHash<QString, Value> variables;
+    QHash<QString, UserFunction> functions;
     QHash<QString, double> currencyUnitsPerUsd;
 };
 
@@ -184,3 +201,5 @@ struct NotebookState {
 };
 
 } // namespace notecalc
+
+Q_DECLARE_METATYPE(notecalc::ExchangeRateCache)

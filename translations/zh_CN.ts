@@ -13160,5 +13160,37 @@ Unavailable</source>
             <source>Quick Scratchpad</source>
             <translation>日常自由草稿</translation>
         </message>
+        <message>
+            <source>Functions &amp; Table Sheet</source>
+            <translation>自定义函数与表格</translation>
+        </message>
+        <message>
+            <source>Refresh Rates</source>
+            <translation>刷新实时汇率</translation>
+        </message>
+        <message>
+            <source>Refreshing...</source>
+            <translation>正在刷新...</translation>
+        </message>
+        <message>
+            <source>Refreshing live exchange rates...</source>
+            <translation>正在刷新实时汇率...</translation>
+        </message>
+        <message>
+            <source>Updated %1 live currencies (%2)</source>
+            <translation>已更新 %1 种实时货币汇率（%2）</translation>
+        </message>
+        <message>
+            <source>Rate refresh failed (%1); using cached/offline rates</source>
+            <translation>汇率刷新失败（%1），继续使用缓存或离线基准汇率</translation>
+        </message>
+        <message>
+            <source>Live rates (%1 currencies, %2) · Override inline with &quot;1 USD = 7.25 CNY&quot; · Click any result to copy</source>
+            <translation>实时汇率（%1 种货币，%2）· 页内可用 &quot;1 USD = 7.25 CNY&quot; 覆盖 · 点击任意结果复制</translation>
+        </message>
+        <message>
+            <source>Fetch 160+ live exchange rates on demand (offline unless clicked)</source>
+            <translation>按需联网拉取 160+ 实时汇率（未点击时不联网）</translation>
+        </message>
     </context>
 </TS>

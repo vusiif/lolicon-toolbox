@@ -89,6 +89,22 @@ QList<PadDocument> NoteCalcStore::defaultTemplates(const QString& locale) {
                     "100 + 20%\n"
                     "0.1 + 0.2\n"
                     "sqrt(144) + 2^10\n")),
+            makePad(
+                QStringLiteral("tpl_fn_table"),
+                QStringLiteral("自定义函数与表格"),
+                QStringLiteral(
+                    "# 自定义函数\n"
+                    "fn afterTax(x) = x * 0.87\n"
+                    "fn split(total, n) = total / n\n"
+                    "税后到手: afterTax(18,000 CNY)\n"
+                    "四人AA: split(prev, 4)\n"
+                    "\n"
+                    "# Markdown 表格公式\n"
+                    "| 采购项 | 数量 | 单价 | 小计 |\n"
+                    "| :--- | ---: | ---: | ---: |\n"
+                    "| 云主机 | 3 | 120 USD | = col2 * col3 |\n"
+                    "| 对象存储 | 2 | 45 USD | = col2 * col3 |\n"
+                    "| 合计 | | | = colsum |\n")),
         };
     }
 
@@ -146,6 +162,22 @@ QList<PadDocument> NoteCalcStore::defaultTemplates(const QString& locale) {
                     "100 + 20%\n"
                     "0.1 + 0.2\n"
                     "sqrt(144) + 2^10\n")),
+            makePad(
+                QStringLiteral("tpl_fn_table"),
+                QStringLiteral("自訂函式與表格"),
+                QStringLiteral(
+                    "# 自訂函式\n"
+                    "fn afterTax(x) = x * 0.87\n"
+                    "fn split(total, n) = total / n\n"
+                    "稅後實領: afterTax(60,000 TWD)\n"
+                    "四人分攤: split(prev, 4)\n"
+                    "\n"
+                    "# Markdown 表格公式\n"
+                    "| 採購項 | 數量 | 單價 | 小計 |\n"
+                    "| :--- | ---: | ---: | ---: |\n"
+                    "| 雲端主機 | 3 | 120 USD | = col2 * col3 |\n"
+                    "| 物件儲存 | 2 | 45 USD | = col2 * col3 |\n"
+                    "| 合計 | | | = colsum |\n")),
         };
     }
 
@@ -202,6 +234,22 @@ QList<PadDocument> NoteCalcStore::defaultTemplates(const QString& locale) {
                 "100 + 20%\n"
                 "0.1 + 0.2\n"
                 "sqrt(144) + 2^10\n")),
+        makePad(
+            QStringLiteral("tpl_fn_table"),
+            QStringLiteral("Functions & Table Sheet"),
+            QStringLiteral(
+                "# Custom Functions\n"
+                "fn afterTax(x) = x * 0.87\n"
+                "fn split(total, n) = total / n\n"
+                "take_home: afterTax($6,000)\n"
+                "per_person: split(prev, 4)\n"
+                "\n"
+                "# Markdown Table Formulas\n"
+                "| Item | Qty | Price | Subtotal |\n"
+                "| :--- | ---: | ---: | ---: |\n"
+                "| Cloud VM | 3 | 120 USD | = col2 * col3 |\n"
+                "| Object Storage | 2 | 45 USD | = col2 * col3 |\n"
+                "| Total | | | = colsum |\n")),
     };
 }
 

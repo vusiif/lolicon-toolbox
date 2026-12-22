@@ -1,11 +1,14 @@
 #include <QElapsedTimer>
 #include <QFile>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include "NoteCalcEngine.h"
+#include "NoteCalcRates.h"
 #include "NoteCalcStore.h"
 #include "NoteCalcUnits.h"
+#include "TestHttpServer.h"
 
 using namespace notecalc;
 
@@ -22,6 +25,9 @@ private slots:
     void currenciesAndRateOverrides();
     void datesAndWorkdays();
     void functionsAndErrors();
+    void customUserFunctions();
+    void markdownTableFormulas();
+    void liveRatesParsingCacheAndFetcher();
     void storeRoundTripAndCorruptionRecovery();
     void exportsMarkdownAndPlainText();
     void performance500LinesUnder15Ms();
@@ -255,13 +261,123 @@ void TestNoteCalc::functionsAndErrors() {
     QVERIFY(res.lines[8].isError);
 }
 
+void TestNoteCalc::customUserFunctions() {
+    const QString doc = QStringLiteral(
+        "fn afterTax(x) = x * 0.87\n"
+        "fn split(total, n) = total / n\n"
+        "fn 税后(x) = x - 13%\n"
+        "fn nested(a) = afterTax(a) + 100\n"
+        "fn badRec(x) = badRec(x)\n"
+        "afterTax(10000)\n"
+        "afterTax($1,000)\n"
+        "split(1200 CNY, 4)\n"
+        "税后(2000 CNY)\n"
+        "nested(1000)\n"
+        "afterTax(1, 2)\n"
+        "badRec(1)\n");
+
+    const auto res = NoteCalcEngine::evaluateDocument(doc);
+    QVERIFY(res.lines[0].isFunctionDefinition && res.lines[0].hasResult);
+    QCOMPARE(res.lines[0].formatted, QStringLiteral("fn afterTax(x)"));
+    QCOMPARE(res.lines[5].formatted, QStringLiteral("8,700"));
+    QCOMPARE(res.lines[6].formatted, QStringLiteral("870 USD"));
+    QCOMPARE(res.lines[7].formatted, QStringLiteral("300 CNY"));
+    QCOMPARE(res.lines[8].formatted, QStringLiteral("1,740 CNY"));
+    QCOMPARE(res.lines[9].formatted, QStringLiteral("970"));
+    QVERIFY(res.lines[10].isError); // wrong arity
+    QVERIFY(res.lines[11].isError); // recursion guard
+    QVERIFY(res.lines[11].formatted.contains(QStringLiteral("Recursion")));
+}
+
+void TestNoteCalc::markdownTableFormulas() {
+    const QString doc = QStringLiteral(
+        "| Item | Qty | Price | Subtotal |\n"
+        "| :--- | ---: | ---: | ---: |\n"
+        "| Cloud VM | 3 | 120 USD | = col2 * col3 |\n"
+        "| Storage | 2 | 45 USD | = col2 * col3 |\n"
+        "| Total | | | = colsum |\n"
+        "| Average | | | = colavg |\n"
+        "\n"
+        "| Rent | 3500 CNY |\n"
+        "| Food | 1500 CNY |\n"
+        "| Sum | = colsum |\n");
+
+    const auto res = NoteCalcEngine::evaluateDocument(doc);
+    QVERIFY(res.lines[0].isTableRow && !res.lines[0].hasResult);
+    QVERIFY(res.lines[1].isTableRow && !res.lines[1].hasResult);
+    QCOMPARE(res.lines[2].formatted, QStringLiteral("360 USD"));
+    QCOMPARE(res.lines[3].formatted, QStringLiteral("90 USD"));
+    QCOMPARE(res.lines[4].formatted, QStringLiteral("450 USD"));
+    QCOMPARE(res.lines[5].formatted, QStringLiteral("225 USD"));
+    QCOMPARE(res.lines[7].formatted, QStringLiteral("3,500 CNY"));
+    QCOMPARE(res.lines[8].formatted, QStringLiteral("1,500 CNY"));
+    QCOMPARE(res.lines[9].formatted, QStringLiteral("5,000 CNY"));
+}
+
+void TestNoteCalc::liveRatesParsingCacheAndFetcher() {
+    // 1. Parse open.er-api format including non-builtin ISO currencies (ISK, QAR, CLP)
+    const QByteArray openErJson = R"({
+        "result": "success",
+        "base_code": "USD",
+        "rates": {"USD": 1, "CNY": 7.31, "EUR": 0.91, "JPY": 155.0, "ISK": 138.0, "QAR": 3.64, "CLP": 950.0}
+    })";
+    ExchangeRateCache parsed;
+    QString err;
+    QVERIFY2(NoteCalcRates::parseOpenErApiJson(openErJson, &parsed, &err), qPrintable(err));
+    QVERIFY(parsed.isLive);
+    QCOMPARE(parsed.unitsPerUsd.value(QStringLiteral("ISK")), 138.0);
+    QCOMPARE(parsed.unitsPerUsd.value(QStringLiteral("CNY")), 7.31);
+
+    // 2. Engine evaluates exotic live currency and still honors inline page overrides
+    EvalOptions liveOpts;
+    liveOpts.baseCurrencyUnitsPerUsd = parsed.unitsPerUsd;
+    const auto liveRes = NoteCalcEngine::evaluateDocument(
+        QStringLiteral("100 USD -> ISK\n13,800 ISK -> USD\n1 USD = 7.50 CNY\n100 USD -> CNY\n"),
+        liveOpts);
+    QCOMPARE(liveRes.lines[0].formatted, QStringLiteral("13,800 ISK"));
+    QCOMPARE(liveRes.lines[1].formatted, QStringLiteral("100 USD"));
+    QCOMPARE(liveRes.lines[3].formatted, QStringLiteral("750 CNY"));
+
+    // 3. Cache round-trip
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString cachePath = dir.filePath(QStringLiteral("note_calc_rates.json"));
+    QVERIFY(NoteCalcRates::saveCacheToFile(cachePath, parsed));
+    const ExchangeRateCache reloaded = NoteCalcRates::loadCacheFromFile(cachePath);
+    QVERIFY(reloaded.isLive);
+    QCOMPARE(reloaded.unitsPerUsd.value(QStringLiteral("ISK")), 138.0);
+
+    // 4. Loopback HTTP fetcher test: primary fails (500) -> fallback succeeds (Frankfurter JSON)
+    TestHttpServer primarySrv;
+    primarySrv.status = 500;
+    primarySrv.response = R"({"error":"down"})";
+
+    TestHttpServer fallbackSrv;
+    fallbackSrv.status = 200;
+    fallbackSrv.response = R"({"base":"USD","date":"2026-12-22","rates":{"CNY":7.28,"EUR":0.93,"JPY":150.0,"GBP":0.78,"ISK":140.0}})";
+
+    ExchangeRateFetcher fetcher;
+    QSignalSpy spy(&fetcher, &ExchangeRateFetcher::finished);
+    fetcher.fetchLatest(QUrl(primarySrv.url()), QUrl(fallbackSrv.url()), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 5000);
+    QCOMPARE(spy.at(0).at(0).toBool(), true);
+    const auto fetched = spy.at(0).at(1).value<ExchangeRateCache>();
+    QCOMPARE(fetched.unitsPerUsd.value(QStringLiteral("ISK")), 140.0);
+    QCOMPARE(primarySrv.requests, 1);
+    QCOMPARE(fallbackSrv.requests, 1);
+
+    // 5. Security guard: non-HTTPS non-loopback endpoint must be blocked
+    QVERIFY(!NoteCalcRates::isAllowedEndpointUrl(QUrl(QStringLiteral("http://example.com/rates"))));
+    QVERIFY(NoteCalcRates::isAllowedEndpointUrl(QUrl(QStringLiteral("https://open.er-api.com/v6/latest/USD"))));
+}
+
 void TestNoteCalc::storeRoundTripAndCorruptionRecovery() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString path = dir.filePath(QStringLiteral("note_calc_pads.json"));
 
     NotebookState state = NoteCalcStore::defaultState(QStringLiteral("zh_CN"));
-    QCOMPARE(state.pads.size(), 4);
+    QCOMPARE(state.pads.size(), 5);
     state.options.percentMode = PercentMode::Math;
     state.options.precision = 2;
     state.options.thousandsSeparator = false;
@@ -277,7 +393,7 @@ void TestNoteCalc::storeRoundTripAndCorruptionRecovery() {
     QCOMPARE(loaded.options.percentMode, PercentMode::Math);
     QCOMPARE(loaded.options.precision, 2);
     QCOMPARE(loaded.options.thousandsSeparator, false);
-    QCOMPARE(loaded.pads.size(), 4);
+    QCOMPARE(loaded.pads.size(), 5);
     QCOMPARE(loaded.pads[0].title, QStringLiteral("测试账本"));
     QCOMPARE(loaded.pads[0].content, QStringLiteral("100 + 20%\n"));
 
@@ -289,7 +405,7 @@ void TestNoteCalc::storeRoundTripAndCorruptionRecovery() {
 
     const NotebookState fallback = NoteCalcStore::loadFromFile(path, QStringLiteral("en"), &recovered);
     QVERIFY(recovered);
-    QCOMPARE(fallback.pads.size(), 4);
+    QCOMPARE(fallback.pads.size(), 5);
 }
 
 void TestNoteCalc::exportsMarkdownAndPlainText() {

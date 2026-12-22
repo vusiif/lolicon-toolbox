@@ -15,6 +15,7 @@ class QTimer;
 
 namespace notecalc {
 
+class ExchangeRateFetcher;
 class NoteCalcEditor;
 
 class NoteCalcPage : public ToolPage {
@@ -56,10 +57,14 @@ private:
     void exportMarkdownTable();
     void exportPlainText();
     void saveMarkdownFile();
+    void refreshLiveRates();
 
     AppSettings* m_settings = nullptr;
     QString m_storePath;
+    QString m_ratesCachePath;
     NotebookState m_state;
+    ExchangeRateCache m_rateCache;
+    ExchangeRateFetcher* m_rateFetcher = nullptr;
     DocumentResult m_lastResult;
     DocumentSummary m_activeSummary;
     bool m_dirty = false;
@@ -79,6 +84,7 @@ private:
     ElaPushButton* m_percentModeBtn = nullptr;
     ElaComboBox* m_precisionCombo = nullptr;
     ElaPushButton* m_thousandsBtn = nullptr;
+    ElaPushButton* m_refreshRatesBtn = nullptr;
     ElaPushButton* m_exportBtn = nullptr;
     QMenu* m_exportMenu = nullptr;
     QAction* m_exportMdCommentsAct = nullptr;

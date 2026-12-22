@@ -77,51 +77,133 @@ bool isConvertWord(const QString& token) {
         || token == QStringLiteral("换成") || token == QStringLiteral("換成");
 }
 
-bool parseRateRule(const QString& trimmed, RateRule* out) {
-    // Pattern 1: @rate USD 7.25 CNY  or  @rate USD/CNY 7.25
-    static const QRegularExpression atRate1(
-        QStringLiteral(R"(^@rate\s+([A-Za-z$¥€£₩₹\x{4E00}-\x{9FFF}]+)\s+([0-9][0-9_,]*(?:\.[0-9]+)?)\s+([A-Za-z$¥€£₩₹\x{4E00}-\x{9FFF}]+)$)"),
-        QRegularExpression::CaseInsensitiveOption);
-    if (auto m = atRate1.match(trimmed); m.hasMatch()) {
-        auto from = UnitRegistry::lookupCurrencyCode(m.captured(1));
-        auto to = UnitRegistry::lookupCurrencyCode(m.captured(3));
-        QString numStr = m.captured(2);
-        numStr.remove(QLatin1Char(',')).remove(QLatin1Char('_'));
-        bool ok = false;
-        const double r = numStr.toDouble(&ok);
-        if (from && to && ok && r > 0.0 && *from != *to) {
-            out->fromCode = *from;
-            out->toCode = *to;
-            out->rate = r;
-            return true;
+bool isColSumWord(const QString& token) {
+    const QString lower = token.toLower();
+    return lower == QLatin1String("colsum") || token == QStringLiteral("列合计") || token == QStringLiteral("列合計");
+}
+
+bool isColAvgWord(const QString& token) {
+    const QString lower = token.toLower();
+    return lower == QLatin1String("colavg") || token == QStringLiteral("列平均");
+}
+
+bool parseFunctionDef(const QString& codePart, UserFunction* out) {
+    if (!codePart.startsWith(QLatin1String("fn")) && !codePart.startsWith(QLatin1String("def"))) {
+        return false;
+    }
+    static const QRegularExpression fnRe(
+        QStringLiteral(R"(^(?:fn|def)\s+([^\s(]+)\s*\(([^)]*)\)\s*=\s*(.+)$)"));
+    const auto m = fnRe.match(codePart);
+    if (!m.hasMatch()) return false;
+
+    const QString name = m.captured(1).trimmed();
+    const QString paramsRaw = m.captured(2).trimmed();
+    const QString body = m.captured(3).trimmed();
+    if (!NoteCalcParser::isValidVariableName(name) || body.isEmpty()) return false;
+
+    QStringList params;
+    QSet<QString> seen;
+    if (!paramsRaw.isEmpty()) {
+        const QStringList parts = paramsRaw.split(QLatin1Char(','));
+        for (const QString& rawP : parts) {
+            const QString p = rawP.trimmed();
+            if (!NoteCalcParser::isValidVariableName(p) || seen.contains(p)) return false;
+            seen.insert(p);
+            params.push_back(p);
         }
     }
 
-    static const QRegularExpression atRate2(
-        QStringLiteral(R"(^@rate\s+([A-Za-z]+)\s*/\s*([A-Za-z]+)\s*=?\s*([0-9][0-9_,]*(?:\.[0-9]+)?)$)"),
-        QRegularExpression::CaseInsensitiveOption);
-    if (auto m = atRate2.match(trimmed); m.hasMatch()) {
-        auto from = UnitRegistry::lookupCurrencyCode(m.captured(1));
-        auto to = UnitRegistry::lookupCurrencyCode(m.captured(2));
-        QString numStr = m.captured(3);
-        numStr.remove(QLatin1Char(',')).remove(QLatin1Char('_'));
-        bool ok = false;
-        const double r = numStr.toDouble(&ok);
-        if (from && to && ok && r > 0.0 && *from != *to) {
-            out->fromCode = *from;
-            out->toCode = *to;
-            out->rate = r;
-            return true;
+    out->name = name;
+    out->params = std::move(params);
+    out->body = body;
+    return true;
+}
+
+bool parseMarkdownTableLine(const QString& codePart, QStringList* outCells, bool* outIsSeparator) {
+    if (codePart.size() < 3 || !codePart.startsWith(QLatin1Char('|')) || !codePart.endsWith(QLatin1Char('|'))) {
+        return false;
+    }
+    QStringList cells;
+    QString current;
+    for (int i = 1; i < codePart.size() - 1; ++i) {
+        const QChar ch = codePart.at(i);
+        if (ch == QLatin1Char('\\') && i + 1 < codePart.size() - 1 && codePart.at(i + 1) == QLatin1Char('|')) {
+            current.append(QLatin1Char('|'));
+            ++i;
+        } else if (ch == QLatin1Char('|')) {
+            cells.push_back(current.trimmed());
+            current.clear();
+        } else {
+            current.append(ch);
         }
+    }
+    cells.push_back(current.trimmed());
+    if (cells.isEmpty()) return false;
+
+    static const QRegularExpression sepRe(QStringLiteral(R"(^:?-{2,}:?$)"));
+    bool allSep = true;
+    for (const QString& c : cells) {
+        if (!sepRe.match(c).hasMatch()) {
+            allSep = false;
+            break;
+        }
+    }
+    *outCells = std::move(cells);
+    *outIsSeparator = allSep;
+    return true;
+}
+
+bool parseRateRule(const QString& trimmed, RateRule* out, const QHash<QString, double>* extraRates) {
+    // Pattern 1: @rate USD 7.25 CNY  or  @rate USD/CNY 7.25
+    if (trimmed.startsWith(QLatin1Char('@'))) {
+        static const QRegularExpression atRate1(
+            QStringLiteral(R"(^@rate\s+([A-Za-z$¥€£₩₹\x{4E00}-\x{9FFF}]+)\s+([0-9][0-9_,]*(?:\.[0-9]+)?)\s+([A-Za-z$¥€£₩₹\x{4E00}-\x{9FFF}]+)$)"),
+            QRegularExpression::CaseInsensitiveOption);
+        if (auto m = atRate1.match(trimmed); m.hasMatch()) {
+            auto from = UnitRegistry::lookupCurrencyCode(m.captured(1), extraRates);
+            auto to = UnitRegistry::lookupCurrencyCode(m.captured(3), extraRates);
+            QString numStr = m.captured(2);
+            numStr.remove(QLatin1Char(',')).remove(QLatin1Char('_'));
+            bool ok = false;
+            const double r = numStr.toDouble(&ok);
+            if (from && to && ok && r > 0.0 && *from != *to) {
+                out->fromCode = *from;
+                out->toCode = *to;
+                out->rate = r;
+                return true;
+            }
+        }
+
+        static const QRegularExpression atRate2(
+            QStringLiteral(R"(^@rate\s+([A-Za-z]+)\s*/\s*([A-Za-z]+)\s*=?\s*([0-9][0-9_,]*(?:\.[0-9]+)?)$)"),
+            QRegularExpression::CaseInsensitiveOption);
+        if (auto m = atRate2.match(trimmed); m.hasMatch()) {
+            auto from = UnitRegistry::lookupCurrencyCode(m.captured(1), extraRates);
+            auto to = UnitRegistry::lookupCurrencyCode(m.captured(2), extraRates);
+            QString numStr = m.captured(3);
+            numStr.remove(QLatin1Char(',')).remove(QLatin1Char('_'));
+            bool ok = false;
+            const double r = numStr.toDouble(&ok);
+            if (from && to && ok && r > 0.0 && *from != *to) {
+                out->fromCode = *from;
+                out->toCode = *to;
+                out->rate = r;
+                return true;
+            }
+        }
+        return false;
     }
 
     // Pattern 2: 1 USD = 7.25 CNY   or   100 JPY = 4.75 CNY
+    if (trimmed.isEmpty() || !trimmed.at(0).isDigit() || !trimmed.contains(QLatin1Char('='))) {
+        return false;
+    }
     static const QRegularExpression eqRate(
         QStringLiteral(R"(^([0-9][0-9_,]*(?:\.[0-9]+)?)\s*([A-Za-z$¥€£₩₹\x{4E00}-\x{9FFF}]+)\s*=\s*([0-9][0-9_,]*(?:\.[0-9]+)?)\s*([A-Za-z$¥€£₩₹\x{4E00}-\x{9FFF}]+)$)"),
         QRegularExpression::CaseInsensitiveOption);
     if (auto m = eqRate.match(trimmed); m.hasMatch()) {
-        auto from = UnitRegistry::lookupCurrencyCode(m.captured(2));
-        auto to = UnitRegistry::lookupCurrencyCode(m.captured(4));
+        auto from = UnitRegistry::lookupCurrencyCode(m.captured(2), extraRates);
+        auto to = UnitRegistry::lookupCurrencyCode(m.captured(4), extraRates);
         QString lhsStr = m.captured(1);
         QString rhsStr = m.captured(3);
         lhsStr.remove(QLatin1Char(',')).remove(QLatin1Char('_'));
@@ -140,13 +222,19 @@ bool parseRateRule(const QString& trimmed, RateRule* out) {
     return false;
 }
 
-bool looksLikeUnitOrCurrencyOrVar(const QString& word, const QSet<QString>& definedVars) {
-    if (definedVars.contains(word)) return true;
+bool looksLikeUnitOrCurrencyOrVar(const QString& word,
+                                  const QSet<QString>& definedVars,
+                                  const QSet<QString>& definedFuncs,
+                                  const QHash<QString, double>* extraRates) {
+    if (definedVars.contains(word) || definedFuncs.contains(word)) return true;
     if (isBuiltinFunctionName(word.toLower())) return true;
     if (isBuiltinConstantName(word)) return true;
-    if (isBlockSumWord(word) || isBlockAvgWord(word) || isPrevWord(word) || isConvertWord(word)) return true;
+    if (isBlockSumWord(word) || isBlockAvgWord(word) || isColSumWord(word) || isColAvgWord(word)
+        || isPrevWord(word) || isConvertWord(word)) {
+        return true;
+    }
     if (UnitRegistry::lookupUnit(word).has_value()) return true;
-    if (UnitRegistry::lookupCurrencyCode(word).has_value()) return true;
+    if (UnitRegistry::lookupCurrencyCode(word, extraRates).has_value()) return true;
     if (UnitRegistry::lookupCalendarUnit(word).has_value()) return true;
     const QString lower = word.toLower();
     if (lower == QLatin1String("today") || lower == QLatin1String("tomorrow") || lower == QLatin1String("yesterday")
@@ -220,7 +308,8 @@ bool NoteCalcParser::isValidVariableName(const QString& name) {
     return !isReservedKeyword(name);
 }
 
-ParsedLineHeader NoteCalcParser::classifyLine(const QString& rawLine) {
+ParsedLineHeader NoteCalcParser::classifyLine(const QString& rawLine,
+                                              const QHash<QString, double>* extraCurrencyRates) {
     ParsedLineHeader header;
     const QString normalized = normalizeLine(rawLine);
     const QString trimmed = normalized.trimmed();
@@ -239,8 +328,25 @@ ParsedLineHeader NoteCalcParser::classifyLine(const QString& rawLine) {
         return header;
     }
 
+    // Markdown table row or separator
+    QStringList tableCells;
+    bool isTableSep = false;
+    if (parseMarkdownTableLine(codePart, &tableCells, &isTableSep)) {
+        header.kind = isTableSep ? ParsedLineHeader::Kind::TableSeparator : ParsedLineHeader::Kind::TableRow;
+        header.tableCells = std::move(tableCells);
+        return header;
+    }
+
+    // User-defined function: `fn name(x, y) = expr`
+    UserFunction fnDef;
+    if (parseFunctionDef(codePart, &fnDef)) {
+        header.kind = ParsedLineHeader::Kind::FunctionDefinition;
+        header.functionDef = std::move(fnDef);
+        return header;
+    }
+
     RateRule rule;
-    if (parseRateRule(codePart, &rule)) {
+    if (parseRateRule(codePart, &rule, extraCurrencyRates)) {
         header.kind = ParsedLineHeader::Kind::RateDefinition;
         header.rateRule = rule;
         return header;
@@ -295,7 +401,10 @@ ParsedLineHeader NoteCalcParser::classifyLine(const QString& rawLine) {
     return header;
 }
 
-QList<Token> NoteCalcParser::tokenize(const QString& expr, const QSet<QString>& definedVars) {
+QList<Token> NoteCalcParser::tokenize(const QString& expr,
+                                      const QSet<QString>& definedVars,
+                                      const QSet<QString>& definedFuncs,
+                                      const QHash<QString, double>* extraCurrencyRates) {
     QList<Token> tokens;
     const int n = expr.size();
     int i = 0;
@@ -419,10 +528,21 @@ QList<Token> NoteCalcParser::tokenize(const QString& expr, const QSet<QString>& 
                     ++j;
                 } else if (c == QLatin1Char('_') && j + 1 < n && expr.at(j + 1).isDigit()) {
                     ++j;
-                } else if (c == QLatin1Char(',') && !seenDot && !inFuncCall()
+                } else if (c == QLatin1Char(',') && !seenDot
                            && j + 3 < n && expr.at(j + 1).isDigit() && expr.at(j + 2).isDigit() && expr.at(j + 3).isDigit()
                            && (j + 4 >= n || !expr.at(j + 4).isDigit())) {
-                    ++j;
+                    // Outside function calls, always merge thousands commas. Inside function calls,
+                    // preserve `max(1,200)` as 2 args unless unambiguously a thousands number
+                    // (preceded by currency symbol, leading zero like `,000`, followed by `.` or another `,ddd`).
+                    const bool hasPrefixCurrency = !tokens.isEmpty() && tokens.last().kind == TokenKind::PrefixCurrency;
+                    const bool nextGroupStartsZero = (expr.at(j + 1) == QLatin1Char('0'));
+                    const bool followedByDotOrComma = (j + 4 < n && (expr.at(j + 4) == QLatin1Char('.')
+                                                                     || expr.at(j + 4) == QLatin1Char(',')));
+                    if (!inFuncCall() || hasPrefixCurrency || nextGroupStartsZero || followedByDotOrComma) {
+                        ++j;
+                    } else {
+                        break;
+                    }
                 } else if (c == QLatin1Char('.') && !seenDot) {
                     seenDot = true;
                     cleaned.append(c);
@@ -463,7 +583,7 @@ QList<Token> NoteCalcParser::tokenize(const QString& expr, const QSet<QString>& 
         case ',': tokens.push_back({TokenKind::Comma, ",", 0.0, {}, 0, i, 1}); ++i; continue;
         case '(': {
             const bool isFunc = !tokens.isEmpty() && tokens.last().kind == TokenKind::Identifier
-                && isBuiltinFunctionName(tokens.last().text.toLower());
+                && (isBuiltinFunctionName(tokens.last().text.toLower()) || definedFuncs.contains(tokens.last().text));
             parenIsFuncCall.push_back(isFunc);
             tokens.push_back({TokenKind::LParen, "(", 0.0, {}, 0, i, 1});
             ++i;
@@ -495,11 +615,12 @@ QList<Token> NoteCalcParser::tokenize(const QString& expr, const QSet<QString>& 
         }
 
         // Longest-prefix match against defined variables (crucial for CJK variable names)
-        {
+        if (!sortedVars.isEmpty() && isIdentStart(ch)) {
             QString matchedVar;
+            const QStringView exprView(expr);
             for (const QString& var : sortedVars) {
-                if (var.isEmpty() || i + var.size() > n) continue;
-                if (expr.mid(i, var.size()) != var) continue;
+                if (var.isEmpty() || var.at(0) != ch || i + var.size() > n) continue;
+                if (exprView.mid(i, var.size()) != var) continue;
                 // For ASCII variables, enforce word boundary so `a` doesn't split `abs`.
                 const bool asciiVar = !isCjkChar(var.at(0));
                 if (asciiVar && i + var.size() < n && isIdentContinue(expr.at(i + var.size()))) {
@@ -512,7 +633,7 @@ QList<Token> NoteCalcParser::tokenize(const QString& expr, const QSet<QString>& 
                 // Only prefer variable over unit when not right after a number/convert (unless unit doesn't match)
                 const bool unitPos = prevIsValueLike() || prevIsConvert();
                 const bool isAlsoUnit = UnitRegistry::lookupUnit(matchedVar).has_value()
-                    || UnitRegistry::lookupCurrencyCode(matchedVar).has_value();
+                    || UnitRegistry::lookupCurrencyCode(matchedVar, extraCurrencyRates).has_value();
                 if (!unitPos || !isAlsoUnit) {
                     tokens.push_back({TokenKind::Identifier, matchedVar, 0.0, {}, 0, i, matchedVar.size()});
                     i += matchedVar.size();
@@ -612,6 +733,16 @@ QList<Token> NoteCalcParser::tokenize(const QString& expr, const QSet<QString>& 
             while (look < n && expr.at(look).isSpace()) ++look;
             const bool followedByLParen = (look < n && expr.at(look) == QLatin1Char('('));
 
+            if (!followedByLParen && isColSumWord(word)) {
+                tokens.push_back({TokenKind::ColSum, word, 0.0, {}, 0, i, word.size()});
+                i = j;
+                continue;
+            }
+            if (!followedByLParen && isColAvgWord(word)) {
+                tokens.push_back({TokenKind::ColAvg, word, 0.0, {}, 0, i, word.size()});
+                i = j;
+                continue;
+            }
             if (!followedByLParen && isBlockSumWord(word)) {
                 tokens.push_back({TokenKind::BlockSum, word, 0.0, {}, 0, i, word.size()});
                 i = j;
@@ -624,15 +755,15 @@ QList<Token> NoteCalcParser::tokenize(const QString& expr, const QSet<QString>& 
             }
 
             // For CJK words that glue a unit/keyword/var together (e.g., "元转美元" -> "元", "转", "美元")
-            if (isCjkChar(ch) && !looksLikeUnitOrCurrencyOrVar(word, definedVars) && word.size() > 1) {
+            if (isCjkChar(ch) && !looksLikeUnitOrCurrencyOrVar(word, definedVars, definedFuncs, extraCurrencyRates) && word.size() > 1) {
                 bool splitFound = false;
                 for (int len = word.size() - 1; len >= 1; --len) {
                     const QString prefix = word.left(len);
-                    if (!looksLikeUnitOrCurrencyOrVar(prefix, definedVars)) continue;
+                    if (!looksLikeUnitOrCurrencyOrVar(prefix, definedVars, definedFuncs, extraCurrencyRates)) continue;
                     const QString suffix = word.mid(len);
                     const bool suffixHasKnownHead = [&]() {
                         for (int sl = suffix.size(); sl >= 1; --sl) {
-                            if (looksLikeUnitOrCurrencyOrVar(suffix.left(sl), definedVars)) return true;
+                            if (looksLikeUnitOrCurrencyOrVar(suffix.left(sl), definedVars, definedFuncs, extraCurrencyRates)) return true;
                         }
                         return false;
                     }();
@@ -652,6 +783,10 @@ QList<Token> NoteCalcParser::tokenize(const QString& expr, const QSet<QString>& 
                         tokens.push_back({TokenKind::Tomorrow, prefix, 0.0, {}, 0, i, len});
                     } else if (prefix == QStringLiteral("昨天")) {
                         tokens.push_back({TokenKind::Yesterday, prefix, 0.0, {}, 0, i, len});
+                    } else if (isColSumWord(prefix)) {
+                        tokens.push_back({TokenKind::ColSum, prefix, 0.0, {}, 0, i, len});
+                    } else if (isColAvgWord(prefix)) {
+                        tokens.push_back({TokenKind::ColAvg, prefix, 0.0, {}, 0, i, len});
                     } else if (isBlockSumWord(prefix)) {
                         tokens.push_back({TokenKind::BlockSum, prefix, 0.0, {}, 0, i, len});
                     } else if (isBlockAvgWord(prefix)) {
@@ -666,7 +801,7 @@ QList<Token> NoteCalcParser::tokenize(const QString& expr, const QSet<QString>& 
                 if (splitFound) continue;
             }
 
-            if (looksLikeUnitOrCurrencyOrVar(word, definedVars)) {
+            if (looksLikeUnitOrCurrencyOrVar(word, definedVars, definedFuncs, extraCurrencyRates)) {
                 tokens.push_back({TokenKind::Identifier, word, 0.0, {}, 0, i, word.size()});
             } else {
                 tokens.push_back({TokenKind::Noise, word, 0.0, {}, 0, i, word.size()});

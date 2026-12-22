@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QSet>
 #include <QSyntaxHighlighter>
 #include <QTextCharFormat>
@@ -12,7 +13,9 @@ class NoteCalcHighlighter : public QSyntaxHighlighter {
 public:
     explicit NoteCalcHighlighter(QTextDocument* parent = nullptr);
 
-    void setDefinedVariables(const QSet<QString>& vars);
+    void setDefinedSymbols(const QSet<QString>& vars,
+                           const QSet<QString>& funcs,
+                           const QHash<QString, double>& currencyRates);
     void refreshTheme();
 
 protected:
@@ -20,8 +23,11 @@ protected:
 
 private:
     void rebuildFormats();
+    void highlightExprSlice(const QString& slice, int baseOffset, int maxEnd);
 
     QSet<QString> m_definedVars;
+    QSet<QString> m_definedFuncs;
+    QHash<QString, double> m_currencyRates;
     QTextCharFormat m_headingFmt;
     QTextCharFormat m_commentFmt;
     QTextCharFormat m_rateFmt;

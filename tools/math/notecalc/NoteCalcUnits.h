@@ -18,7 +18,8 @@ struct UnitInfo {
 class UnitRegistry {
 public:
     static std::optional<UnitInfo> lookupUnit(const QString& token);
-    static std::optional<QString> lookupCurrencyCode(const QString& token);
+    static std::optional<QString> lookupCurrencyCode(const QString& token,
+                                                     const QHash<QString, double>* extraRates = nullptr);
     static std::optional<QString> lookupPrefixCurrencySymbol(const QString& text, int pos, int* consumedLen);
     static std::optional<CalendarUnit> lookupCalendarUnit(const QString& token);
 

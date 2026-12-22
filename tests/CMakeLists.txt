@@ -121,7 +121,7 @@ add_test(NAME TestPolynomial COMMAND TestPolynomial -o polynomial-results.txt,tx
 add_executable(TestMatrix TestMatrix.cpp)
 target_link_libraries(TestMatrix PRIVATE Qt6::Test MatrixLogic)
 add_test(NAME TestMatrix COMMAND TestMatrix -o matrix-results.txt,txt)
-add_executable(TestNoteCalc TestNoteCalc.cpp)
+add_executable(TestNoteCalc TestNoteCalc.cpp TestHttpServer.h)
 target_link_libraries(TestNoteCalc PRIVATE Qt6::Test NoteCalcLogic)
 add_test(NAME TestNoteCalc COMMAND TestNoteCalc -o notecalc-results.txt,txt)
 add_executable(TestCutout TestCutout.cpp)

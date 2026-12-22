@@ -139,7 +139,7 @@ protected:
                             painter.drawRoundedRect(rowRect.adjusted(6.0, 2.0, -6.0, -2.0), 4.0, 4.0);
                         }
                         painter.setFont(boldFont);
-                        if (lr.isRateDefinition || lr.value.kind == ValueKind::Date) {
+                        if (lr.isRateDefinition || lr.isFunctionDefinition || lr.value.kind == ValueKind::Date) {
                             painter.setPen(p.success);
                         } else {
                             painter.setPen(p.primary);
@@ -319,7 +319,11 @@ void NoteCalcEditor::setEvaluationResult(const DocumentResult& result) {
         for (auto it = result.variables.cbegin(); it != result.variables.cend(); ++it) {
             vars.insert(it.key());
         }
-        m_highlighter->setDefinedVariables(vars);
+        QSet<QString> funcs;
+        for (auto it = result.functions.cbegin(); it != result.functions.cend(); ++it) {
+            funcs.insert(it.key());
+        }
+        m_highlighter->setDefinedSymbols(vars, funcs, result.currencyUnitsPerUsd);
     }
     if (m_resultPane) {
         m_resultPane->setLines(result.lines);

@@ -30,9 +30,15 @@ NoteCalcHighlighter::NoteCalcHighlighter(QTextDocument* parent)
     rebuildFormats();
 }
 
-void NoteCalcHighlighter::setDefinedVariables(const QSet<QString>& vars) {
-    if (m_definedVars == vars) return;
+void NoteCalcHighlighter::setDefinedSymbols(const QSet<QString>& vars,
+                                            const QSet<QString>& funcs,
+                                            const QHash<QString, double>& currencyRates) {
+    if (m_definedVars == vars && m_definedFuncs == funcs && m_currencyRates.size() == currencyRates.size()) {
+        return;
+    }
     m_definedVars = vars;
+    m_definedFuncs = funcs;
+    m_currencyRates = currencyRates;
     rehighlight();
 }
 
@@ -104,9 +110,56 @@ void NoteCalcHighlighter::highlightBlock(const QString& text) {
         setFormat(commentIdx, static_cast<int>(text.size() - commentIdx), m_commentFmt);
     }
 
-    const ParsedLineHeader header = NoteCalcParser::classifyLine(activeSlice);
+    const ParsedLineHeader header = NoteCalcParser::classifyLine(activeSlice, &m_currencyRates);
     if (header.kind == ParsedLineHeader::Kind::RateDefinition) {
         setFormat(0, static_cast<int>(activeSlice.size()), m_rateFmt);
+        return;
+    }
+    if (header.kind == ParsedLineHeader::Kind::TableSeparator) {
+        setFormat(0, static_cast<int>(activeSlice.size()), m_commentFmt);
+        return;
+    }
+    if (header.kind == ParsedLineHeader::Kind::TableRow) {
+        for (int i = 0; i < activeSlice.size(); ++i) {
+            if (activeSlice.at(i) == QLatin1Char('|')) {
+                setFormat(i, 1, m_operatorFmt);
+            }
+        }
+        int cellStart = activeSlice.indexOf(QLatin1Char('|'));
+        while (cellStart >= 0 && cellStart + 1 < activeSlice.size()) {
+            const int nextPipe = activeSlice.indexOf(QLatin1Char('|'), cellStart + 1);
+            if (nextPipe < 0) break;
+            const QString rawCell = activeSlice.mid(cellStart + 1, nextPipe - cellStart - 1);
+            int lead = 0;
+            while (lead < rawCell.size() && rawCell.at(lead).isSpace()) ++lead;
+            if (lead < rawCell.size() && rawCell.at(lead) == QLatin1Char('=')) {
+                setFormat(cellStart + 1 + lead, 1, m_keywordFmt);
+                highlightExprSlice(rawCell.mid(lead + 1), cellStart + 1 + lead + 1, nextPipe);
+            } else {
+                highlightExprSlice(rawCell, cellStart + 1, nextPipe);
+            }
+            cellStart = nextPipe;
+        }
+        return;
+    }
+    if (header.kind == ParsedLineHeader::Kind::FunctionDefinition) {
+        int lead = 0;
+        while (lead < activeSlice.size() && activeSlice.at(lead).isSpace()) ++lead;
+        const int kwLen = activeSlice.mid(lead, 3).startsWith(QLatin1String("def")) ? 3 : 2;
+        setFormat(lead, kwLen, m_keywordFmt);
+        const int lparen = activeSlice.indexOf(QLatin1Char('('), lead + kwLen);
+        const int rparen = activeSlice.indexOf(QLatin1Char(')'), lparen > 0 ? lparen : lead + kwLen);
+        const int eqPos = activeSlice.indexOf(QLatin1Char('='), rparen > 0 ? rparen : lead + kwLen);
+        if (lparen > lead + kwLen) {
+            setFormat(lead + kwLen, lparen - (lead + kwLen), m_varFmt);
+        }
+        if (lparen >= 0 && rparen > lparen) {
+            setFormat(lparen + 1, rparen - lparen - 1, m_labelFmt);
+        }
+        if (eqPos > 0) {
+            setFormat(eqPos, 1, m_operatorFmt);
+            highlightExprSlice(activeSlice.mid(eqPos + 1), eqPos + 1, static_cast<int>(activeSlice.size()));
+        }
         return;
     }
 
@@ -130,17 +183,20 @@ void NoteCalcHighlighter::highlightBlock(const QString& text) {
         }
     }
 
-    const QString exprSlice = activeSlice.mid(exprOffset);
-    // Normalize single-char fullwidth symbols 1:1 (except ℃/℉ which expand 1->2, handled safely via bounds check)
+    highlightExprSlice(activeSlice.mid(exprOffset), exprOffset, static_cast<int>(activeSlice.size()));
+}
+
+void NoteCalcHighlighter::highlightExprSlice(const QString& exprSlice, int exprOffset, int maxEnd) {
     const QString normalized = NoteCalcParser::normalizeLine(exprSlice);
     const bool exactOffsets = (normalized.size() == exprSlice.size());
-    const QList<Token> tokens = NoteCalcParser::tokenize(exactOffsets ? normalized : exprSlice, m_definedVars);
+    const QList<Token> tokens = NoteCalcParser::tokenize(
+        exactOffsets ? normalized : exprSlice, m_definedVars, m_definedFuncs, &m_currencyRates);
 
     for (const auto& tok : tokens) {
         if (tok.kind == TokenKind::End || tok.kind == TokenKind::Noise || tok.length <= 0) continue;
         const int start = exprOffset + static_cast<int>(tok.pos);
         const int len = static_cast<int>(tok.length);
-        if (start < 0 || start + len > activeSlice.size()) continue;
+        if (start < 0 || start + len > maxEnd) continue;
 
         switch (tok.kind) {
         case TokenKind::Number:
@@ -169,6 +225,8 @@ void NoteCalcHighlighter::highlightBlock(const QString& text) {
         case TokenKind::AsPercentOf:
         case TokenKind::BlockSum:
         case TokenKind::BlockAvg:
+        case TokenKind::ColSum:
+        case TokenKind::ColAvg:
         case TokenKind::PrevRef:
         case TokenKind::LineRef:
             setFormat(start, len, m_keywordFmt);
@@ -177,12 +235,14 @@ void NoteCalcHighlighter::highlightBlock(const QString& text) {
             setFormat(start, len, m_unitFmt);
             break;
         case TokenKind::Identifier:
-            if (m_definedVars.contains(tok.text)) {
+            if (m_definedFuncs.contains(tok.text)) {
+                setFormat(start, len, m_keywordFmt);
+            } else if (m_definedVars.contains(tok.text)) {
                 setFormat(start, len, m_varFmt);
             } else if (isHighlightFunction(tok.text.toLower()) || isHighlightConstant(tok.text)) {
                 setFormat(start, len, m_keywordFmt);
             } else if (UnitRegistry::lookupUnit(tok.text)
-                       || UnitRegistry::lookupCurrencyCode(tok.text)
+                       || UnitRegistry::lookupCurrencyCode(tok.text, &m_currencyRates)
                        || UnitRegistry::lookupCalendarUnit(tok.text)) {
                 setFormat(start, len, m_unitFmt);
             }

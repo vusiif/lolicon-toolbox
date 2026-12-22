@@ -8,8 +8,11 @@ toolbox_add_tool(
         NoteCalcParser.cpp
         NoteCalcEngine.h
         NoteCalcEngine.cpp
+        NoteCalcRates.h
+        NoteCalcRates.cpp
         NoteCalcStore.h
         NoteCalcStore.cpp
+    LOGIC_LIBS Qt6::Network
     UI ToolNoteCalc
     UI_SOURCES
         NoteCalcHighlighter.h

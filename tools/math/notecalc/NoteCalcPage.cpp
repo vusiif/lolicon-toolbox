@@ -1,6 +1,7 @@
 #include "NoteCalcPage.h"
 #include "NoteCalcEditor.h"
 #include "NoteCalcEngine.h"
+#include "NoteCalcRates.h"
 #include "NoteCalcStore.h"
 #include "UiTheme.h"
 #include "services/AppSettings.h"
@@ -43,7 +44,29 @@ NoteCalcPage::NoteCalcPage(QWidget* parent, AppSettings* settings)
 
     if (m_settings && !m_settings->settingsDirectory().isEmpty()) {
         m_storePath = QDir(m_settings->settingsDirectory()).filePath(QStringLiteral("note_calc_pads.json"));
+        m_ratesCachePath = QDir(m_settings->settingsDirectory()).filePath(QStringLiteral("note_calc_rates.json"));
     }
+
+    m_rateFetcher = new ExchangeRateFetcher(this);
+    connect(m_rateFetcher, &ExchangeRateFetcher::finished, this,
+            [this](bool ok, const ExchangeRateCache& cache, const QString& err) {
+                if (m_refreshRatesBtn) {
+                    m_refreshRatesBtn->setEnabled(true);
+                    ui::setButtonText(m_refreshRatesBtn, tr("Refresh Rates"));
+                }
+                if (ok) {
+                    m_rateCache = cache;
+                    m_state.options.baseCurrencyUnitsPerUsd = cache.unitsPerUsd;
+                    if (!m_ratesCachePath.isEmpty()) {
+                        NoteCalcRates::saveCacheToFile(m_ratesCachePath, cache);
+                    }
+                    evaluateCurrentPad();
+                    showStatusFeedback(
+                        tr("Updated %1 live currencies (%2)").arg(cache.unitsPerUsd.size()).arg(cache.source));
+                } else {
+                    showStatusFeedback(tr("Rate refresh failed (%1); using cached/offline rates").arg(err));
+                }
+            });
 
     m_saveTimer = new QTimer(this);
     m_saveTimer->setSingleShot(true);
@@ -163,6 +186,11 @@ void NoteCalcPage::buildUi() {
         scheduleSave();
     });
     toolbarFlow->addWidget(m_thousandsBtn);
+
+    m_refreshRatesBtn = new ElaPushButton(m_toolbarCard);
+    m_refreshRatesBtn->setObjectName(QStringLiteral("noteCalcRefreshRatesBtn"));
+    connect(m_refreshRatesBtn, &QPushButton::clicked, this, &NoteCalcPage::refreshLiveRates);
+    toolbarFlow->addWidget(m_refreshRatesBtn);
 
     m_exportBtn = new ElaPushButton(m_toolbarCard);
     m_exportMenu = new QMenu(this);
@@ -333,6 +361,13 @@ void NoteCalcPage::loadState() {
         m_state = NoteCalcStore::defaultState(locale);
     }
 
+    if (!m_ratesCachePath.isEmpty()) {
+        m_rateCache = NoteCalcRates::loadCacheFromFile(m_ratesCachePath);
+        if (m_rateCache.isLive) {
+            m_state.options.baseCurrencyUnitsPerUsd = m_rateCache.unitsPerUsd;
+        }
+    }
+
     m_updatingUi = true;
     int precIdx = 0;
     if (m_state.options.precision == 0) precIdx = 1;
@@ -466,6 +501,14 @@ void NoteCalcPage::updateSummaryBar() {
 
     if (!m_transientStatus.isEmpty()) {
         m_statusLabel->setText(m_transientStatus);
+    } else if (m_rateCache.isLive) {
+        const QString stamp = m_rateCache.updatedAtIso.isEmpty()
+            ? m_rateCache.source
+            : m_rateCache.updatedAtIso.left(16).replace(QLatin1Char('T'), QLatin1Char(' '));
+        m_statusLabel->setText(
+            tr("Live rates (%1 currencies, %2) · Override inline with \"1 USD = 7.25 CNY\" · Click any result to copy")
+                .arg(m_rateCache.unitsPerUsd.size())
+                .arg(stamp));
     } else {
         m_statusLabel->setText(
             tr("Offline reference rates · Override inline with \"1 USD = 7.25 CNY\" · Click any result to copy"));
@@ -610,6 +653,16 @@ void NoteCalcPage::saveMarkdownFile() {
     showStatusFeedback(tr("Saved to %1").arg(QFileInfo(filePath).fileName()));
 }
 
+void NoteCalcPage::refreshLiveRates() {
+    if (!m_rateFetcher || m_rateFetcher->isFetching()) return;
+    if (m_refreshRatesBtn) {
+        m_refreshRatesBtn->setEnabled(false);
+        ui::setButtonText(m_refreshRatesBtn, tr("Refreshing..."));
+    }
+    showStatusFeedback(tr("Refreshing live exchange rates..."));
+    m_rateFetcher->fetchLatest();
+}
+
 void NoteCalcPage::retranslate() {
     m_titleLabel->setText(tr("Note Calculator"));
     m_hintLabel->setText(
@@ -642,6 +695,11 @@ void NoteCalcPage::retranslate() {
 
     ui::setButtonText(m_thousandsBtn, QStringLiteral("1,000"));
     m_thousandsBtn->setToolTip(tr("Toggle thousands separator"));
+    if (m_refreshRatesBtn) {
+        ui::setButtonText(m_refreshRatesBtn,
+                          (m_rateFetcher && m_rateFetcher->isFetching()) ? tr("Refreshing...") : tr("Refresh Rates"));
+        m_refreshRatesBtn->setToolTip(tr("Fetch 160+ live exchange rates on demand (offline unless clicked)"));
+    }
     ui::setButtonText(m_exportBtn, tr("Export"));
 
     m_exportMdCommentsAct->setText(tr("Copy Markdown (// => results)"));
@@ -654,6 +712,7 @@ void NoteCalcPage::retranslate() {
     m_templateMenu->addAction(tr("Project Quote (Tax & Discount)"), this, [this] { insertTemplate(1); });
     m_templateMenu->addAction(tr("Units, Data & Schedule"), this, [this] { insertTemplate(2); });
     m_templateMenu->addAction(tr("Quick Scratchpad"), this, [this] { insertTemplate(3); });
+    m_templateMenu->addAction(tr("Functions & Table Sheet"), this, [this] { insertTemplate(4); });
 
     updateSummaryBar();
 }

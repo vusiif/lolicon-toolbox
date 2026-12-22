@@ -190,7 +190,8 @@ std::optional<UnitInfo> UnitRegistry::lookupUnit(const QString& token) {
     return std::nullopt;
 }
 
-std::optional<QString> UnitRegistry::lookupCurrencyCode(const QString& token) {
+std::optional<QString> UnitRegistry::lookupCurrencyCode(const QString& token,
+                                                        const QHash<QString, double>* extraRates) {
     const auto& d = tableData();
     auto it = d.currencyAliasToCode.find(token);
     if (it != d.currencyAliasToCode.end()) {
@@ -200,31 +201,54 @@ std::optional<QString> UnitRegistry::lookupCurrencyCode(const QString& token) {
     if (ci != d.lowerCurrencyAliasToCode.end()) {
         return *ci;
     }
+    if (extraRates && token.size() == 3) {
+        const QString upper = token.toUpper();
+        if (upper.at(0) >= QLatin1Char('A') && upper.at(0) <= QLatin1Char('Z')
+            && upper.at(1) >= QLatin1Char('A') && upper.at(1) <= QLatin1Char('Z')
+            && upper.at(2) >= QLatin1Char('A') && upper.at(2) <= QLatin1Char('Z')
+            && extraRates->contains(upper)) {
+            return upper;
+        }
+    }
     return std::nullopt;
 }
 
 std::optional<QString> UnitRegistry::lookupPrefixCurrencySymbol(const QString& text, int pos, int* consumedLen) {
+    if (pos >= text.size()) return std::nullopt;
+    const QChar first = text.at(pos);
+    // Fast reject common ASCII digits, operators, whitespace, and CJK characters
+    if (first.isDigit() || first.isSpace() || first == QLatin1Char('+') || first == QLatin1Char('-')
+        || first == QLatin1Char('*') || first == QLatin1Char('/') || first == QLatin1Char('(')
+        || first == QLatin1Char(')') || (first.unicode() >= 0x4E00 && first.unicode() <= 0x9FFF)) {
+        return std::nullopt;
+    }
     struct PrefixSym {
-        const char* sym;
-        const char* code;
+        QString sym;
+        QString code;
     };
-    static const PrefixSym symbols[] = {
-        {"NT$", "TWD"}, {"HK$", "HKD"}, {"US$", "USD"}, {"AU$", "AUD"},
-        {"CA$", "CAD"}, {"SG$", "SGD"}, {"NZ$", "NZD"},
-        {"A$", "AUD"},  {"C$", "CAD"},  {"S$", "SGD"},  {"R$", "BRL"},
-        {"$", "USD"},   {"¥", "CNY"},   {"￥", "CNY"},  {"€", "EUR"},
-        {"£", "GBP"},   {"₩", "KRW"},   {"₹", "INR"},   {"₽", "RUB"},
-        {"฿", "THB"},   {"₺", "TRY"},   {"₱", "PHP"},   {"₫", "VND"},
+    static const QList<PrefixSym> symbols = {
+        {QStringLiteral("NT$"), QStringLiteral("TWD")}, {QStringLiteral("HK$"), QStringLiteral("HKD")},
+        {QStringLiteral("US$"), QStringLiteral("USD")}, {QStringLiteral("AU$"), QStringLiteral("AUD")},
+        {QStringLiteral("CA$"), QStringLiteral("CAD")}, {QStringLiteral("SG$"), QStringLiteral("SGD")},
+        {QStringLiteral("NZ$"), QStringLiteral("NZD")}, {QStringLiteral("A$"), QStringLiteral("AUD")},
+        {QStringLiteral("C$"), QStringLiteral("CAD")},  {QStringLiteral("S$"), QStringLiteral("SGD")},
+        {QStringLiteral("R$"), QStringLiteral("BRL")},  {QStringLiteral("$"), QStringLiteral("USD")},
+        {QStringLiteral("¥"), QStringLiteral("CNY")},   {QStringLiteral("￥"), QStringLiteral("CNY")},
+        {QStringLiteral("€"), QStringLiteral("EUR")},   {QStringLiteral("£"), QStringLiteral("GBP")},
+        {QStringLiteral("₩"), QStringLiteral("KRW")},   {QStringLiteral("₹"), QStringLiteral("INR")},
+        {QStringLiteral("₽"), QStringLiteral("RUB")},   {QStringLiteral("฿"), QStringLiteral("THB")},
+        {QStringLiteral("₺"), QStringLiteral("TRY")},   {QStringLiteral("₱"), QStringLiteral("PHP")},
+        {QStringLiteral("₫"), QStringLiteral("VND")},
     };
+    const QStringView view(text);
     for (const auto& s : symbols) {
-        const QString sym = QString::fromUtf8(s.sym);
-        if (text.mid(pos, sym.size()) == sym) {
-            // Multi-char alpha prefix like "A$" must not be part of a longer identifier before it.
-            if (pos > 0 && sym.at(0).isLetter() && text.at(pos - 1).isLetterOrNumber()) {
+        if (s.sym.at(0) != first || pos + s.sym.size() > text.size()) continue;
+        if (view.mid(pos, s.sym.size()) == s.sym) {
+            if (pos > 0 && s.sym.at(0).isLetter() && text.at(pos - 1).isLetterOrNumber()) {
                 continue;
             }
-            if (consumedLen) *consumedLen = sym.size();
-            return QString::fromLatin1(s.code);
+            if (consumedLen) *consumedLen = static_cast<int>(s.sym.size());
+            return s.code;
         }
     }
     return std::nullopt;

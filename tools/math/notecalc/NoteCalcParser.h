@@ -30,6 +30,8 @@ enum class TokenKind {
     PrevRef,        // prev, ans, 上行
     BlockSum,       // sum, total, 合计 (bare keyword)
     BlockAvg,       // avg, mean, 平均 (bare keyword)
+    ColSum,         // colsum, 列合计 (table column aggregate)
+    ColAvg,         // colavg, 列平均 (table column aggregate)
     Today,
     Tomorrow,
     Yesterday,
@@ -52,6 +54,9 @@ struct ParsedLineHeader {
         Blank,
         CommentOrHeading,
         RateDefinition,
+        FunctionDefinition,
+        TableSeparator,
+        TableRow,
         Expression,
     };
     Kind kind = Kind::Blank;
@@ -59,6 +64,8 @@ struct ParsedLineHeader {
     QString labelPrefix;
     QString expressionText;
     RateRule rateRule;
+    UserFunction functionDef;
+    QStringList tableCells;
 };
 
 class NoteCalcParser {
@@ -66,9 +73,13 @@ public:
     static QString normalizeLine(const QString& raw);
     static bool isValidVariableName(const QString& name);
     static bool isReservedKeyword(const QString& token);
-    static ParsedLineHeader classifyLine(const QString& rawLine);
+    static ParsedLineHeader classifyLine(const QString& rawLine,
+                                         const QHash<QString, double>* extraCurrencyRates = nullptr);
 
-    static QList<Token> tokenize(const QString& expr, const QSet<QString>& definedVars);
+    static QList<Token> tokenize(const QString& expr,
+                                 const QSet<QString>& definedVars,
+                                 const QSet<QString>& definedFuncs = {},
+                                 const QHash<QString, double>* extraCurrencyRates = nullptr);
 };
 
 } // namespace notecalc
