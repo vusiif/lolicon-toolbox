@@ -235,7 +235,7 @@ void TestUi::lossyRecoveryWorkflow()
         const auto expect = [](const char* url, const char* model, const bool thinking, const Mode mode, const char* effort = "low") {
             return MojibakeAi::modelExpectation({.baseUrl = url, .model = model, .thinking = thinking, .reasoningEffort = effort}, mode);
         };
-        const auto measured = QString::fromUtf8("40–48%");
+        const auto measured = QString::fromUtf8("8–42%");
         QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", true, Mode::WholeSection).contains(measured));
         QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", true, Mode::MarkedUnits).contains(QString::fromUtf8("整段语义对齐")));
         QVERIFY(expect("https://api.deepseek.com", "deepseek-flash", false, Mode::WholeSection).contains(QString::fromUtf8("关闭思考")));

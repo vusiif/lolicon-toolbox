@@ -51,6 +51,11 @@ public:
     // byte-proven glossary, then realigns the reply via alignGuide() + guided().
     static QJsonObject sectionRequest(const mojibake::LossyRecovery& local, qsizetype damagedBegin, qsizetype damagedEnd,
                                       qsizetype textBegin, qsizetype textEnd, int chunk, int chunks, const QStringList& glossary);
+    // Experimental form of sectionRequest(): the section with every certain
+    // character decoded, □ for a lost and ◇ for a partly surviving one. It
+    // carries no local guess, which would mislead the model.
+    static QJsonObject skeletonRequest(const mojibake::LossyRecovery& local, qsizetype textBegin, qsizetype textEnd,
+                                       int chunk, int chunks, const QStringList& glossary);
     // Residual polish request (Pass 2): sends the byte-verified draft with ONLY
     // residual □ and byte-overruled Partial positions annotated as 〔a|b|c〕.
     static QJsonObject polishRequest(const mojibake::LossyRecovery& verified, const QString& previousGuide,
@@ -106,6 +111,9 @@ public:
     // On by default. Off sends each chunk without neighbouring text or glossary,
     // to measure what the context is worth (tests/RunAiRefinement.cpp).
     void setContextEnabled(bool enabled) { m_context = enabled; }
+    // Off by default: whole sections go out as skeletonRequest() instead of the
+    // raw damaged text, to measure which one the model restores better.
+    void setSkeletonEnabled(bool enabled) { m_skeleton = enabled; }
     // On by default: the model fills each damaged span by id. Off asks it to
     // rewrite whole chunks, the earlier protocol, kept for comparison and as the
     // fallback for a reply without fills.
@@ -201,6 +209,6 @@ private:
     int m_polishNext = 0, m_polishChanged = 0, m_polishKept = 0;
     bool m_reviewing = false, m_polishing = false;
     bool m_queueStopped = false;
-    bool m_thinking = false, m_busy = false, m_refining = false, m_cancelled = false, m_context = true;
+    bool m_thinking = false, m_busy = false, m_refining = false, m_cancelled = false, m_context = true, m_skeleton = false;
     RefinementMode m_mode = RefinementMode::MarkedUnits;
 };

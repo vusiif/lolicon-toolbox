@@ -1639,16 +1639,16 @@ Unavailable</source>
             <translation>损坏严重：%1% 的字符已丢失全部字节。这些字无法由字节证实，AI 补上的只是猜测，不是核实过的原文。</translation>
         </message>
         <message>
-            <source>Expected result: with reasoning off, this model restored under 10% of fully lost characters in our tests. Turn reasoning on for heavily damaged text.</source>
-            <translation>效果预期：实测中，该模型关闭思考时补对的全丢字不到 10%。重损文本建议开启思考。</translation>
+            <source>Expected result: in our December 2026 tests with reasoning off, this model restored about 3–36% of fully lost characters, depending on the text. Low reasoning did better on every text, but is slower and uses far more tokens.</source>
+            <translation>效果预期：2026 年 12 月实测中，该模型关闭思考时补对约 3–36% 的全丢字，视文本而定。低思考强度在每篇文本上都更好，但更慢，token 消耗也多得多。</translation>
         </message>
         <message>
-            <source>Expected result: in our tests this model did clearly better with whole-section alignment than with span-by-span fills. Switch the mode above for heavily damaged text.</source>
-            <translation>效果预期：实测中，该模型用「整段语义对齐」明显好于逐段填空。重损文本建议在上方切换模式。</translation>
+            <source>Expected result: the current version of this model has only been measured with whole-section alignment.</source>
+            <translation>效果预期：该模型的当前版本只实测过「整段语义对齐」模式。</translation>
         </message>
         <message>
-            <source>Expected result: in our tests on heavily damaged text, this model with low reasoning and whole-section alignment restored about 40–48% of fully lost characters and 75–83% of partly damaged ones. Little-known texts scored lower.</source>
-            <translation>效果预期：在重损文本实测中，该模型以低思考强度配合整段语义对齐，补对了约 40–48% 的全丢字和 75–83% 的半损字；冷门文本的效果更低。</translation>
+            <source>Expected result: in our December 2026 tests with low reasoning, this model restored about 8–42% of fully lost characters, depending on the text: most on modern essays and technical writing, least on classical Chinese.</source>
+            <translation>效果预期：2026 年 12 月实测中，该模型以低思考强度补对约 8–42% 的全丢字，视文本而定：现代文章和技术类最高，文言文最低。</translation>
         </message>
         <message>
             <source>Expected result: in our tests on heavily damaged text, this model was barely better than the local reconstruction and restored under 10% of fully lost characters. A stronger reasoning model is a better choice here.</source>
