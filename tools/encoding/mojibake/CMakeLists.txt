@@ -5,7 +5,8 @@ add_library(MojibakeLogic STATIC EncodingConverter.h EncodingConverter.cpp
     ByteEncodingAnalyzer.h ByteEncodingAnalyzer.cpp RecoveryOperation.h RecoveryOperation.cpp
     FilenameRecovery.h FilenameRecovery.cpp BatchFileRecovery.h BatchFileRecovery.cpp
     ZipArchiveRecovery.h ZipArchiveRecovery.cpp
-    LossyGbkRecovery.h LossyGbkInternal.h LossyGbkRecovery.cpp LossyGbkUnits.cpp)
+    LossyGbkRecovery.h LossyGbkInternal.h LossyGbkRecovery.cpp LossyGbkUnits.cpp
+    LossyRepairSession.h LossyRepairSession.cpp)
 target_include_directories(MojibakeLogic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(MojibakeLogic PUBLIC ToolboxCoreUtils ToolboxZhWordLm Qt6::Core Qt6::Concurrent)
 target_link_libraries(MojibakeLogic PRIVATE ZLIB::ZLIB)

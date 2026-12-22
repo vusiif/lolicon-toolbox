@@ -3,6 +3,7 @@
 #include <QElapsedTimer>
 #include <QStringConverter>
 #include "LossyGbkRecovery.h"
+#include "LossyRepairSession.h"
 #include "MojibakeAnalyzer.h"
 #include "ByteEncodingAnalyzer.h"
 using namespace mojibake;
@@ -44,6 +45,8 @@ private slots:
     void glossaryIsByteProven();
     void repairUnitsCoverDamage();
     void fitsAndCandidates();
+    void repairSessionChecksEdits();
+    void repairSessionSearchFits();
     void detectsReplacementConvention();
     void analyzerOffersCandidate();
     void fileAnalysis();
@@ -274,6 +277,86 @@ void TestLossyGbk::fitsAndCandidates() {
     }
     QVERIFY(LossyGbkRecovery::candidates(r, unit.textBegin, unit.textEnd, 0).isEmpty());
     QVERIFY(LossyGbkRecovery::candidates(r, unit.textBegin, unit.textEnd, 5, 0).isEmpty());
+}
+void TestLossyGbk::repairSessionChecksEdits() {
+    const QString truth = QStringLiteral("警察到达现场的时候，房间里的灯还开着。\n\n死者倒在书桌旁边，手里握着一支钢笔。桌上还有一支钢笔。");
+    for (const auto convention : {Utf8Replacement::PerByte, Utf8Replacement::MaximalSubpart}) {
+        const auto r = LossyGbkRecovery::recover(LossyGbkRecovery::lossyUtf8(gbk(truth), convention));
+        QCOMPARE(r.text.size(), truth.size());
+        LossyRepairSession session(r);
+        QVERIFY(session.valid());
+        QCOMPARE(session.paragraphs(), 2);  // empty lines are not numbered
+        QCOMPARE(session.text(), r.text);
+        const QStringList lines{truth.section(u'\n', 0, 0), truth.section(u'\n', 2, 2)};
+        const auto blanks = session.remainingPartial() + session.remainingLost();
+        QVERIFY(blanks > 0);
+        // Rejected as a whole: another length, a certain character, an unknown or repeated quote, a missing paragraph.
+        const QString first = session.display(1);
+        const auto exact = r.evidence.indexOf(static_cast<char>(CharEvidence::Exact));
+        QVERIFY(exact >= 0 && exact < first.size());
+        QString altered = lines[0]; altered[exact] = altered[exact] == u'的' ? u'是' : u'的';
+        for (const auto& [paragraph, from, to] : {std::tuple{1, first, lines[0] + u'多'}, {1, first, altered}, {1, QStringLiteral("没有这句"), QStringLiteral("没有这句")}, {3, first, lines[0]}}) {
+            const auto edit = session.edit(paragraph, from, to);
+            QVERIFY(!edit.ok); QCOMPARE(edit.accepted, 0); QVERIFY(edit.message.startsWith("Error"));
+        }
+        QCOMPARE(session.display(1), first);
+        // One wrong character does not spoil the others, and the damage stays reproduced.
+        const auto partial = r.evidence.indexOf(static_cast<char>(CharEvidence::Partial));
+        QVERIFY(partial >= 0 && partial < first.size());
+        const QString allowed = LossyGbkRecovery::alternatives(r, partial, 1000);
+        QString wrong = lines[0];
+        for (const QChar c : QStringLiteral("一人大中国我在有这上")) if (!allowed.contains(c)) { wrong[partial] = c; break; }
+        const auto mixed = session.edit(1, first, wrong);
+        QVERIFY(mixed.ok); QVERIFY(mixed.rejected >= 1); QVERIFY(mixed.accepted >= 1);
+        QVERIFY(mixed.message.contains("Possible:")); QVERIFY(session.consistent());
+        // The truth always fits, also over earlier fills.
+        for (int n = 1; n <= 2; ++n) {
+            const auto edit = session.edit(n, session.display(n), lines[n - 1]);
+            QVERIFY2(edit.ok && edit.rejected == 0, qPrintable(edit.message));
+            QCOMPARE(session.display(n), lines[n - 1]);
+        }
+        QCOMPARE(session.text(), truth);
+        QCOMPARE(session.remainingPartial() + session.remainingLost(), 0);
+        QVERIFY(session.consistent());
+        const auto repeated = session.edit(2, QStringLiteral("一支钢笔"), QStringLiteral("一支铅笔"));
+        QVERIFY(!repeated.ok); QVERIFY(repeated.message.contains("more than once"));
+        // A mark takes a fill back.
+        const auto cleared = r.evidence.indexOf(static_cast<char>(CharEvidence::Unknown));
+        QVERIFY(cleared >= 0);
+        const int n = cleared < lines[0].size() ? 1 : 2;
+        QString blanked = session.display(n); blanked[cleared - (n == 1 ? 0 : lines[0].size() + 2)] = QChar(LossyRepairSession::LostMark);
+        QVERIFY(session.edit(n, session.display(n), blanked).ok);
+        QCOMPARE(session.remainingLost(), 1); QVERIFY(session.consistent());
+    }
+    QVERIFY(!LossyRepairSession(LossyRecovery{}).valid());
+}
+void TestLossyGbk::repairSessionSearchFits() {
+    const QString truth = readFixture("lossy_gbk_prose.txt").left(400);
+    const auto r = LossyGbkRecovery::recover(damage(truth));
+    LossyRepairSession session(r);
+    QVERIFY(session.valid());
+    int words = 0;
+    for (int n = 1; n <= session.paragraphs(); ++n) {
+        const QString line = session.display(n);
+        for (qsizetype at = 0; at + 6 <= line.size() && words < 200; at += 6) {
+            const QString quote = line.mid(at, 6);
+            if (line.count(quote) != 1) continue;
+            for (const auto& row : session.search(n, quote).split(u'\n')) {
+                if (!row.startsWith("words for \"")) continue;
+                const QString shown = row.section(u'"', 1, 1);
+                const auto from = shown.indexOf(u'['), length = shown.indexOf(u']') - from - 1;
+                for (const auto& word : row.section(QStringLiteral(": "), 1).split(u' ')) {
+                    QCOMPARE(word.size(), length);
+                    LossyRepairSession trial(r);
+                    const auto edit = trial.edit(n, quote, QString(quote).replace(from, length, word));
+                    QVERIFY2(edit.ok && edit.rejected == 0 && edit.accepted > 0, qPrintable(row + u'\n' + edit.message));
+                    ++words;
+                }
+            }
+        }
+    }
+    QVERIFY2(words >= 50, qPrintable(QString::number(words)));
+    QVERIFY(session.search(1, QStringLiteral("没有这句")).startsWith("Error"));
 }
 void TestLossyGbk::detectsReplacementConvention() {
     const auto truth = readFixture("lossy_gbk_prose.txt").left(300);
