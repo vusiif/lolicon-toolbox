@@ -60,8 +60,11 @@ private:
 };
 // One recovery from several independent ones of the same damaged text: each
 // character that lacks a byte is the one most of them chose, the earlier on a
-// tie, and □ only where none has any. The choice is checked against the damage;
-// a character that contradicts it keeps the first voter's. Recoveries of
-// another length are aligned first. attempts must not be empty.
+// tie. Where no byte survived, at least VotesForLost must agree, else it is □:
+// a lone guess was right for only 13% of such characters. The choice is checked
+// against the damage; a contradicting one is dropped. Recoveries of another
+// length are aligned first. attempts must not be empty; one alone is returned
+// as it is.
+constexpr int VotesForLost = 2;
 LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts);
 }

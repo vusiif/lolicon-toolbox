@@ -381,6 +381,16 @@ void TestLossyGbk::combinesAttemptsByVote() {
         QCOMPARE(voted.text, truth);
         QCOMPARE(LossyGbkRecovery::lossyUtf8(voted.bytes, convention), damaged);
         QCOMPARE(voted.unknown, 0); QCOMPARE(voted.guided, local.unknown); QCOMPARE(voted.exact, local.exact);
+        // One vote is enough beside a surviving byte, not where everything was lost.
+        LossyRepairSession alone(local), quiet(local);
+        alone.adopt(truth);
+        quiet.adopt(QString(truth.size(), QChar(LossyGbkRecovery::UnknownMark)));
+        for (const auto& lone : {combineAttempts({alone.recovery(), quiet.recovery(), quiet.recovery()}), combineAttempts({quiet.recovery(), alone.recovery()})}) {
+            QCOMPARE(lone.unknown, local.unknown); QCOMPARE(lone.guided, 0);
+            QCOMPARE(LossyGbkRecovery::lossyUtf8(lone.bytes, convention), damaged);
+            for (qsizetype i = 0; i < truth.size(); ++i)
+                if (static_cast<CharEvidence>(local.evidence[i]) == CharEvidence::Unknown) QCOMPARE(lone.text[i], QChar(LossyGbkRecovery::UnknownMark));
+        }
         // Two against one decides; alone or misaligned, the first stands.
         const auto at = local.evidence.indexOf(static_cast<char>(CharEvidence::Partial));
         QVERIFY(at >= 0);

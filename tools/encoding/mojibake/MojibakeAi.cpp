@@ -1388,7 +1388,7 @@ QStringList MojibakeAi::explanation() const {
         if (limited) lines << tr("%1 replies reached the output cap but contained complete JSON. Verified fills were kept; unanswered spans retain their local results.").arg(limited);
         int sections = 0, votes = 0;
         for (const auto& c : m_chunks) if (c.state == Chunk::Done && c.voted > 1) { ++sections; votes += c.voted; }
-        if (sections) lines << tr("Vote: %1 sections combine %2 verified replies, keeping the character most of them chose.").arg(sections).arg(votes);
+        if (sections) lines << tr("Vote: %1 sections combine %2 verified replies. Lost characters were filled only where at least two replies agree.").arg(sections).arg(votes);
         if (m_splits) lines << tr("Some replies were truncated. Smaller sections were used, with at most %1 additional requests this run.").arg(2 * m_splits);
         lines << tr("AI filled %1 lost characters. %2 AI characters contradicted surviving bytes and were not used.").arg(filled).arg(rejected);
         if (m_done) {

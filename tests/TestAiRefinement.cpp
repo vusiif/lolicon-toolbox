@@ -661,12 +661,12 @@ void TestAiRefinement::sectionsAreVoted() {
     QTemporaryDir dir; AppSettings settings(dir.filePath("settings.ini"));
     TestHttpServer server;
     QVERIFY(settings.setAiConfiguration({.baseUrl = server.url(), .model = "test-flash"}));
-    // Every reply leaves out another third of the lost characters.
+    // Every reply gets another third of the lost characters wrong, with a character whose bytes fit.
     server.onRequest = [&](const QByteArray&) {
         QString text = VoteTruth;
         for (qsizetype i = 0, lost = 0; i < text.size(); ++i)
             if (static_cast<mojibake::CharEvidence>(local->evidence[i]) == mojibake::CharEvidence::Unknown && lost++ % 3 == server.requests % 3)
-                text[i] = QChar(mojibake::LossyGbkRecovery::UnknownMark);
+                text[i] = u'人';
         server.response = sectionReply(text);
     };
     MojibakeAi ai(&settings);

@@ -1499,8 +1499,8 @@ Unavailable</source>
         <translation>AI 投票精修：已处理 %1/%2 份回复，%3 项进行中，已用 %4 秒。</translation>
     </message>
     <message>
-        <source>Vote: %1 sections combine %2 verified replies, keeping the character most of them chose.</source>
-        <translation>投票：%1 段由 %2 份通过校验的回复合并而成，每个字取多数回复的选择。</translation>
+        <source>Vote: %1 sections combine %2 verified replies. Lost characters were filled only where at least two replies agree.</source>
+        <translation>投票：%1 段由 %2 份通过校验的回复合并而成。完全丢失的字至少两份回复一致才会填入。</translation>
     </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakeAi.cpp" line="408" />
@@ -1774,8 +1774,8 @@ Unavailable</source>
         <translation>请求 %1 次并投票</translation>
     </message>
     <message>
-        <source>Voting asks for each section %1 times and keeps the character most replies chose, for about %1 times the requests and tokens. In our December 2026 tests with deepseek-flash it got about 1–4% more of all characters right.</source>
-        <translation>投票会把每段请求 %1 次，每个字取多数回复的选择，请求数和 token 用量约为 %1 倍。2026 年 12 月用 deepseek-flash 实测，全部字符的正确率约提高 1–4 个百分点。</translation>
+        <source>Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least two replies agree; otherwise it stays □. In our December 2026 tests with deepseek-flash (low reasoning) this left about 70% fewer wrong fills than asking once, while about as many characters were right overall.</source>
+        <translation>投票会把每段请求 %1 次，请求数和 token 用量约为 %1 倍。字节全部丢失的字，至少两次回复一致才填入，否则保留 □。2026 年 12 月用 deepseek-flash（低强度思考）实测，填错的字比只请求一次少约 70%，整体正确率相近。</translation>
     </message>
         <message>
             <location filename="../tools/encoding/mojibake/MojibakePage.cpp" line="53" />

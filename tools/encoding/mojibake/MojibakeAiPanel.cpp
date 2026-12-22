@@ -179,7 +179,7 @@ void MojibakeAiPanel::update(const State& state) {
             ? MojibakePage::tr("AI refinement sends the raw damaged text in %n section(s) to %1, three at a time, then realigns each reply to surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target())
             : MojibakePage::tr("AI refinement sends the marked local draft in %n chunk(s) to %1, three at a time. Each reply is checked against the surviving bytes; this may take a while and cost API fees.", nullptr, chunks).arg(m_ai->target());
         if (m_ai->attempts() > 1)
-            hint += '\n' + MojibakePage::tr("Voting asks for each section %1 times and keeps the character most replies chose, for about %1 times the requests and tokens. In our December 2026 tests with deepseek-flash it got about 1–4% more of all characters right.").arg(m_ai->attempts());
+            hint += '\n' + MojibakePage::tr("Voting asks for each section %1 times, for about %1 times the requests and tokens. A character that lost all its bytes is filled only if at least two replies agree; otherwise it stays □. In our December 2026 tests with deepseek-flash (low reasoning) this left about 70% fewer wrong fills than asking once, while about as many characters were right overall.").arg(m_ai->attempts());
         hint += '\n' + m_ai->consumptionEstimate(state.lossy);
         if (!reasoningNote.isEmpty()) hint += '\n' + reasoningNote;
         if (const auto warning = MojibakeAi::heavyDamageWarning(*state.lossy); !warning.isEmpty())

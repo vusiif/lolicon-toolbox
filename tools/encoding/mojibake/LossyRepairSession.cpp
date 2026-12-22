@@ -276,8 +276,7 @@ LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts) {
         if (group.size() > voters.size()) voters = std::move(group);
     }
     const auto& first = voters.empty() ? attempts.front() : *voters.front();
-    LossyRepairSession session(first);
-    if (attempts.size() < 2 || !session.valid()) return first;
+    if (attempts.size() < 2) return first;
     QStringList texts;
     for (const auto* v : voters) texts << v->text;
     for (const auto& r : attempts) {
@@ -286,16 +285,27 @@ LossyRecovery combineAttempts(const std::vector<LossyRecovery>& attempts) {
     }
     if (texts.size() < 2) return first;
     const QChar mark(LossyGbkRecovery::UnknownMark);
-    QString voted = first.text;
+    // Start without the first voter's own fills: they count as one vote like any other.
+    LossyRecovery base = first;
+    for (qsizetype i = 0; i < base.text.size(); ++i)
+        if (static_cast<CharEvidence>(base.evidence.at(i)) == CharEvidence::Guided) {
+            base.evidence[i] = static_cast<char>(CharEvidence::Unknown);
+            base.text[i] = mark;
+        }
+    LossyRepairSession session(base);
+    if (!session.valid()) return first;
+    QString voted = base.text;
     for (qsizetype i = 0; i < voted.size(); ++i) {
-        if (exact(first, i)) continue;
+        if (exact(base, i)) continue;
+        // A surviving byte supports a character; without one only another reply can.
+        const qsizetype needed = static_cast<CharEvidence>(base.evidence.at(i)) == CharEvidence::Partial ? 1 : VotesForLost;
         qsizetype best = 0;
         QChar chosen = mark;
         for (const auto& text : texts) {
             const QChar c = text[i];
             if (c == mark || c == QChar(LossyGbkRecovery::GuideGap) || c.unicode() < 0x80) continue;
             const auto votes = std::ranges::count_if(texts, [&](const QString& other) { return other[i] == c; });
-            if (votes > best) { best = votes; chosen = c; }
+            if (votes >= needed && votes > best) { best = votes; chosen = c; }
         }
         voted[i] = chosen;
     }
