@@ -3237,6 +3237,10 @@ Unavailable</source>
             <translation>计算行列式、逆矩阵、行最简形、秩与特征值。</translation>
         </message>
         <message>
+            <source>Notebook-style live calculator with variables, units, dates, and offline currencies.</source>
+            <translation>笔记式实时计算器，支持变量联动、单位与日期换算及离线汇率。</translation>
+        </message>
+        <message>
             <source>Design, audit WCAG contrast, live-preview, and export shareable .tbtheme UI packages.</source>
             <translation>设计、审查 WCAG 对比度、实时试穿并导出可分享的 .tbtheme 界面主题包。</translation>
         </message>
@@ -3371,6 +3375,10 @@ Unavailable</source>
             <location filename="../app/Application.cpp" line="188" />
             <source>Matrix Analysis &amp; Solver</source>
             <translation>矩阵分析与计算器</translation>
+        </message>
+        <message>
+            <source>Note Calculator</source>
+            <translation>笔记计算器</translation>
         </message>
         <message>
             <location filename="../app/Application.cpp" line="162" />
@@ -12937,6 +12945,220 @@ Unavailable</source>
         <message>
             <source>v1.0 Original Spec</source>
             <translation>v1.0 原定需求</translation>
+        </message>
+    </context>
+    <context>
+        <name>notecalc::NoteCalcEditor</name>
+        <message>
+            <source>Copied</source>
+            <translation>已复制</translation>
+        </message>
+    </context>
+    <context>
+        <name>notecalc::NoteCalcPage</name>
+        <message>
+            <source>Copied to clipboard: %1</source>
+            <translation>已复制到剪贴板：%1</translation>
+        </message>
+        <message>
+            <source>Copied sum: %1</source>
+            <translation>已复制合计：%1</translation>
+        </message>
+        <message>
+            <source>Copied average: %1</source>
+            <translation>已复制均值：%1</translation>
+        </message>
+        <message>
+            <source>Previous notebook data was corrupted and restored to defaults.</source>
+            <translation>原笔记本数据已损坏，已恢复为默认模板。</translation>
+        </message>
+        <message>
+            <source>Unpin</source>
+            <translation>取消置顶</translation>
+        </message>
+        <message>
+            <source>Pin</source>
+            <translation>置顶</translation>
+        </message>
+        <message>
+            <source>Selected Sum: %1</source>
+            <translation>选中合计：%1</translation>
+        </message>
+        <message>
+            <source>Sum: %1</source>
+            <translation>合计：%1</translation>
+        </message>
+        <message>
+            <source>Selected Avg: %1</source>
+            <translation>选中均值：%1</translation>
+        </message>
+        <message>
+            <source>Avg: %1</source>
+            <translation>均值：%1</translation>
+        </message>
+        <message>
+            <source>%1 values</source>
+            <translation>共 %1 项数值</translation>
+        </message>
+        <message>
+            <source>Offline reference rates · Override inline with &quot;1 USD = 7.25 CNY&quot; · Click any result to copy</source>
+            <translation>离线基准汇率 · 页内可用 &quot;1 USD = 7.25 CNY&quot; 覆盖 · 点击任意结果复制</translation>
+        </message>
+        <message>
+            <source>Note %1</source>
+            <translation>笔记 %1</translation>
+        </message>
+        <message>
+            <source>Rename Note</source>
+            <translation>重命名笔记</translation>
+        </message>
+        <message>
+            <source>Note title:</source>
+            <translation>笔记标题：</translation>
+        </message>
+        <message>
+            <source>Delete Note</source>
+            <translation>删除笔记</translation>
+        </message>
+        <message>
+            <source>Delete &quot;%1&quot;? This cannot be undone.</source>
+            <translation>确定删除“%1”吗？此操作无法撤销。</translation>
+        </message>
+        <message>
+            <source>Copied Markdown with inline results.</source>
+            <translation>已复制带行内结果的 Markdown。</translation>
+        </message>
+        <message>
+            <source>Copied Markdown table.</source>
+            <translation>已复制 Markdown 表格。</translation>
+        </message>
+        <message>
+            <source>Copied plain text.</source>
+            <translation>已复制纯文本。</translation>
+        </message>
+        <message>
+            <source>Export Markdown</source>
+            <translation>导出 Markdown</translation>
+        </message>
+        <message>
+            <source>Markdown Files (*.md);;Text Files (*.txt)</source>
+            <translation>Markdown 文件 (*.md);;文本文件 (*.txt)</translation>
+        </message>
+        <message>
+            <source>Failed to save file: %1</source>
+            <translation>保存文件失败：%1</translation>
+        </message>
+        <message>
+            <source>Saved to %1</source>
+            <translation>已保存到 %1</translation>
+        </message>
+        <message>
+            <source>Note Calculator</source>
+            <translation>笔记计算器</translation>
+        </message>
+        <message>
+            <source>Write natural notes, variables, units, dates, and currencies on the left to see live results on the right.</source>
+            <translation>在左侧像写笔记一样输入文字、变量、单位、日期与货币，右侧实时显示每行计算结果。</translation>
+        </message>
+        <message>
+            <source>Notebooks</source>
+            <translation>笔记列表</translation>
+        </message>
+        <message>
+            <source>Type expressions, variables (rent = 3500), units (5 km + 300 m -&gt; mi), dates (today + 14 days), or notes...</source>
+            <translation>输入算式、变量（房租 = 3500）、单位（5 km + 300 m -&gt; mi）、日期（today + 14 days）或备注…</translation>
+        </message>
+        <message>
+            <source>New</source>
+            <translation>新建</translation>
+        </message>
+        <message>
+            <source>Rename</source>
+            <translation>重命名</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>删除</translation>
+        </message>
+        <message>
+            <source>Templates</source>
+            <translation>示例模板</translation>
+        </message>
+        <message>
+            <source>Percent: Business</source>
+            <translation>百分比：商业</translation>
+        </message>
+        <message>
+            <source>Percent: Math</source>
+            <translation>百分比：数学</translation>
+        </message>
+        <message>
+            <source>Business mode: 100 + 20% = 120, 500 - 15% = 425</source>
+            <translation>商业模式：100 + 20% = 120，500 - 15% = 425</translation>
+        </message>
+        <message>
+            <source>Math mode: 100 + 20% = 100.2, 500 - 15% = 499.85</source>
+            <translation>数学模式：100 + 20% = 100.2，500 - 15% = 499.85</translation>
+        </message>
+        <message>
+            <source>Auto</source>
+            <translation>自动位数</translation>
+        </message>
+        <message>
+            <source>0 dec</source>
+            <translation>0 位小数</translation>
+        </message>
+        <message>
+            <source>2 dec</source>
+            <translation>2 位小数</translation>
+        </message>
+        <message>
+            <source>4 dec</source>
+            <translation>4 位小数</translation>
+        </message>
+        <message>
+            <source>6 dec</source>
+            <translation>6 位小数</translation>
+        </message>
+        <message>
+            <source>Toggle thousands separator</source>
+            <translation>切换千分位分隔符</translation>
+        </message>
+        <message>
+            <source>Export</source>
+            <translation>导出</translation>
+        </message>
+        <message>
+            <source>Copy Markdown (// =&gt; results)</source>
+            <translation>复制 Markdown（// =&gt; 结果）</translation>
+        </message>
+        <message>
+            <source>Copy Markdown Table</source>
+            <translation>复制 Markdown 表格</translation>
+        </message>
+        <message>
+            <source>Copy Plain Text</source>
+            <translation>复制纯文本</translation>
+        </message>
+        <message>
+            <source>Save as Markdown File...</source>
+            <translation>另存为 Markdown 文件...</translation>
+        </message>
+        <message>
+            <source>Monthly Budget &amp; Split</source>
+            <translation>月度预算与分账</translation>
+        </message>
+        <message>
+            <source>Project Quote (Tax &amp; Discount)</source>
+            <translation>项目报价单（含税/折扣）</translation>
+        </message>
+        <message>
+            <source>Units, Data &amp; Schedule</source>
+            <translation>单位与工期换算</translation>
+        </message>
+        <message>
+            <source>Quick Scratchpad</source>
+            <translation>日常自由草稿</translation>
         </message>
     </context>
 </TS>

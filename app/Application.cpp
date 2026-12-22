@@ -26,6 +26,7 @@
 #include "CircuitPage.h"
 #include "PolynomialPage.h"
 #include "MatrixPage.h"
+#include "NoteCalcPage.h"
 #include "CasePage.h"
 #include "TreePage.h"
 #include "RegexPage.h"
@@ -149,6 +150,9 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
     registerTool("math.matrix", QT_TRANSLATE_NOOP("Tools", "Matrix Analysis & Solver"), ElaIconType::TableCells,
         QT_TRANSLATE_NOOP("ToolDescriptions", "Compute determinants, inverses, RREF, rank, and eigenvalues."),
         make([](QWidget* p) { return new matrix::MatrixPage(p); }));
+    registerTool("math.note_calc", QT_TRANSLATE_NOOP("Tools", "Note Calculator"), ElaIconType::Calculator,
+        QT_TRANSLATE_NOOP("ToolDescriptions", "Notebook-style live calculator with variables, units, dates, and offline currencies."),
+        make([this](QWidget* p) { return new notecalc::NoteCalcPage(p, m_settings.get()); }));
 
     NavigationManager navigation;
     const NavigationGroup groups[] = {
@@ -189,6 +193,7 @@ Application::Application(int& argc, char** argv, const QString& settingsPath, co
         {"math.prime", "math", 10, true},
         {"math.polynomial", "math", 20, true},
         {"math.matrix", "math", 30, true},
+        {"math.note_calc", "math", 40, true},
         {"casual.dice", "casual", 10, true},
         {"casual.progress_gallery", "casual", 20, true},
         {"utility.time", "utility", 10, true},

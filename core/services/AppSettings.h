@@ -46,6 +46,7 @@ public:
     void setActiveAccentId(const QString& accentId);
     QString progressBarStyle() const;
     void setProgressBarStyle(const QString& styleId);
+    QString settingsDirectory() const;
     QString themesDirectory() const;
     static constexpr qint64 MaxNavigationBytes = 512 * 1024;
     QJsonObject navigationConfigJson() const;

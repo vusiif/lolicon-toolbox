@@ -39,6 +39,7 @@
 #include "RegexPage.h"
 #include "RenamePage.h"
 #include "MatrixPage.h"
+#include "NoteCalcPage.h"
 #include "TimePage.h"
 #include "CutoutPage.h"
 #include "PhantomTankPage.h"
@@ -84,6 +85,7 @@ constexpr struct {
     {"regex", createToolPage<regex_tool::RegexPage>, 4},
     {"rename", createToolPage<batch_rename::RenamePage>, 4},
     {"matrix", createToolPage<matrix::MatrixPage>, 3},
+    {"note_calc", createToolPage<notecalc::NoteCalcPage>, 0},
     {"time", createToolPage<timecalc::TimePage>, 3},
     {"cutout", createToolPage<cutout::CutoutPage>, 0, true},
     {"phantom", createToolPage<phantom::PhantomTankPage>, 0, true},

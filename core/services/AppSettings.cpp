@@ -288,6 +288,10 @@ void AppSettings::setProgressBarStyle(const QString& styleId)
     m_store->setValue("Appearance/progressBarStyle", clean);
     emit progressBarStyleChanged();
 }
+QString AppSettings::settingsDirectory() const
+{
+    return m_settingsDir;
+}
 QString AppSettings::themesDirectory() const
 {
     return QDir(m_settingsDir).filePath(QStringLiteral("themes"));
